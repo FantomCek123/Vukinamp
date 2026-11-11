@@ -9,7 +9,7 @@ public sealed class SolutionSmokeTests
     [Fact]
     public void CoreAssembly_IsReferencedWithExpectedName()
     {
-        var name = typeof(ITrack).Assembly.GetName().Name;
+        var name = typeof(TrackId).Assembly.GetName().Name;
 
         Assert.Equal(ExpectedCoreAssemblyName, name);
     }
