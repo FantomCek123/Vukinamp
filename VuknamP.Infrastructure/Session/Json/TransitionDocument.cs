@@ -1,0 +1,8 @@
+namespace VuknamP.Infrastructure.Session.Json;
+
+internal sealed record TransitionDocument
+{
+    public TimeSpan Elapsed { get; init; }
+
+    public bool IsPaused { get; init; }
+}

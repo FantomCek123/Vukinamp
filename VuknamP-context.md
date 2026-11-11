@@ -159,6 +159,13 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 **Zapamćeno stanje:**
 - Glasnoća, balans, mute, shuffle, repeat, položaj i veličina prozora, otvorene plejliste i pozicija u poslednjoj pesmi (pri pokretanju nastavlja odatle, podesivo).
 - Stanje se čuva periodično (podrazumevano na 30 s), ne samo pri izlasku, pa pad programa ne briše sesiju ni tranziciju. Upis je atomski.
+- **Implementacija** (`VuknamP.Playback.Session` i `VuknamP.Infrastructure.Session`):
+  - `PlaybackSessionState` (nepromenljiv record): otvorene plejliste (`SessionPlaylist`: `PlaylistId` i puna putanja M3U fajla, po redosledu tranzicije), `TransitionClockState`, `PlaybackModes`, `TrackSelectionState` i `ResumePosition` (pozicija u `History.Current`). Pesme plejlisti su u M3U fajlovima; sesija pamti Id plejliste, jer ga M3U nema, a ciklusi i krediti su vezani za njega. Glasnoća, balans, mute i prozor se dodaju u koraku 29 kao nova svojstva sa podrazumevanim vrednostima.
+  - `ISessionStore` je u Playback, a `JsonSessionStore` u Infrastructure. JSON (UTF-8, camelCase, uvučen) ima svoj oblik (`SessionDocument` i ostali `*Document` tipovi), odvojen od domenskih tipova, sa poljem `version` (sada 1). Serializer je generisan (`SessionJsonContext`), bez refleksije.
+  - Pesme se u JSON-u pišu kao vrsta i vrednost (`file` i puna putanja sa originalnim slovima, `yt` i VideoId), preko `ISessionLocationCodec`; nov izvor dodaje svoj codec. U ciklusima i nedavnim pesmama čuvaju se samo `TrackId`-jevi.
+  - Atomski upis: sadržaj se napravi u memoriji, upiše u `session.json.tmp` i spusti na disk (`WriteThrough` i `Flush(true)`), pa `File.Replace` zameni glavni fajl i stari pretvori u `session.json.bak`. Ako zamena nije podržana (npr. mrežni disk), radi se kopija pa premeštanje. Upisi se ne preklapaju.
+  - Čitanje: glavni fajl, pa `.bak`, pa početno stanje. Zaostali `.tmp` se ne čita. Čitanje je tolerantno: neispravna stavka (nepoznata vrsta pesme, loš Id, relativna putanja, ciklus ili kredit plejliste koja nije otvorena) se preskače, a negativno vreme postaje 0. Pozicija istorije prati trenutnu pesmu, a ako je ona preskočena, uzima se prethodna. Noviji format se čita koliko je poznat. Sve to ide u `SessionLoadResult.Issues` i u log.
+  - `PeriodicSessionSaver` (Playback) čuva preko `TimeProvider` tajmera (`SessionSaveOptions.Interval`, 5 s do 10 min, podrazumevano 30 s), samo kad se stanje promenilo. Otkucaj dok je upis u toku se preskače, a neuspeo upis ide u log i ponavlja se na sledećem otkucaju. `SaveNowAsync` upisuje odmah, a `DisposeAsync` zaustavlja tajmer i radi poslednji upis. Snimak stanja se čita sa niti tajmera, pa kontroler drži poslednje nepromenljivo stanje u polju koje se samo zamenjuje.
 
 **Plejlista (prikaz):**
 - Pretraga i filter (kuca se deo naslova ili izvođača) i sortiranje po koloni. Sortiranje je samo prikaz; redosled u plejlisti se trajno menja tek komandom "Primeni redosled".
@@ -200,7 +207,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | Podešavanja | JSON, typed definicije | Lako dodavanje |
 | Stanje sesije | JSON fajl | Pamti tranziciju, cikluse, queue, istoriju |
 | Vreme | `TimeProvider` | Testovi sa `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`, samo u testovima) |
-| Logovanje | `Microsoft.Extensions.Logging` + mali fajl logger | Dijagnostika |
+| Logovanje | `Microsoft.Extensions.Logging` + mali fajl logger | Dijagnostika. Playback i Infrastructure zavise samo od `Microsoft.Extensions.Logging.Abstractions` (poruke preko `[LoggerMessage]`); fajl logger dolazi u koraku 24 |
 | Testovi | xUnit | |
 
 ## 5. Arhitektura
