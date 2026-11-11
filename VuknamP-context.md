@@ -96,7 +96,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - **Crossfade:** kraj pesme se stapa sa početkom sledeće, sa equal-power krivom (sin/cos), da glasnoća ne propadne u sredini. Početak se računa po broju pročitanih sample-ova, ne po prijavljenom trajanju. Kod kratkih pesama crossfade traje najviše pola pesme.
 - **Gapless:** pesme se nastavljaju bez preklapanja i bez pauze. MP3 i AAC imaju enkoderski delay (desetine ms), koji Media Foundation verovatno ne odseca, pa na kontinuiranim albumima prelaz neće biti savršen. Odsecanje može kasnije da se doda kao wrapper.
 - Sledeća pesma se otvara i baferuje unapred (oko 15 s pre kraja trenutne).
-- Ručni Next, Prev, Seek i Stop imaju kratak fade (oko 300 ms), da ne bi kliktalo.
+- Ručni Next, Prev, Seek i Stop imaju kratak fade (oko 300 ms), da ne bi kliktalo. Pauza i nastavak imaju kraći fade (150 ms), da pauza deluje odmah.
 
 **Plejliste i M3U:**
 - Plejliste se čuvaju i učitavaju u **M3U** formatu (`.m3u` i `.m3u8`, UTF-8).
@@ -217,7 +217,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | Podešavanja | JSON, typed definicije | Lako dodavanje |
 | Stanje sesije | JSON fajl | Pamti tranziciju, cikluse, queue, istoriju |
 | Vreme | `TimeProvider` | Testovi sa `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`, samo u testovima) |
-| Logovanje | `Microsoft.Extensions.Logging` + mali fajl logger | Dijagnostika. Playback i Infrastructure zavise samo od `Microsoft.Extensions.Logging.Abstractions` (poruke preko `[LoggerMessage]`); fajl logger dolazi u koraku 24 |
+| Logovanje | `Microsoft.Extensions.Logging` + mali fajl logger | Dijagnostika. Playback, Audio i Infrastructure zavise samo od `Microsoft.Extensions.Logging.Abstractions` (poruke preko `[LoggerMessage]`); fajl logger dolazi u koraku 24 |
 | Testovi | xUnit | |
 
 ## 5. Arhitektura
@@ -285,7 +285,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - `AudioFileTypes` (Core, `VuknamP.Core.Media`): podržane ekstenzije (`.mp3`, `.m4a`, `.aac`, `.mp4`, `.wav`, `.flac`) i `IsSupported(path)`. Jedino mesto za dijalog za otvaranje, uvoz foldera, prevlačenje i povezivanje tipova fajlova.
 - `AudioFileOpener` (`VuknamP.Audio.Decoding`): otvara lokalni fajl preko `MediaFoundationReader`, izlaz je uvek IEEE float u izvornoj frekvenciji i broju kanala. `SingleReaderObject = false`: Media Foundation čitač se pravi ponovo pri prvom čitanju, pa otvaranje i čitanje smeju da budu na različitim nitima. Greška je `AudioFileOpenException` sa razlogom `AudioOpenError` (`FileNotFound`, `UnsupportedFormat`, `Unreadable`), za log i preskakanje neuspele pesme.
 - `WasapiOutputFactory` (`VuknamP.Audio.Output`): deljeni režim, event sinhronizacija, kašnjenje 100 ms, podrazumevani uređaj. Neuspeh izlaza je `AudioOutputException`.
-- `SingleFilePlayer` (`VuknamP.Audio.Simple`) je privremen: jedan fajl, Play/Pause/Stop, pravi izlaz po fajlu. Zamenjuju ga deck-ovi i mikser (koraci 12–14). Privremeni `MainForm` ga zove direktno; to je jedini izuzetak od pravila da UI razgovara samo sa `IPlayer`-om i nestaje u koraku 14.
+- `SingleFilePlayer` (jedan fajl, Play/Pause/Stop, izlaz po fajlu) je bio privremen i uklonjen je u koraku 13; zamenio ga je `AudioEngine`.
 - Testovi dekodovanja prave fajlove sami: WAV (`WaveFileWriter`), FLAC (`FlacTestWriter`, nekompresovani VERBATIM okviri), MP3 i AAC u MP4 (`.m4a`, `.mp4`) preko Media Foundation enkodera. Proveren je i rad sa putanjama sa slovima ćčšđž i znakom `#`, čitanje sa druge niti i klasifikacija grešaka.
 - Windows FLAC izvor za fajlove kraće od oko pola sekunde prijavljuje trajanje 0 (dekodovanje radi). Engine se zato ne oslanja na prijavljeno trajanje; prikaz trajanja dolazi iz metapodataka (korak 21).
 - Ručno proveriti: pravi MP3 (i VBR), FLAC, `.m4a`, `.mp4` sa videom i sirovi `.aac` (ADTS), koji testovi ne pokrivaju.
@@ -299,8 +299,27 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - `Ready` (Task) se završava posle predpunjenja (`DeckOptions.PrefillDuration`, 250 ms) ili kad dekodovanje stane; nikad ne baca izuzetak. `RemainingFrames` je tačan broj okvira do kraja čim je dekodovanje gotovo (za početak crossfade-a u koraku 15). `Position` se računa iz pročitanih okvira, ne iz prijavljenog trajanja.
 - Greška dekodera ide u `Error`; već dekodovan zvuk se pušta do kraja. Izvor zatvara dekoder nit (kraj, greška ili `Dispose`); `Dispose` čeka nit najviše 1 s, a ako izvor visi (spor disk), nit ga zatvori kad izađe.
 - `DeckOptions`: `BufferDuration` 1–30 s, podrazumevano 3 s (oko 1,1 MB po deck-u na 48 kHz); korak 15 može da traži veći bafer, da se tačan kraj zna pre početka crossfade-a.
-- Deck nema seek u mestu: početna pozicija se zadaje pri pravljenju (`startPosition`), za nastavak pozicije pri pokretanju. Korak 13 bira kako radi seek (nov deck na ciljnoj poziciji uz kratak fade, ili pražnjenje bafera).
-- `SingleFilePlayer` još ne koristi deck; zvuk kroz deck se prvi put čuje sa mikserom (korak 13).
+- Deck nema seek u mestu: početna pozicija se zadaje pri pravljenju (`startPosition`), za nastavak pozicije pri pokretanju. Seek zato pravi nov deck na ciljnoj poziciji (korak 13).
+
+**Implementacija do sada (korak 13, mikser, master lanac, izlaz i engine):**
+- `FadeEnvelope` (`VuknamP.Audio.Dsp`): glatka promena pojačanja jednog stereo toka. Nit kontrolera zadaje cilj i trajanje (`FadeTo`), audio nit ga primenjuje (`Process`) bez brave i alokacija. Zahtev je jedan 64-bitni broj (cilj i broj okvira), pa ga audio nit vidi celog; nov zahtev usred fade-a kreće od trenutnog pojačanja. Oblik je equal-power (sin za pojačavanje, cos za utišavanje), pa je zbir snaga u pretapanju stalan; poslednji okvir uzima tačan cilj. `IsSettled`/`IsSilent` objavljuje audio nit. Isti mehanizam će koristiti crossfade (korak 15).
+- `FaderSampleProvider`: fade nad izvorom; sa `holdSourceWhenSilent` dok je utišan ne čita izvor (fade pauze: pesma stoji tačno gde je utihnula).
+- `MasterVolumeSampleProvider` (linearno 0–1) i `BalanceSampleProvider` (−1 do 1; u sredini oba kanala puna, pomeranje linearno utišava suprotan kanal): vrednost menja bilo koja nit, audio nit je čita jednom po bloku i do nje stiže linearno tokom bloka. `VolumeCurve`: položaj slajdera → pojačanje, kubno (pola slajdera ≈ −18 dB).
+- `LimiterSampleProvider` (`LimiterOptions`: plafon −1 dBFS, pogled unapred 5 ms, oporavak 100 ms): klizni minimum potrebnog pojačanja preko L okvira, usrednjen preko istih L okvira, uz kašnjenje L − 1 okvir; vrh nikad ne prelazi plafon, a ispod plafona zvuk prolazi nepromenjen. Svi nizovi su iz konstruktora.
+- `AudioMixer` i `MixerInput` (`VuknamP.Audio.Mixing`): spisak ulaza je copy-on-write niz; `Read` uvek vraća pun blok (bez ulaza tišina), pa izlaz ne staje sam. Ulaz ima svoj `FadeEnvelope`; kad izvor dođe do kraja ili se posle `FadeOutAndFinish` utiša, audio nit ga obeleži (`IsFinished`), a engine ga uklanja i zatvara.
+- `FloatWaveProvider` (`VuknamP.Audio.Output`): float uzorci izlazu kao bajtovi bez alokacija (NAudio-ov `SampleToWaveProvider` alocira pri svakom čitanju).
+- `IAudioOutputFactory` / `WasapiOutputFactory`: WASAPI deljeni režim, event sinhronizacija, 100 ms, podrazumevani uređaj za ulogu Multimedia; javlja promene uređaja preko `IMMNotificationClient` (`DeviceNotificationClient`), samo zakazuje posao.
+- `AudioOutputManager`: jedan izlaz nad istim lancem dok program radi. Izlaz koji stane sam (otkaz uređaja) ili promena podrazumevanog uređaja → izlaz se pravi ponovo na trenutnom uređaju, posle 250 ms bez novih obaveštenja (naleti se spajaju); bez uređaja (`AudioOutputState.NoDevice`) čeka obaveštenje o novom uređaju ili sledeći `Play`. Stari izlaz se zatvori (nit čitanja završi) pre nego što nov počne da čita. Otkazi i oporavak idu u log. Izbor određenog uređaja i povratak na njega su korak 28.
+- `AudioEngine` (`VuknamP.Audio.Engine`): lanac mikser → fade pauze → glasnoća → balans → limiter → izlaz. Frekvencija miksera je frekvencija uređaja pri pokretanju (inače 48 kHz) i ne menja se; nov uređaj u drugoj frekvenciji konvertuje WASAPI.
+  - `PrepareAsync(AudioSourceOpener, startPosition)` otvara izvor u pozadini, pravi deck i čeka predpunjenje (i za učitavanje unapred). Rezultat je `EngineTrack`: ista pesma i posle seek-a; `Position` (za vreme seek-a cilj), `Duration`, `BufferedDuration`, `Error`, `DecodedDuration`, `IsDone`. Nepuštena pesma se zatvara sa `Dispose`.
+  - `Play(track)`: stare pesme se utišavaju za `ManualFadeDuration` (300 ms) i zatvaraju; nova kreće odmah, a od sredine pesme sa istim fade-om. Iz pauze se stare sklanjaju odmah, a novu uvodi fade pauze.
+  - `SeekAsync`: nov deck na ciljnoj poziciji (`AudioSourceOpener` se zove ponovo), pa pretapanje 300 ms; dok je pauzirano, zamena odmah. Noviji seek, druga pesma ili stop poništavaju stariji. Ako izvor ne može ponovo da se otvori, stari deck svira dalje, a greška se baca.
+  - `Pause`/`Resume` (fade 150 ms), `Stop` (fade 300 ms), `Volume` (položaj slajdera), `Balance`.
+  - Tajmer održavanja (50 ms, `TimeProvider`) uklanja i zatvara gotove ulaze, javlja `TrackEnded` (sa greškom dekodera, ako je bila) i pauzira izlaz kad ništa ne svira (posle fade-a pauze, ili posle stopa/kraja pesme), da Windows može da uspava računar.
+  - Metode su bezbedne sa bilo koje niti (brava samo na strani kontrolera); audio nit ne uzima bravu i ne diže događaje. Korak 14 stavlja engine iza `IPlaybackEngine`.
+- Privremeni `MainForm` sada zove `AudioEngine` direktno (otvaranje, Play/Pause/Stop, seek trakom, glasnoća, balans, stanje izlaza, underrun-i). To je jedini izuzetak od pravila da UI razgovara samo sa `IPlayer`-om i nestaje u koraku 14.
+- Testovi alokacija zagrevaju isto telo petlje pre merenja (`Allocations.Measure`), jer prvo izvršavanje metode (JIT) ume da alocira, zavisno od redosleda testova.
+- Ručno proveriti: izvlačenje i utikanje slušalica i promenu podrazumevanog uređaja dok svira, seek trakom, glasnoću i balans na pravom uređaju.
 
 ## 7. YouTube preko yt-dlp
 

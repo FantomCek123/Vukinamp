@@ -3,13 +3,11 @@ using NAudio.Wave;
 namespace VuknamP.Tests.Audio;
 
 /// <summary>
-/// Audio izlaz bez uređaja. Kao WASAPI izlaz bez sinhronizacionog konteksta, <see cref="Stop"/> javlja
-/// <see cref="PlaybackStopped"/> pre nego što se vrati.
+/// Audio izlaz bez uređaja i bez sopstvene niti: test čita izvor sam, kao audio nit. Kao WASAPI izlaz bez
+/// sinhronizacionog konteksta, <see cref="Stop"/> javlja <see cref="PlaybackStopped"/> pre nego što se vrati.
 /// </summary>
 internal sealed class FakeWavePlayer : IWavePlayer
 {
-    private const int ReadBufferBytes = 4096;
-
     public event EventHandler<StoppedEventArgs>? PlaybackStopped;
 
     public IWaveProvider? Source { get; private set; }
@@ -24,7 +22,7 @@ internal sealed class FakeWavePlayer : IWavePlayer
 
     public bool IsDisposed { get; private set; }
 
-    /// <summary>Izuzetak koji <see cref="Init"/> baca (npr. nema uređaja).</summary>
+    /// <summary>Izuzetak koji <see cref="Init"/> baca (npr. uređaj zauzet).</summary>
     public Exception? InitException { get; init; }
 
     public void Init(IWaveProvider waveProvider)
@@ -60,31 +58,9 @@ internal sealed class FakeWavePlayer : IWavePlayer
         }
     }
 
-    /// <summary>Čita iz izvora kao audio nit; vraća broj pročitanih bajtova.</summary>
-    public int ReadBytes(int count)
+    /// <summary>Uređaj je otkazao (izvučene slušalice): izlaz staje sam i javlja grešku.</summary>
+    public void FailDevice(Exception? error = null)
     {
-        var source = Source ?? throw new InvalidOperationException("Izlaz nije inicijalizovan.");
-        var buffer = new byte[ReadBufferBytes];
-        var total = 0;
-
-        while (total < count)
-        {
-            var read = source.Read(buffer, 0, Math.Min(buffer.Length, count - total));
-            if (read == 0)
-            {
-                break;
-            }
-
-            total += read;
-        }
-
-        return total;
-    }
-
-    /// <summary>Izvor je došao do kraja ili je izlaz pukao: izlaz staje sam i javlja to.</summary>
-    public void FinishPlayback(Exception? error = null)
-    {
-        ReadBytes(int.MaxValue);
         PlaybackState = PlaybackState.Stopped;
         PlaybackStopped?.Invoke(this, new StoppedEventArgs(error));
     }

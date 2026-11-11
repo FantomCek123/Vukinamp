@@ -185,19 +185,15 @@ public sealed class SampleRingBufferTests
         var source = Sequence(0, 7);
         var destination = new float[7];
 
-        // Zagrevanje: prvi poziv prolazi kroz JIT.
-        ring.Write(source);
-        ring.Read(destination);
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < AllocationIterations; i++)
-        {
-            ring.Write(source);
-            ring.Read(destination);
-            _ = ring.Count;
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocations.Measure(
+            _ =>
+            {
+                ring.Write(source);
+                ring.Read(destination);
+                _ = ring.Count;
+            },
+            AllocationIterations,
+            AllocationIterations);
 
         Assert.Equal(0, allocated);
     }

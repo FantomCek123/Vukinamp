@@ -1,0 +1,676 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using VuknamP.Audio.Decks;
+using VuknamP.Audio.Dsp;
+using VuknamP.Audio.Formats;
+using VuknamP.Audio.Mixing;
+using VuknamP.Audio.Output;
+
+namespace VuknamP.Audio.Engine;
+
+/// <summary>
+/// Audio engine: deck-ovi u mikseru, pa pauza (fade), glasnoća, balans i limiter, pa jedan audio izlaz koji se
+/// otvara jednom i sam se oporavlja kad se uređaj promeni.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Lanac: mikser → fade pauze → glasnoća → balans → limiter → izlaz. Frekvencija miksera je frekvencija uređaja pri
+/// pokretanju i ne menja se dok program radi; ako nov uređaj radi u drugoj, WASAPI konvertuje.
+/// </para>
+/// <para>
+/// Ručna promena pesme, seek i stop imaju kratak fade (<see cref="AudioEngineOptions.ManualFadeDuration"/>).
+/// Seek pravi nov deck na ciljnoj poziciji i kratko ga pretapa sa starim, pa deck ne mora da zna za premotavanje.
+/// </para>
+/// <para>
+/// Metode su bezbedne sa bilo koje niti (kontroler ih zove sa svoje). Audio nit ne uzima bravu i ne diže događaje:
+/// samo obeleži gotove ulaze, a tajmer održavanja (na <see cref="MaintenanceInterval"/>) ih uklanja i zatvara,
+/// javlja <see cref="TrackEnded"/> i pauzira izlaz kad ništa ne svira.
+/// </para>
+/// </remarks>
+public sealed partial class AudioEngine : IDisposable
+{
+    /// <summary>Koliko često engine sklanja gotove deck-ove i proverava da li izlaz može da se pauzira.</summary>
+    public static readonly TimeSpan MaintenanceInterval = TimeSpan.FromMilliseconds(50);
+
+    private readonly AudioEngineOptions _options;
+    private readonly AudioMixer _mixer;
+    private readonly FaderSampleProvider _pauseFader;
+    private readonly MasterVolumeSampleProvider _volume;
+    private readonly BalanceSampleProvider _balance;
+    private readonly AudioOutputManager _output;
+    private readonly IDisposable? _ownedFactory;
+    private readonly ITimer _maintenanceTimer;
+    private readonly ILogger _logger;
+    private readonly Lock _gate = new();
+    private readonly HashSet<EngineTrack> _tracks = [];
+    private readonly int _manualFadeFrames;
+    private readonly int _pauseFadeFrames;
+
+    private EngineTrack? _current;
+    private AudioEngineState _state = AudioEngineState.Stopped;
+    private CancellationTokenSource? _seekCancellation;
+    private long _seekVersion;
+    private float _volumeLevel = VolumeCurve.MaxLevel;
+    private long _removedUnderrunCount;
+    private volatile bool _isDisposed;
+
+    /// <summary>Engine na podrazumevanom Windows uređaju.</summary>
+    public AudioEngine(AudioEngineOptions? options = null, ILoggerFactory? loggerFactory = null)
+        : this(new WasapiOutputFactory(), TimeProvider.System, options, loggerFactory, ownsFactory: true)
+    {
+    }
+
+    /// <param name="outputFactory">Pravi audio izlaz i javlja promene uređaja (u testovima lažni).</param>
+    /// <param name="timeProvider">Za tajmere održavanja i oporavka izlaza (u testovima lažni).</param>
+    /// <param name="options">Fade-ovi, deck-ovi i limiter.</param>
+    /// <param name="loggerFactory">Log za otkaze uređaja i greške pesama.</param>
+    public AudioEngine(
+        IAudioOutputFactory outputFactory,
+        TimeProvider timeProvider,
+        AudioEngineOptions? options = null,
+        ILoggerFactory? loggerFactory = null)
+        : this(outputFactory, timeProvider, options, loggerFactory, ownsFactory: false)
+    {
+    }
+
+    private AudioEngine(
+        IAudioOutputFactory outputFactory,
+        TimeProvider timeProvider,
+        AudioEngineOptions? options,
+        ILoggerFactory? loggerFactory,
+        bool ownsFactory)
+    {
+        ArgumentNullException.ThrowIfNull(outputFactory);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        loggerFactory ??= NullLoggerFactory.Instance;
+        _options = options ?? AudioEngineOptions.Default;
+        _logger = loggerFactory.CreateLogger<AudioEngine>();
+        _ownedFactory = ownsFactory ? outputFactory as IDisposable : null;
+
+        SampleRate = Math.Clamp(
+            outputFactory.GetDeviceSampleRate() ?? MixFormat.DefaultSampleRate,
+            MixFormat.MinSampleRate,
+            MixFormat.MaxSampleRate);
+        _manualFadeFrames = ToFrames(_options.ManualFadeDuration);
+        _pauseFadeFrames = ToFrames(_options.PauseFadeDuration);
+
+        _mixer = new AudioMixer(SampleRate);
+        _pauseFader = new FaderSampleProvider(_mixer, initialGain: 1f, holdSourceWhenSilent: true);
+        _volume = new MasterVolumeSampleProvider(_pauseFader);
+        _balance = new BalanceSampleProvider(_volume);
+        var limiter = new LimiterSampleProvider(_balance, _options.Limiter);
+
+        _output = new AudioOutputManager(
+            new FloatWaveProvider(limiter),
+            outputFactory,
+            timeProvider,
+            loggerFactory.CreateLogger<AudioOutputManager>());
+
+        _maintenanceTimer = timeProvider.CreateTimer(_ => Maintain(), null, MaintenanceInterval, MaintenanceInterval);
+    }
+
+    /// <summary>Trenutna pesma je odsvirana do kraja. Stiže sa niti tajmera održavanja.</summary>
+    public event EventHandler<TrackEndedEventArgs>? TrackEnded;
+
+    /// <summary>Frekvencija miksera (uređaja pri pokretanju).</summary>
+    public int SampleRate { get; }
+
+    public AudioEngineState State
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state;
+            }
+        }
+    }
+
+    /// <summary>Pesma koja svira ili je pauzirana; <see langword="null"/> kad engine stoji.</summary>
+    public EngineTrack? CurrentTrack
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _current;
+            }
+        }
+    }
+
+    public AudioOutputState OutputState => _output.State;
+
+    /// <summary>Koliko puta je izlaz ponovo otvoren posle otkaza ili promene uređaja.</summary>
+    public long OutputRecoveryCount => _output.RecoveryCount;
+
+    /// <summary>Položaj slajdera glasnoće (0–1); pretvara se u pojačanje preko <see cref="VolumeCurve"/>.</summary>
+    public float Volume
+    {
+        get => Volatile.Read(ref _volumeLevel);
+        set
+        {
+            _volume.Gain = VolumeCurve.ToGain(value);
+            Volatile.Write(ref _volumeLevel, value);
+        }
+    }
+
+    /// <summary>Balans: −1 samo levi kanal, 0 sredina, 1 samo desni.</summary>
+    public float Balance
+    {
+        get => _balance.Balance;
+        set => _balance.Balance = value;
+    }
+
+    /// <summary>Ukupan broj underrun-a svih deck-ova od pokretanja (dijagnostika).</summary>
+    public long UnderrunCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _removedUnderrunCount + _mixer.Inputs.Sum(input => ((Deck)input.Source).UnderrunCount);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Otvara izvor u pozadini, pravi deck i čeka da se napuni za početak; pesma još ne svira.
+    /// Koristi se i za učitavanje sledeće pesme unapred.
+    /// </summary>
+    /// <exception cref="Decoding.AudioFileOpenException">Izvor ne može da se otvori (greška otvarača se prosleđuje).</exception>
+    public async Task<EngineTrack> PrepareAsync(
+        AudioSourceOpener opener,
+        TimeSpan startPosition = default,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(opener);
+        ArgumentOutOfRangeException.ThrowIfLessThan(startPosition, TimeSpan.Zero);
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        var deck = await CreateDeckAsync(opener, startPosition, cancellationToken).ConfigureAwait(false);
+
+        lock (_gate)
+        {
+            if (_isDisposed)
+            {
+                deck.Dispose();
+                ObjectDisposedException.ThrowIf(true, this);
+            }
+
+            var track = new EngineTrack(this, opener, deck);
+            _tracks.Add(track);
+            return track;
+        }
+    }
+
+    /// <summary>
+    /// Pušta pripremljenu pesmu umesto trenutne: stara se kratko utišava, nova kreće odmah (od sredine pesme sa
+    /// kratkim fade-om). Ako je engine bio pauziran, nastavlja da svira. Trenutna pesma samo nastavlja ako je pauzirana.
+    /// </summary>
+    public void Play(EngineTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+            if (!_tracks.Contains(track))
+            {
+                throw new InvalidOperationException("Pesma nije pripremljena u ovom engine-u ili je već završena; pripremi je ponovo.");
+            }
+
+            if (ReferenceEquals(track, _current))
+            {
+                ResumeCore();
+                return;
+            }
+
+            CancelPendingSeek();
+            var wasPaused = _state == AudioEngineState.Paused;
+            RetireAllInputs(immediately: wasPaused);
+
+            // Pesma od sredine kreće sa fade-om, da ne klikne; posle pauze to radi fade pauze.
+            var fadeIn = track.Deck.StartFrame > 0 && !wasPaused;
+            var input = new MixerInput(track.Deck, fadeIn ? 0f : 1f);
+            if (fadeIn)
+            {
+                input.Fade.FadeTo(1f, _manualFadeFrames);
+            }
+
+            track.Input = input;
+            _mixer.Add(input);
+            _current = track;
+
+            if (wasPaused)
+            {
+                _pauseFader.Envelope.FadeTo(1f, _pauseFadeFrames);
+            }
+
+            _state = AudioEngineState.Playing;
+            _output.Play();
+        }
+    }
+
+    /// <summary>
+    /// Premotava trenutnu pesmu: nov deck na ciljnoj poziciji se pripremi u pozadini, pa se kratko pretopi sa starim.
+    /// Do tada <see cref="EngineTrack.Position"/> pokazuje cilj. Novi seek, druga pesma ili stop poništavaju ovaj.
+    /// Bez trenutne pesme ne radi ništa. Ako izvor ne može ponovo da se otvori, stari deck svira dalje, a greška se baca.
+    /// </summary>
+    public async Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
+
+        EngineTrack track;
+        CancellationTokenSource seekCancellation;
+        long version;
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+            if (_current is null)
+            {
+                return;
+            }
+
+            track = _current;
+            CancelPendingSeek();
+            seekCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _seekCancellation = seekCancellation;
+            version = ++_seekVersion;
+            track.SetPendingSeek(position);
+        }
+
+        try
+        {
+            Deck deck;
+            try
+            {
+                deck = await CreateDeckAsync(track.Opener, position, seekCancellation.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Zamenio ga je noviji seek, druga pesma ili stop.
+                return;
+            }
+            catch
+            {
+                lock (_gate)
+                {
+                    if (version == _seekVersion)
+                    {
+                        track.ClearPendingSeek();
+                    }
+                }
+
+                throw;
+            }
+
+            lock (_gate)
+            {
+                if (_isDisposed || version != _seekVersion || !ReferenceEquals(track, _current))
+                {
+                    deck.Dispose();
+                    return;
+                }
+
+                SwapDeck(track, deck);
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_seekCancellation, seekCancellation))
+                {
+                    _seekCancellation = null;
+                }
+            }
+
+            seekCancellation.Dispose();
+        }
+    }
+
+    /// <summary>Kratko utišava i pauzira; pesma ostaje na poziciji na kojoj je utihnula.</summary>
+    public void Pause()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+            if (_state != AudioEngineState.Playing)
+            {
+                return;
+            }
+
+            _state = AudioEngineState.Paused;
+            _pauseFader.Envelope.FadeTo(0f, _pauseFadeFrames);
+        }
+    }
+
+    /// <summary>Nastavlja pauziranu pesmu sa kratkim fade-om.</summary>
+    public void Resume()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            ResumeCore();
+        }
+    }
+
+    /// <summary>Kratko utišava i zatvara sve pesme koje sviraju; engine ostaje bez trenutne pesme.</summary>
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+            CancelPendingSeek();
+            var wasPaused = _state == AudioEngineState.Paused;
+            _current = null;
+            _state = AudioEngineState.Stopped;
+            RetireAllInputs(immediately: wasPaused);
+
+            if (wasPaused)
+            {
+                // Ulazi su već uklonjeni, pa vraćanje pune jačine nema šta da pusti.
+                _pauseFader.Envelope.FadeTo(1f, 0);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            CancelPendingSeek();
+        }
+
+        _maintenanceTimer.Dispose();
+
+        // Prvo izlaz: posle njega audio nit više ne čita deck-ove.
+        _output.Dispose();
+
+        lock (_gate)
+        {
+            foreach (var input in _mixer.Inputs)
+            {
+                _mixer.Remove(input);
+                input.Dispose();
+            }
+
+            foreach (var track in _tracks)
+            {
+                track.Input = null;
+                track.Deck.Dispose();
+                track.MarkDone();
+            }
+
+            _tracks.Clear();
+            _current = null;
+            _state = AudioEngineState.Stopped;
+        }
+
+        _ownedFactory?.Dispose();
+    }
+
+    /// <summary>Zatvara pesmu odmah (poziva <see cref="EngineTrack.Dispose"/>).</summary>
+    internal void Release(EngineTrack track)
+    {
+        lock (_gate)
+        {
+            if (!_tracks.Remove(track))
+            {
+                return;
+            }
+
+            if (ReferenceEquals(track, _current))
+            {
+                CancelPendingSeek();
+                _current = null;
+                _state = AudioEngineState.Stopped;
+                _pauseFader.Envelope.FadeTo(1f, 0);
+            }
+
+            if (track.Input is { } input)
+            {
+                track.Input = null;
+                RemoveInput(input);
+            }
+            else
+            {
+                track.Deck.Dispose();
+            }
+
+            track.MarkDone();
+        }
+    }
+
+    private async Task<Deck> CreateDeckAsync(AudioSourceOpener opener, TimeSpan startPosition, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Otvaranje je I/O: u pozadini, i bez prekida usred otvaranja, da otvoren izvor ne ostane bez vlasnika.
+        var deck = await Task.Run(
+            () =>
+            {
+                var source = opener() ?? throw new InvalidOperationException("Otvarač izvora je vratio null.");
+                return new Deck(source, SampleRate, _options.Deck, startPosition);
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            deck.Start();
+            await deck.Ready.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return deck;
+        }
+        catch
+        {
+            deck.Dispose();
+            throw;
+        }
+    }
+
+    // Poziva se samo dok se drži _gate.
+    private void SwapDeck(EngineTrack track, Deck deck)
+    {
+        var playing = _state == AudioEngineState.Playing;
+        var input = new MixerInput(deck, playing ? 0f : 1f);
+        if (playing)
+        {
+            input.Fade.FadeTo(1f, _manualFadeFrames);
+        }
+
+        var oldInput = track.Input;
+        var oldDeck = track.Deck;
+
+        // Nov deck se veže za pesmu pre uklanjanja starog, pa uklanjanje starog nije "kraj pesme".
+        track.Deck = deck;
+        track.Input = input;
+        track.ClearPendingSeek();
+        _mixer.Add(input);
+
+        if (oldInput is null)
+        {
+            oldDeck.Dispose();
+        }
+        else if (playing)
+        {
+            oldInput.FadeOutAndFinish(_manualFadeFrames);
+        }
+        else
+        {
+            // Pauziran izlaz se ne čuje: stari deck se sklanja odmah.
+            RemoveInput(oldInput);
+        }
+    }
+
+    // Poziva se samo dok se drži _gate.
+    private void ResumeCore()
+    {
+        if (_state != AudioEngineState.Paused)
+        {
+            return;
+        }
+
+        _state = AudioEngineState.Playing;
+        _output.Play();
+        _pauseFader.Envelope.FadeTo(1f, _pauseFadeFrames);
+    }
+
+    // Poziva se samo dok se drži _gate.
+    private void RetireAllInputs(bool immediately)
+    {
+        foreach (var input in _mixer.Inputs)
+        {
+            if (immediately)
+            {
+                RemoveInput(input);
+            }
+            else if (!input.IsRetiring)
+            {
+                input.FadeOutAndFinish(_manualFadeFrames);
+            }
+        }
+    }
+
+    // Poziva se samo dok se drži _gate. Vraća pesmu koja je time odsvirana do kraja, ako je ima.
+    private EngineTrack? RemoveInput(MixerInput input)
+    {
+        _mixer.Remove(input);
+
+        var deck = (Deck)input.Source;
+        _removedUnderrunCount += deck.UnderrunCount;
+        input.Dispose();
+
+        EngineTrack? owner = null;
+        foreach (var track in _tracks)
+        {
+            if (ReferenceEquals(track.Input, input))
+            {
+                owner = track;
+                break;
+            }
+        }
+
+        if (owner is null)
+        {
+            // Deck zamenjen seek-om: pesma ide dalje sa novim.
+            return null;
+        }
+
+        owner.Input = null;
+        owner.MarkDone();
+        _tracks.Remove(owner);
+
+        if (!ReferenceEquals(owner, _current))
+        {
+            return null;
+        }
+
+        _current = null;
+        _state = AudioEngineState.Stopped;
+        return input.IsRetiring ? null : owner;
+    }
+
+    private void Maintain()
+    {
+        List<TrackEndedEventArgs>? ended = null;
+
+        lock (_gate)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            foreach (var input in _mixer.Inputs)
+            {
+                if (!input.IsFinished)
+                {
+                    continue;
+                }
+
+                if (RemoveInput(input) is { } track)
+                {
+                    (ended ??= []).Add(new TrackEndedEventArgs(track, track.Deck.Error));
+                }
+            }
+
+            PauseOutputWhenSilent();
+        }
+
+        if (ended is null)
+        {
+            return;
+        }
+
+        foreach (var args in ended)
+        {
+            if (args.Error is not null)
+            {
+                LogTrackDecodeFailed(_logger, args.Error);
+            }
+
+            RaiseTrackEnded(args);
+        }
+    }
+
+    // Poziva se samo dok se drži _gate.
+    private void PauseOutputWhenSilent()
+    {
+        var silent = _state switch
+        {
+            AudioEngineState.Paused => _pauseFader.Envelope.IsSilent,
+            AudioEngineState.Stopped => _mixer.Inputs.Count == 0,
+            _ => false,
+        };
+
+        // Pauziran izlaz ne drži računar budnim i ne troši procesor.
+        if (silent && _output.State == AudioOutputState.Playing)
+        {
+            _output.Pause();
+        }
+    }
+
+    private void RaiseTrackEnded(TrackEndedEventArgs args)
+    {
+        try
+        {
+            TrackEnded?.Invoke(this, args);
+        }
+#pragma warning disable CA1031 // Slušalac ne sme da obori tajmer održavanja; greška ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogTrackEndedHandlerFailed(_logger, exception);
+        }
+    }
+
+    // Poziva se samo dok se drži _gate.
+    private void CancelPendingSeek()
+    {
+        _seekVersion++;
+        _seekCancellation?.Cancel();
+        _seekCancellation = null;
+        _current?.ClearPendingSeek();
+    }
+
+    private int ToFrames(TimeSpan duration) => (int)Math.Round(duration.TotalSeconds * SampleRate);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Dekoder je pukao usred pesme; odsvirano je ono što je dekodovano.")]
+    private static partial void LogTrackDecodeFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Slušalac događaja TrackEnded je bacio izuzetak.")]
+    private static partial void LogTrackEndedHandlerFailed(ILogger logger, Exception exception);
+}

@@ -51,6 +51,13 @@ internal sealed class TestWaveStream : WaveStream
     public static TestWaveStream Counter(int sampleRate, int channels, long frames, ManualResetEventSlim? gate = null) =>
         new(sampleRate, channels, frames, (frame, channel) => (frame * channels) + channel) { Gate = gate };
 
+    /// <summary>
+    /// Rampa: uzorak u oba kanala je redni broj okvira puta <paramref name="scale"/>, pa se iz zvuka na izlazu tačno
+    /// vidi sa koje pozicije pesme dolazi, a vrednosti ostaju ispod plafona limitera.
+    /// </summary>
+    public static TestWaveStream Ramp(int sampleRate, long frames, double scale, ManualResetEventSlim? gate = null) =>
+        new(sampleRate, 2, frames, (frame, _) => (float)(frame * scale)) { Gate = gate };
+
     /// <summary>Sinus iste frekvencije u svim kanalima.</summary>
     public static TestWaveStream Sine(int sampleRate, int channels, long frames, double frequency, double amplitude) =>
         new(sampleRate, channels, frames, (frame, _) => (float)(amplitude * Math.Sin(2 * Math.PI * frequency * frame / sampleRate)));
