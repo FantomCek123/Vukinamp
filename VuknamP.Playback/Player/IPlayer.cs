@@ -1,0 +1,98 @@
+using VuknamP.Core.Playlists;
+using VuknamP.Core.Tracks;
+using VuknamP.Playback.Playlists;
+using VuknamP.Playback.Session;
+
+namespace VuknamP.Playback.Player;
+
+/// <summary>
+/// Jedini ulaz za UI: komande plejeru i snimak stanja. Iza njega je <see cref="PlayerController"/>; UI nikad ne zove
+/// audio engine direktno.
+/// </summary>
+/// <remarks>
+/// Komande smeju da se zovu sa bilo koje niti i ne čekaju: idu u red i izvršavaju se jedna po jedna na niti
+/// kontrolera. Neispravan argument (npr. glasnoća van opsega) baca izuzetak odmah, na niti pozivaoca.
+/// Kad kontroler obradi komandu, <see cref="Snapshot"/> pokazuje novo stanje, a <see cref="StateChanged"/> javlja promenu.
+/// </remarks>
+public interface IPlayer
+{
+    /// <summary>Stanje se promenilo (pesma, dugmad, queue, plejliste, tranzicija). Stiže na UI niti, ako je zadata.</summary>
+    event EventHandler? StateChanged;
+
+    /// <summary>Plejer je pauzirao posle previše neuspelih pesama zaredom; UI prikazuje poruku.</summary>
+    event EventHandler<PausedAfterFailuresEventArgs>? PausedAfterFailures;
+
+    /// <summary>Svež snimak stanja; čitanje je jeftino i bezbedno sa bilo koje niti.</summary>
+    PlayerSnapshot Snapshot { get; }
+
+    /// <summary>Nastavlja pauziranu pesmu; ako ništa ne svira, pušta poslednju pesmu (ili prvu sledeću).</summary>
+    void Play();
+
+    void Pause();
+
+    /// <summary>Play ako je pauzirano ili zaustavljeno, inače Pause (taster Play/Pause).</summary>
+    void PlayPause();
+
+    /// <summary>Zaustavlja; sledeći Play pušta istu pesmu ispočetka.</summary>
+    void Stop();
+
+    /// <summary>Sledeća pesma: queue, istorija unapred (posle Prev), pa automatski izbor.</summary>
+    void Next();
+
+    /// <summary>Prethodna pesma iz istorije; ako je nema, trenutna ispočetka.</summary>
+    void Previous();
+
+    /// <summary>Premotava trenutnu pesmu; dok ništa ne svira, pamti poziciju za sledeći Play.</summary>
+    void Seek(TimeSpan position);
+
+    /// <summary>Premotava za <paramref name="offset"/> unapred ili unazad (strelice levo i desno).</summary>
+    void SeekBy(TimeSpan offset);
+
+    /// <summary>Položaj slajdera glasnoće (0–1).</summary>
+    void SetVolume(float level);
+
+    /// <summary>Balans (−1 samo levi, 0 sredina, 1 samo desni).</summary>
+    void SetBalance(float balance);
+
+    void SetShuffle(bool enabled);
+
+    void SetRepeat(bool enabled);
+
+    /// <summary>
+    /// Pušta pesmu koju je korisnik izabrao (dvoklik u plejlisti, prevlačenje u glavni prozor).
+    /// <paramref name="fromPlaylist"/> je plejlista u kojoj je izabrana; null za pesmu spolja.
+    /// </summary>
+    void PlayTrack(Track track, PlaylistId? fromPlaylist = null);
+
+    /// <summary>Dodaje pesmu na kraj queue-a; pesma koja je već u njemu se ne dodaje ponovo.</summary>
+    void Enqueue(Track track);
+
+    /// <summary>Stavlja pesmu na početak queue-a ("pusti sledeće").</summary>
+    void PlayNext(Track track);
+
+    void RemoveFromQueue(TrackId trackId);
+
+    void MoveInQueue(int fromIndex, int toIndex);
+
+    void ClearQueue();
+
+    /// <summary>
+    /// Novi skup plejlisti posle izmene (dodata, uklonjena, izmenjena plejlista). <paramref name="files"/> su M3U fajlovi
+    /// za sesiju; null zadržava postojeće za plejliste koje su ostale.
+    /// </summary>
+    void SetPlaylists(PlaylistSet playlists, IReadOnlyList<SessionPlaylist>? files = null);
+
+    /// <summary>Ručno pauzira tranziciju: pesme sviraju, a težine plejlisti stoje.</summary>
+    void PauseTransition();
+
+    void ResumeTransition();
+
+    /// <summary>Vraća tranziciju na početak.</summary>
+    void ResetTransition();
+
+    /// <summary>Postavlja sat tranzicije na vrh sledeće plejliste posle trenutne.</summary>
+    void SkipToNextPlaylist();
+
+    /// <summary>Postavlja tačno vreme tranzicije.</summary>
+    void SetTransitionTime(TimeSpan elapsed);
+}

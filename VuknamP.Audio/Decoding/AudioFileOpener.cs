@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NAudio.Wave;
+using VuknamP.Core.Media;
 
 namespace VuknamP.Audio.Decoding;
 
@@ -32,7 +33,7 @@ public static class AudioFileOpener
 
         if (!File.Exists(path))
         {
-            throw new AudioFileOpenException(path, AudioOpenError.FileNotFound);
+            throw new AudioFileOpenException(path, MediaOpenError.NotFound);
         }
 
         try
@@ -45,11 +46,11 @@ public static class AudioFileOpener
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            throw new AudioFileOpenException(path, AudioOpenError.FileNotFound, exception);
+            throw new AudioFileOpenException(path, MediaOpenError.NotFound, exception);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new AudioFileOpenException(path, AudioOpenError.Unreadable, exception);
+            throw new AudioFileOpenException(path, MediaOpenError.Unreadable, exception);
         }
     }
 
@@ -61,14 +62,14 @@ public static class AudioFileOpener
         RepositionInRead = true,
     };
 
-    private static AudioOpenError Classify(int hresult) => hresult switch
+    private static MediaOpenError Classify(int hresult) => hresult switch
     {
-        ErrorFileNotFound or ErrorPathNotFound => AudioOpenError.FileNotFound,
+        ErrorFileNotFound or ErrorPathNotFound => MediaOpenError.NotFound,
         MfUnsupportedByteStreamType
             or MfInvalidMediaType
             or MfInvalidStreamNumber
             or MfTopologyCodecNotFound
-            or MfNoMoreTypes => AudioOpenError.UnsupportedFormat,
-        _ => AudioOpenError.Unreadable,
+            or MfNoMoreTypes => MediaOpenError.UnsupportedFormat,
+        _ => MediaOpenError.Unreadable,
     };
 }

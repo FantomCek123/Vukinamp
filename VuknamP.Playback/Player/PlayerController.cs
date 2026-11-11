@@ -1,0 +1,1031 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using VuknamP.Core.Engine;
+using VuknamP.Core.Media;
+using VuknamP.Core.Playlists;
+using VuknamP.Core.Settings;
+using VuknamP.Core.Tracks;
+using VuknamP.Playback.Failures;
+using VuknamP.Playback.Playlists;
+using VuknamP.Playback.Queueing;
+using VuknamP.Playback.Selection;
+using VuknamP.Playback.Session;
+using VuknamP.Playback.Settings;
+using VuknamP.Playback.Transitions;
+
+namespace VuknamP.Playback.Player;
+
+/// <summary>
+/// Kontroler plejera: jedina implementacija <see cref="IPlayer"/>-a. Spaja izbor pesama, sat tranzicije, queue,
+/// istoriju i neuspele pesme sa audio engine-om (<see cref="IPlaybackEngine"/>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Komande idu u <see cref="Channel{T}"/> i izvršavaju se jedna po jedna, pa se sve stanje menja samo na niti
+/// kontrolera, bez zaključavanja. Otvaranje pesama (resolver i engine) radi u pozadini, a rezultat se vraća kao nova
+/// komanda. Druge niti vide samo objavljeno nepromenljivo stanje (<see cref="Snapshot"/>, <see cref="GetSessionState"/>).
+/// </para>
+/// <para>
+/// Sledeća pesma se bira i otvara unapred, oko <see cref="PreloadLeadTime"/> pre kraja trenutne. Stanje izbora se
+/// upisuje tek kad pesma krene, pa se izbor napravljen unapred bez posledica odbacuje kad se promeni nešto od čega
+/// zavisi (queue, plejliste, Shuffle/Repeat, tranzicija). Next koristi tako pripremljenu pesmu, ako je još važeća.
+/// </para>
+/// <para>
+/// Pesma koja ne može da se pusti se samo preskače (razlog ide u log) i kontroler nastavlja u istom smeru.
+/// Posle zadatog broja neuspeha zaredom plejer pauzira i javlja <see cref="PausedAfterFailures"/>.
+/// </para>
+/// </remarks>
+public sealed partial class PlayerController : IPlayer, IAsyncDisposable
+{
+    /// <summary>Koliko pre kraja trenutne pesme se sledeća bira i otvara.</summary>
+    public static readonly TimeSpan PreloadLeadTime = TimeSpan.FromSeconds(15);
+
+    /// <summary>Koliko često kontroler proverava da li je vreme za učitavanje sledeće pesme.</summary>
+    public static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
+
+    private const long NoVersion = -1;
+    private const string TickCommand = "Tick";
+    private const string PreparedCommand = "Prepared";
+    private const string PrepareFailedCommand = "PrepareFailed";
+    private const string TrackEndedCommand = "TrackEnded";
+    private const string FlushCommand = "Flush";
+    private const string DisposeCommand = "Dispose";
+
+    private readonly IPlaybackEngine _engine;
+    private readonly IMediaResolver _resolver;
+    private readonly NextTrackSelector _selector;
+    private readonly ISettings _settings;
+    private readonly TimeProvider _timeProvider;
+    private readonly SynchronizationContext? _eventContext;
+    private readonly ILogger _logger;
+    // Bez SingleReader: samo takav red zna koliko komandi čeka (Reader.Count), što koristi FlushAsync.
+    private readonly Channel<PlayerCommand> _commands = Channel.CreateUnbounded<PlayerCommand>();
+
+    private readonly TransitionClock _clock;
+    private readonly Task _loop;
+    private readonly ITimer _tick;
+
+    // Stanje kontrolera: menja se samo na niti kontrolera.
+    private PlaylistSet _playlists;
+    private ImmutableArray<SessionPlaylist> _playlistFiles;
+    private TrackSelectionState _selection;
+    private PlaybackModes _modes;
+    private TimeSpan _resumePosition;
+    private float _volume;
+    private float _balance;
+    private CurrentPlayback? _current;
+    private bool _isPaused;
+    private StartRequest? _next;
+    private long _selectionVersion;
+    private long _noNextVersion = NoVersion;
+    private bool _playCurrentOnStart;
+    private TrackFailureStreak _failures;
+
+    private volatile PublishedState _published;
+    private int _isDisposed;
+
+    /// <param name="engine">Audio engine.</param>
+    /// <param name="resolver">Pretvara lokaciju pesme u fajl za puštanje.</param>
+    /// <param name="selector">Pravila izbora sledeće i prethodne pesme.</param>
+    /// <param name="settings">Podešavanja; čitaju se pri svakom korišćenju, pa promena važi odmah.</param>
+    /// <param name="timeProvider">Za sat tranzicije i tajmer (u testovima lažni).</param>
+    /// <param name="startup">Plejliste i zapamćeno stanje; null je prvo pokretanje.</param>
+    /// <param name="eventContext">Gde se dižu događaji (UI nit); null znači na niti kontrolera.</param>
+    /// <param name="logger">Log za neuspele pesme i greške komandi.</param>
+    public PlayerController(
+        IPlaybackEngine engine,
+        IMediaResolver resolver,
+        NextTrackSelector selector,
+        ISettings settings,
+        TimeProvider timeProvider,
+        PlayerStartup? startup = null,
+        SynchronizationContext? eventContext = null,
+        ILogger<PlayerController>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        startup ??= PlayerStartup.Empty;
+
+        _engine = engine;
+        _resolver = resolver;
+        _selector = selector;
+        _settings = settings;
+        _timeProvider = timeProvider;
+        _eventContext = eventContext;
+        _logger = logger ?? NullLogger<PlayerController>.Instance;
+
+        _playlists = startup.Playlists;
+        _playlistFiles = startup.Session.Playlists;
+        _selection = startup.Session.Selection.Reconcile(startup.Playlists);
+        _modes = startup.Session.Modes;
+        _clock = new TransitionClock(timeProvider, startup.Session.Transition);
+        _resumePosition = startup.Session.ResumePosition;
+        _playCurrentOnStart = true;
+        _volume = engine.Volume;
+        _balance = engine.Balance;
+        _published = BuildPublishedState();
+
+        _engine.TrackEnded += OnEngineTrackEnded;
+        _loop = Task.Run(RunLoopAsync);
+        _tick = timeProvider.CreateTimer(_ => TryPost(TickCommand, OnTick), null, TickInterval, TickInterval);
+    }
+
+    public event EventHandler? StateChanged;
+
+    public event EventHandler<PausedAfterFailuresEventArgs>? PausedAfterFailures;
+
+    public PlayerSnapshot Snapshot
+    {
+        get
+        {
+            var state = _published;
+            var elapsed = GetClockElapsed(state);
+            var schedule = _settings.GetTransitionSchedule();
+            var engineTrack = state.EngineTrack;
+
+            return new PlayerSnapshot
+            {
+                Status = state.Status,
+                Track = state.Track,
+                Position = engineTrack?.Position ?? state.Position,
+                Duration = state.Track?.Duration ?? (engineTrack is { Duration: var duration } && duration > TimeSpan.Zero ? duration : null),
+                CanSeek = engineTrack is not null,
+                IsSeeking = engineTrack?.IsSeeking ?? false,
+                Volume = state.Volume,
+                Balance = state.Balance,
+                Modes = state.Modes,
+                Queue = state.Selection.Queue,
+                Playlists = state.Playlists,
+                Transition = new TransitionSnapshot(
+                    elapsed,
+                    schedule.Duration,
+                    state.ClockPaused,
+                    state.ClockRunning,
+                    schedule.GetWeights(elapsed, state.Playlists.Count)),
+            };
+        }
+    }
+
+    /// <summary>
+    /// Stanje za čuvanje sesije (<see cref="PeriodicSessionSaver"/>); bezbedno sa bilo koje niti.
+    /// Sat tranzicije i pozicija u pesmi su sveži.
+    /// </summary>
+    public PlaybackSessionState GetSessionState()
+    {
+        var state = _published;
+
+        return new PlaybackSessionState
+        {
+            Playlists = state.PlaylistFiles,
+            Transition = new TransitionClockState { Elapsed = GetClockElapsed(state), IsPaused = state.ClockPaused },
+            Modes = state.Modes,
+            Selection = state.Selection,
+            ResumePosition = state.EngineTrack?.Position ?? state.ResumePosition,
+        };
+    }
+
+    public void Play() => Post(nameof(Play), PlayCore);
+
+    public void Pause() => Post(nameof(Pause), PauseCore);
+
+    public void PlayPause() => Post(nameof(PlayPause), () =>
+    {
+        if (_current is not null && !_isPaused)
+        {
+            PauseCore();
+        }
+        else
+        {
+            PlayCore();
+        }
+    });
+
+    public void Stop() => Post(nameof(Stop), StopCore);
+
+    public void Next() => Post(nameof(Next), NextCore);
+
+    public void Previous() => Post(nameof(Previous), PreviousCore);
+
+    public void Seek(TimeSpan position)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
+        Post(nameof(Seek), () => SeekCore(position));
+    }
+
+    public void SeekBy(TimeSpan offset) => Post(nameof(SeekBy), () => SeekByCore(offset));
+
+    public void SetVolume(float level)
+    {
+        ValidateRange(level, 0f, 1f);
+        Post(nameof(SetVolume), () =>
+        {
+            _engine.Volume = level;
+            _volume = level;
+            Publish();
+        });
+    }
+
+    public void SetBalance(float balance)
+    {
+        ValidateRange(balance, -1f, 1f);
+        Post(nameof(SetBalance), () =>
+        {
+            _engine.Balance = balance;
+            _balance = balance;
+            Publish();
+        });
+    }
+
+    public void SetShuffle(bool enabled) => Post(nameof(SetShuffle), () => SetModes(_modes with { Shuffle = enabled }));
+
+    public void SetRepeat(bool enabled) => Post(nameof(SetRepeat), () => SetModes(_modes with { Repeat = enabled }));
+
+    public void PlayTrack(Track track, PlaylistId? fromPlaylist = null)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        Post(nameof(PlayTrack), () => PlayTrackCore(track, fromPlaylist));
+    }
+
+    public void Enqueue(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        Post(nameof(Enqueue), () => ModifyQueue(queue => queue.Enqueue(track)));
+    }
+
+    public void PlayNext(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        Post(nameof(PlayNext), () => ModifyQueue(queue => queue.Remove(track.Id).Insert(0, track)));
+    }
+
+    public void RemoveFromQueue(TrackId trackId) =>
+        Post(nameof(RemoveFromQueue), () => ModifyQueue(queue => queue.Remove(trackId)));
+
+    public void MoveInQueue(int fromIndex, int toIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(fromIndex);
+        ArgumentOutOfRangeException.ThrowIfNegative(toIndex);
+        Post(nameof(MoveInQueue), () => ModifyQueue(queue => queue.Move(fromIndex, toIndex)));
+    }
+
+    public void ClearQueue() => Post(nameof(ClearQueue), () => ModifyQueue(queue => queue.Clear()));
+
+    public void SetPlaylists(PlaylistSet playlists, IReadOnlyList<SessionPlaylist>? files = null)
+    {
+        ArgumentNullException.ThrowIfNull(playlists);
+
+        ImmutableArray<SessionPlaylist>? fileArray = null;
+        if (files is not null)
+        {
+            // Ista provera kao u stanju sesije (bez null-a i ponovljenih Id-jeva), ali odmah, na niti pozivaoca.
+            fileArray = new PlaybackSessionState { Playlists = [.. files] }.Playlists;
+        }
+
+        Post(nameof(SetPlaylists), () => SetPlaylistsCore(playlists, fileArray));
+    }
+
+    public void PauseTransition() => Post(nameof(PauseTransition), () =>
+    {
+        _clock.Pause();
+        Publish();
+    });
+
+    public void ResumeTransition() => Post(nameof(ResumeTransition), () =>
+    {
+        _clock.Resume();
+        Publish();
+    });
+
+    public void ResetTransition() => Post(nameof(ResetTransition), () =>
+    {
+        _clock.Reset();
+        ChangeSelectionInputs();
+        Publish();
+    });
+
+    public void SkipToNextPlaylist() => Post(nameof(SkipToNextPlaylist), () =>
+    {
+        if (_clock.SkipToNextPlaylist(_settings.GetTransitionSchedule(), _playlists.Count))
+        {
+            ChangeSelectionInputs();
+            Publish();
+        }
+    });
+
+    public void SetTransitionTime(TimeSpan elapsed)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(elapsed, TimeSpan.Zero);
+        Post(nameof(SetTransitionTime), () =>
+        {
+            _clock.SetElapsed(elapsed);
+            ChangeSelectionInputs();
+            Publish();
+        });
+    }
+
+    /// <summary>
+    /// Čeka da kontroler obradi sve komande u redu, i one koje su u međuvremenu dodate (npr. završena priprema pesme).
+    /// Služi testovima i gašenju; pozadinski posao koji još nije završen ne čeka.
+    /// </summary>
+    public Task FlushAsync()
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Post(FlushCommand, () => FlushStep(done));
+        return done.Task;
+    }
+
+    /// <summary>Zaustavlja red komandi i zatvara pesmu pripremljenu unapred. Engine ostaje vlasniku.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _isDisposed, 1) != 0)
+        {
+            return;
+        }
+
+        _engine.TrackEnded -= OnEngineTrackEnded;
+        await _tick.DisposeAsync().ConfigureAwait(false);
+
+        _commands.Writer.TryWrite(new PlayerCommand(DisposeCommand, () => CancelNext()));
+        _commands.Writer.Complete();
+        await _loop.ConfigureAwait(false);
+    }
+
+    private static void ValidateRange(float value, float minimum, float maximum, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? name = null)
+    {
+        if (!float.IsFinite(value) || value < minimum || value > maximum)
+        {
+            throw new ArgumentOutOfRangeException(name, value, $"Vrednost mora biti između {minimum} i {maximum}.");
+        }
+    }
+
+    private static TrackSelectionState? TryChangeQueue(TrackSelectionState? state, Func<PlayQueue, PlayQueue> change)
+    {
+        if (state is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return state with { Queue = change(state.Queue) };
+        }
+        catch (ArgumentException)
+        {
+            // Queue pesme koja se upravo otvara je malo drugačiji (prva pesma je već uzeta); indeks ne pogađa, ostaje kakav je.
+            return state;
+        }
+    }
+
+    private async Task RunLoopAsync()
+    {
+        await foreach (var command in _commands.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            try
+            {
+                command.Execute();
+            }
+#pragma warning disable CA1031 // Greška jedne komande ne sme da zaustavi plejer; ide u log.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                LogCommandFailed(_logger, command.Name, exception);
+            }
+        }
+    }
+
+    private void Post(string name, Action action)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
+
+        // Red je zatvoren samo pri gašenju, pa je neuspeo upis isto što i zatvoren kontroler.
+        ObjectDisposedException.ThrowIf(!_commands.Writer.TryWrite(new PlayerCommand(name, action)), this);
+    }
+
+    // Za poruke iz pozadine i tajmera: posle zatvaranja se tiho odbacuju.
+    private bool TryPost(string name, Action action) =>
+        Volatile.Read(ref _isDisposed) == 0 && _commands.Writer.TryWrite(new PlayerCommand(name, action));
+
+    private void FlushStep(TaskCompletionSource done)
+    {
+        if (_commands.Reader.Count == 0 || !TryPost(FlushCommand, () => FlushStep(done)))
+        {
+            done.TrySetResult();
+        }
+    }
+
+    private void OnEngineTrackEnded(object? sender, EngineTrackEndedEventArgs e) =>
+        TryPost(TrackEndedCommand, () => OnTrackEnded(e.Track, e.Error));
+
+    private void PlayCore()
+    {
+        if (_current is not null)
+        {
+            if (_isPaused)
+            {
+                _engine.Resume();
+                _isPaused = false;
+                _clock.SetPlaybackActive(true);
+                Publish();
+            }
+
+            return;
+        }
+
+        if (_next is { PlayWhenReady: true })
+        {
+            return;
+        }
+
+        CancelNext();
+
+        if (_playCurrentOnStart && _selection.History.Current is { } last)
+        {
+            // Poslednja pesma (pri pokretanju ili posle Stop): ista pesma, bez promene stanja izbora.
+            BeginStart(RepeatRequest(last, _resumePosition));
+        }
+        else
+        {
+            var selection = SelectNext(_selection);
+            if (selection.HasTrack)
+            {
+                BeginStart(CreateRequest(selection, StartDirection.Forward, playWhenReady: true));
+            }
+            else if (_selection.History.Current is { } fallback)
+            {
+                BeginStart(RepeatRequest(fallback, TimeSpan.Zero));
+            }
+        }
+
+        Publish();
+    }
+
+    private void PauseCore()
+    {
+        if (_current is null || _isPaused)
+        {
+            return;
+        }
+
+        _engine.Pause();
+        _isPaused = true;
+        _clock.SetPlaybackActive(false);
+        Publish();
+    }
+
+    private void StopCore()
+    {
+        CancelNext();
+        _engine.Stop();
+        _current = null;
+        _isPaused = false;
+        _resumePosition = TimeSpan.Zero;
+        _playCurrentOnStart = true;
+        _clock.SetPlaybackActive(false);
+        Publish();
+    }
+
+    private void NextCore()
+    {
+        if (TryUsePreload())
+        {
+            Publish();
+            return;
+        }
+
+        var basis = CancelNext();
+        var selection = SelectNext(basis);
+        if (selection.HasTrack)
+        {
+            BeginStart(CreateRequest(selection, StartDirection.Forward, playWhenReady: true));
+        }
+
+        // Bez sledeće pesme (kraj spiska bez Repeat-a) trenutna svira dalje.
+        Publish();
+    }
+
+    private void PreviousCore()
+    {
+        var basis = CancelNext();
+        var selection = NextTrackSelector.SelectPrevious(basis);
+
+        if (selection.HasTrack)
+        {
+            BeginStart(CreateRequest(selection, StartDirection.Back, playWhenReady: true));
+        }
+        else if (_current is not null)
+        {
+            // Pre trenutne nema ničega: trenutna ispočetka.
+            SeekCore(TimeSpan.Zero);
+        }
+
+        Publish();
+    }
+
+    private void PlayTrackCore(Track track, PlaylistId? fromPlaylist)
+    {
+        var basis = CancelNext();
+        var selection = NextTrackSelector.SelectTrack(_playlists, basis, track, fromPlaylist);
+        BeginStart(CreateRequest(selection, StartDirection.Forward, playWhenReady: true));
+        Publish();
+    }
+
+    private void SeekCore(TimeSpan position)
+    {
+        if (_current is null)
+        {
+            _resumePosition = position;
+            Publish();
+            return;
+        }
+
+        _ = SeekInBackgroundAsync(position);
+    }
+
+    private void SeekByCore(TimeSpan offset)
+    {
+        if (_current is not { } current)
+        {
+            SeekCore(Max(TimeSpan.Zero, _resumePosition + offset));
+            return;
+        }
+
+        var duration = current.Track.Duration ?? current.EngineTrack.Duration;
+        var target = Max(TimeSpan.Zero, current.EngineTrack.Position + offset);
+        if (duration > TimeSpan.Zero && target > duration)
+        {
+            target = duration;
+        }
+
+        SeekCore(target);
+    }
+
+    private async Task SeekInBackgroundAsync(TimeSpan position)
+    {
+        try
+        {
+            await _engine.SeekAsync(position).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Neuspeo seek (fajl nestao) ne sme da obori plejer: stara pozicija svira dalje, greška ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogSeekFailed(_logger, position, exception);
+        }
+    }
+
+    private void SetModes(PlaybackModes modes)
+    {
+        if (modes == _modes)
+        {
+            return;
+        }
+
+        _modes = modes;
+        ChangeSelectionInputs();
+        Publish();
+    }
+
+    private void ModifyQueue(Func<PlayQueue, PlayQueue> change)
+    {
+        var queue = change(_selection.Queue);
+        if (ReferenceEquals(queue, _selection.Queue))
+        {
+            return;
+        }
+
+        _selection = _selection with { Queue = queue };
+
+        // Pesma koja se upravo otvara upisaće svoje stanje kad krene; i u njemu queue mora biti izmenjen.
+        if (_next is { PlayWhenReady: true } pending)
+        {
+            pending.CommitState = TryChangeQueue(pending.CommitState, change);
+            pending.FailureState = TryChangeQueue(pending.FailureState, change);
+        }
+
+        ChangeSelectionInputs();
+        Publish();
+    }
+
+    private void SetPlaylistsCore(PlaylistSet playlists, ImmutableArray<SessionPlaylist>? files)
+    {
+        _playlists = playlists;
+        _selection = _selection.Reconcile(playlists);
+
+        if (_next is { PlayWhenReady: true } pending)
+        {
+            pending.CommitState = pending.CommitState?.Reconcile(playlists);
+            pending.FailureState = pending.FailureState?.Reconcile(playlists);
+        }
+
+        _playlistFiles = files ??
+            [.. _playlistFiles.Where(file => playlists.Contains(file.Id)).OrderBy(file => playlists.IndexOf(file.Id))];
+
+        ChangeSelectionInputs();
+        Publish();
+    }
+
+    private void OnTrackEnded(IEngineTrack engineTrack, Exception? error)
+    {
+        // Zakasnela poruka za pesmu koja je u međuvremenu zamenjena.
+        if (_current is not { } current || !ReferenceEquals(current.EngineTrack, engineTrack))
+        {
+            return;
+        }
+
+        if (error is not null)
+        {
+            LogTrackEndedWithError(_logger, current.Track.Location.ToString(), error);
+        }
+
+        _current = null;
+        _isPaused = false;
+        _resumePosition = TimeSpan.Zero;
+        _clock.SetPlaybackActive(false);
+
+        // Korisnik je već tražio drugu pesmu, ili je sledeća pripremljena unapred.
+        if (_next is { PlayWhenReady: true } || TryUsePreload())
+        {
+            Publish();
+            return;
+        }
+
+        CancelNext();
+        Continue(StartDirection.Forward);
+    }
+
+    private void OnTick()
+    {
+        if (_current is not { } current || _isPaused || _next is not null || _noNextVersion == _selectionVersion)
+        {
+            return;
+        }
+
+        // Trajanje nije poznato: sledeća se priprema odmah, da kraj ne zatekne plejer nespremnog.
+        var duration = current.EngineTrack.Duration;
+        if (duration > TimeSpan.Zero && duration - current.EngineTrack.Position > PreloadLeadTime)
+        {
+            return;
+        }
+
+        var selection = SelectNext(_selection);
+        if (!selection.HasTrack)
+        {
+            _noNextVersion = _selectionVersion;
+            return;
+        }
+
+        BeginStart(CreateRequest(selection, StartDirection.Forward, playWhenReady: false));
+    }
+
+    private bool TryUsePreload()
+    {
+        if (_next is not { PlayWhenReady: false } preload || preload.BaseVersion != _selectionVersion)
+        {
+            return false;
+        }
+
+        preload.PlayWhenReady = true;
+        if (preload.IsReady)
+        {
+            StartNow(preload);
+        }
+        else if (preload.IsFailed)
+        {
+            HandleFailure(preload);
+        }
+
+        return true;
+    }
+
+    private void BeginStart(StartRequest request)
+    {
+        Debug.Assert(_next is null, "Prethodna priprema mora biti otkazana pre nove.");
+
+        _next = request;
+        _ = PrepareInBackgroundAsync(request);
+    }
+
+    private async Task PrepareInBackgroundAsync(StartRequest request)
+    {
+        var token = request.Token;
+        IEngineTrack engineTrack;
+
+        try
+        {
+            var media = await _resolver.ResolveAsync(request.Track.Location, token).ConfigureAwait(false);
+            engineTrack = await _engine.PrepareAsync(media, request.StartPosition, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return;
+        }
+#pragma warning disable CA1031 // Svaka greška pri otvaranju znači samo da se pesma preskače; razlog ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            TryPost(PrepareFailedCommand, () => OnPrepareFailed(request, exception));
+            return;
+        }
+
+        if (!TryPost(PreparedCommand, () => OnPrepared(request, engineTrack)))
+        {
+            engineTrack.Dispose();
+        }
+    }
+
+    private void OnPrepared(StartRequest request, IEngineTrack engineTrack)
+    {
+        if (!ReferenceEquals(_next, request))
+        {
+            engineTrack.Dispose();
+            return;
+        }
+
+        if (engineTrack.Error is { } error && engineTrack.DecodedDuration == TimeSpan.Zero)
+        {
+            engineTrack.Dispose();
+            OnPrepareFailed(request, error);
+            return;
+        }
+
+        request.EngineTrack = engineTrack;
+        if (request.PlayWhenReady)
+        {
+            StartNow(request);
+        }
+    }
+
+    private void OnPrepareFailed(StartRequest request, Exception error)
+    {
+        if (!ReferenceEquals(_next, request))
+        {
+            return;
+        }
+
+        // Neuspelo učitavanje unapred se računa tek kad pesma zatreba; do tada može i da se odbaci.
+        request.Failure = error;
+        if (request.PlayWhenReady)
+        {
+            HandleFailure(request);
+        }
+    }
+
+    private void StartNow(StartRequest request)
+    {
+        var engineTrack = request.EngineTrack!;
+        request.EngineTrack = null;
+        Release(request);
+
+        try
+        {
+            _engine.Play(engineTrack);
+        }
+        catch (InvalidOperationException exception)
+        {
+            engineTrack.Dispose();
+            Fail(request, exception);
+            return;
+        }
+
+        _current = new CurrentPlayback(request.Track, engineTrack);
+        _isPaused = false;
+
+        if (request.CommitState is { } state)
+        {
+            _selection = state;
+            _selectionVersion++;
+        }
+
+        _resumePosition = TimeSpan.Zero;
+        _playCurrentOnStart = true;
+        _failures = _failures.RecordSuccess();
+        _clock.SetPlaybackActive(true);
+        Publish();
+    }
+
+    private void HandleFailure(StartRequest request)
+    {
+        var error = request.Failure!;
+        Release(request);
+        Fail(request, error);
+    }
+
+    private void Fail(StartRequest request, Exception error)
+    {
+        LogTrackFailed(_logger, request.Track.Location.ToString(), error);
+
+        // Pesma je potrošena (pokušava se ponovo tek u sledećem ciklusu), ali nije u istoriji.
+        if (request.FailureState is { } state)
+        {
+            _selection = state;
+            _selectionVersion++;
+        }
+
+        _failures = _failures.RecordFailure();
+        if (ShouldPauseAfterFailures())
+        {
+            PauseAfterFailures();
+            return;
+        }
+
+        Continue(request.Direction);
+    }
+
+    private void Continue(StartDirection direction)
+    {
+        var selection = direction == StartDirection.Back
+            ? NextTrackSelector.SelectPrevious(_selection)
+            : SelectNext(_selection);
+
+        if (selection.HasTrack)
+        {
+            BeginStart(CreateRequest(selection, direction, playWhenReady: true));
+            Publish();
+            return;
+        }
+
+        if (direction == StartDirection.Forward)
+        {
+            // Bez izbora (sve odsvirano bez Repeat-a); stanje posle pokušaja (npr. obrisani krediti) se upisuje.
+            _selection = selection.State;
+            _selectionVersion++;
+        }
+
+        if (_current is null)
+        {
+            _playCurrentOnStart = false;
+            _clock.SetPlaybackActive(false);
+        }
+
+        Publish();
+    }
+
+    private bool ShouldPauseAfterFailures()
+    {
+        var options = _settings.GetTrackFailureOptions();
+        if (_failures.ShouldPause(options))
+        {
+            return true;
+        }
+
+        // Bez pravila plejer samo preskače, ali kad nijedna pesma ne radi, shuffle bi preskakao zauvek.
+        var knownTracks = _playlists.Playlists.Sum(playlist => playlist.Count) + _selection.Queue.Count;
+        return !options.IsPauseEnabled && _failures.Count >= Math.Max(1, knownTracks);
+    }
+
+    private void PauseAfterFailures()
+    {
+        if (_current is not null && !_isPaused)
+        {
+            _engine.Pause();
+            _isPaused = true;
+        }
+
+        // Play posle ovoga ide dalje, a ne ponavlja poslednju uspešnu pesmu.
+        _playCurrentOnStart = false;
+        _clock.SetPlaybackActive(false);
+
+        var count = _failures.Count;
+        LogPausedAfterFailures(_logger, count);
+        Publish();
+        Raise(() => PausedAfterFailures?.Invoke(this, new PausedAfterFailuresEventArgs(count)));
+    }
+
+    /// <summary>Otkazuje pripremu; vraća stanje od kog se bira sledeća pesma.</summary>
+    /// <remarks>
+    /// Ako je otkazana pesma trebalo odmah da krene (npr. dva brza Next-a), računa se kao preskočena: potrošena je, ali
+    /// nije u istoriji. Inače bi drugi Next izabrao istu pesmu.
+    /// </remarks>
+    private TrackSelectionState CancelNext()
+    {
+        var basis = _selection;
+        if (_next is { } next)
+        {
+            if (next.PlayWhenReady && next.FailureState is { } skipped)
+            {
+                basis = skipped;
+            }
+
+            _next = null;
+            next.Cancel();
+            next.Dispose();
+        }
+
+        return basis;
+    }
+
+    private void Release(StartRequest request)
+    {
+        if (ReferenceEquals(_next, request))
+        {
+            _next = null;
+        }
+
+        request.Dispose();
+    }
+
+    /// <summary>Nešto od čega zavisi izbor se promenilo: pesma učitana unapred više ne važi.</summary>
+    private void ChangeSelectionInputs()
+    {
+        _selectionVersion++;
+        if (_next is { PlayWhenReady: false })
+        {
+            CancelNext();
+        }
+    }
+
+    private TrackSelection SelectNext(TrackSelectionState basis)
+    {
+        var weights = _settings.GetTransitionSchedule().GetWeights(_clock.Elapsed, _playlists.Count);
+        return _selector.SelectNext(new NextTrackRequest(_playlists, weights, basis, _modes), _settings.GetTrackOrderOptions());
+    }
+
+    private StartRequest CreateRequest(TrackSelection selection, StartDirection direction, bool playWhenReady) =>
+        new(selection.Track!, selection.State, selection.StateAfterFailure, TimeSpan.Zero, direction, _selectionVersion, playWhenReady);
+
+    private StartRequest RepeatRequest(Track track, TimeSpan position) =>
+        new(track, commitState: null, failureState: null, position, StartDirection.Forward, _selectionVersion, playWhenReady: true);
+
+    private void Publish()
+    {
+        _published = BuildPublishedState();
+        Raise(() => StateChanged?.Invoke(this, EventArgs.Empty));
+    }
+
+    private PublishedState BuildPublishedState()
+    {
+        var loading = _current is null && _next is { PlayWhenReady: true } pending ? pending : null;
+        var status = _current is not null
+            ? (_isPaused ? PlayerStatus.Paused : PlayerStatus.Playing)
+            : loading is not null ? PlayerStatus.Loading : PlayerStatus.Stopped;
+
+        return new PublishedState
+        {
+            Status = status,
+            Track = _current?.Track ?? loading?.Track ?? _selection.History.Current,
+            EngineTrack = _current?.EngineTrack,
+            Position = loading?.StartPosition ?? _resumePosition,
+            ResumePosition = _resumePosition,
+            Volume = _volume,
+            Balance = _balance,
+            Modes = _modes,
+            Selection = _selection,
+            Playlists = _playlists,
+            PlaylistFiles = _playlistFiles,
+            ClockElapsed = _clock.Elapsed,
+            ClockTimestamp = _timeProvider.GetTimestamp(),
+            ClockRunning = _clock.IsRunning,
+            ClockPaused = _clock.IsPaused,
+        };
+    }
+
+    private TimeSpan GetClockElapsed(PublishedState state) =>
+        state.ClockRunning ? state.ClockElapsed + _timeProvider.GetElapsedTime(state.ClockTimestamp) : state.ClockElapsed;
+
+    private void Raise(Action raise)
+    {
+        if (_eventContext is not null)
+        {
+            _eventContext.Post(static state => ((Action)state!).Invoke(), raise);
+            return;
+        }
+
+        try
+        {
+            raise();
+        }
+#pragma warning disable CA1031 // Slušalac koji baca izuzetak ne sme da prekine komandu usred posla.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogHandlerFailed(_logger, exception);
+        }
+    }
+
+    private static TimeSpan Max(TimeSpan left, TimeSpan right) => left > right ? left : right;
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Komanda plejera {Command} nije uspela.")]
+    private static partial void LogCommandFailed(ILogger logger, string command, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Pesma {Location} ne može da se pusti; preskače se.")]
+    private static partial void LogTrackFailed(ILogger logger, string location, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Pesma {Location} je prekinuta zbog greške dekodera.")]
+    private static partial void LogTrackEndedWithError(ILogger logger, string location, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Premotavanje na {Position} nije uspelo; pesma svira dalje.")]
+    private static partial void LogSeekFailed(ILogger logger, TimeSpan position, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Plejer je pauziran posle {Count} neuspelih pesama zaredom.")]
+    private static partial void LogPausedAfterFailures(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Slušalac događaja plejera je bacio izuzetak.")]
+    private static partial void LogHandlerFailed(ILogger logger, Exception exception);
+}

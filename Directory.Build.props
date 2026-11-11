@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- CA1716: rezervisane reči drugih jezika (VB: Stop, Resume, Error); projekat je samo C#, a to su prirodna imena za plejer. -->
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
     <Deterministic>true</Deterministic>
     <Company>VuknamP</Company>
     <Product>VuknamP</Product>

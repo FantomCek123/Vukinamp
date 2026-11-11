@@ -26,6 +26,10 @@ public sealed class DeckTests : IDisposable
     private const float PcmTolerance = 1f / short.MaxValue;
 
     private const int AllocationIterations = 50;
+    private const int AllocationWarmupReads = 1;
+
+    // Zagrevanje i najviše tri merenja (vidi Allocations.Measure); toliko blokova mora da bude u baferu.
+    private const int MaxAllocationReads = AllocationWarmupReads + (3 * AllocationIterations);
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(200);
@@ -446,7 +450,7 @@ public sealed class DeckTests : IDisposable
         var deck = CreateDeck(TestWaveStream.Counter(MixRate, Stereo, MixRate * 10L));
         deck.Start();
         await deck.Ready.WaitAsync(Timeout);
-        WaitUntil(() => deck.BufferedFrames >= (AllocationIterations + 1) * BlockFrames);
+        WaitUntil(() => deck.BufferedFrames >= MaxAllocationReads * BlockFrames);
 
         var allocated = MeasureReadAllocations(deck);
 
@@ -464,7 +468,7 @@ public sealed class DeckTests : IDisposable
         var allocated = MeasureReadAllocations(deck);
 
         Assert.Equal(0, allocated);
-        Assert.Equal(AllocationIterations + 1, deck.UnderrunCount);
+        Assert.True(deck.UnderrunCount > AllocationIterations);
     }
 
     [Fact]
@@ -483,17 +487,7 @@ public sealed class DeckTests : IDisposable
     private static long MeasureReadAllocations(Deck deck)
     {
         var buffer = new float[BlockSamples];
-
-        // Zagrevanje: prvi poziv prolazi kroz JIT.
-        deck.Read(buffer, 0, BlockSamples);
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < AllocationIterations; i++)
-        {
-            deck.Read(buffer, 0, BlockSamples);
-        }
-
-        return GC.GetAllocatedBytesForCurrentThread() - before;
+        return Allocations.Measure(_ => deck.Read(buffer, 0, BlockSamples), AllocationWarmupReads, AllocationIterations);
     }
 
     /// <summary>Čita do kraja kao audio nit koja nikad ne zatekne prazan bafer (traži samo ono što je spremno).</summary>

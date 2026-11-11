@@ -1,5 +1,6 @@
 using VuknamP.Audio.Decks;
 using VuknamP.Audio.Mixing;
+using VuknamP.Core.Engine;
 
 namespace VuknamP.Audio.Engine;
 
@@ -12,7 +13,7 @@ namespace VuknamP.Audio.Engine;
 /// (<see cref="Dispose"/>), da dekoder stane i fajl se oslobodi; engine sam zatvara pesme koje su odsvirane
 /// ili zamenjene.
 /// </remarks>
-public sealed class EngineTrack : IDisposable
+public sealed class EngineTrack : IEngineTrack
 {
     private const long NoPendingSeek = -1;
 

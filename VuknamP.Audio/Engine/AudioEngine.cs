@@ -1,10 +1,13 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using VuknamP.Audio.Decks;
+using VuknamP.Audio.Decoding;
 using VuknamP.Audio.Dsp;
 using VuknamP.Audio.Formats;
 using VuknamP.Audio.Mixing;
 using VuknamP.Audio.Output;
+using VuknamP.Core.Engine;
+using VuknamP.Core.Media;
 
 namespace VuknamP.Audio.Engine;
 
@@ -27,7 +30,7 @@ namespace VuknamP.Audio.Engine;
 /// javlja <see cref="TrackEnded"/> i pauzira izlaz kad ništa ne svira.
 /// </para>
 /// </remarks>
-public sealed partial class AudioEngine : IDisposable
+public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 {
     /// <summary>Koliko često engine sklanja gotove deck-ove i proverava da li izlaz može da se pauzira.</summary>
     public static readonly TimeSpan MaintenanceInterval = TimeSpan.FromMilliseconds(50);
@@ -110,8 +113,11 @@ public sealed partial class AudioEngine : IDisposable
         _maintenanceTimer = timeProvider.CreateTimer(_ => Maintain(), null, MaintenanceInterval, MaintenanceInterval);
     }
 
-    /// <summary>Trenutna pesma je odsvirana do kraja. Stiže sa niti tajmera održavanja.</summary>
-    public event EventHandler<TrackEndedEventArgs>? TrackEnded;
+    /// <summary>
+    /// Trenutna pesma je odsvirana do kraja; <see cref="EngineTrackEndedEventArgs.Track"/> je <see cref="EngineTrack"/>.
+    /// Stiže sa niti tajmera održavanja.
+    /// </summary>
+    public event EventHandler<EngineTrackEndedEventArgs>? TrackEnded;
 
     /// <summary>Frekvencija miksera (uređaja pri pokretanju).</summary>
     public int SampleRate { get; }
@@ -178,7 +184,7 @@ public sealed partial class AudioEngine : IDisposable
     /// Otvara izvor u pozadini, pravi deck i čeka da se napuni za početak; pesma još ne svira.
     /// Koristi se i za učitavanje sledeće pesme unapred.
     /// </summary>
-    /// <exception cref="Decoding.AudioFileOpenException">Izvor ne može da se otvori (greška otvarača se prosleđuje).</exception>
+    /// <exception cref="AudioFileOpenException">Izvor ne može da se otvori (greška otvarača se prosleđuje).</exception>
     public async Task<EngineTrack> PrepareAsync(
         AudioSourceOpener opener,
         TimeSpan startPosition = default,
@@ -203,6 +209,20 @@ public sealed partial class AudioEngine : IDisposable
             return track;
         }
     }
+
+    /// <summary>Priprema lokalni fajl (ili fajl iz keša) preko <see cref="AudioFileOpener"/>.</summary>
+    async Task<IEngineTrack> IPlaybackEngine.PrepareAsync(
+        PlayableMedia media,
+        TimeSpan startPosition,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(media);
+
+        return await PrepareAsync(() => AudioFileOpener.Open(media.FilePath), startPosition, cancellationToken).ConfigureAwait(false);
+    }
+
+    void IPlaybackEngine.Play(IEngineTrack track) =>
+        Play(track as EngineTrack ?? throw new ArgumentException("Pesma nije pripremljena u ovom engine-u.", nameof(track)));
 
     /// <summary>
     /// Pušta pripremljenu pesmu umesto trenutne: stara se kratko utišava, nova kreće odmah (od sredine pesme sa
@@ -585,7 +605,7 @@ public sealed partial class AudioEngine : IDisposable
 
     private void Maintain()
     {
-        List<TrackEndedEventArgs>? ended = null;
+        List<EngineTrackEndedEventArgs>? ended = null;
 
         lock (_gate)
         {
@@ -603,7 +623,7 @@ public sealed partial class AudioEngine : IDisposable
 
                 if (RemoveInput(input) is { } track)
                 {
-                    (ended ??= []).Add(new TrackEndedEventArgs(track, track.Deck.Error));
+                    (ended ??= []).Add(new EngineTrackEndedEventArgs(track, track.Deck.Error));
                 }
             }
 
@@ -643,7 +663,7 @@ public sealed partial class AudioEngine : IDisposable
         }
     }
 
-    private void RaiseTrackEnded(TrackEndedEventArgs args)
+    private void RaiseTrackEnded(EngineTrackEndedEventArgs args)
     {
         try
         {

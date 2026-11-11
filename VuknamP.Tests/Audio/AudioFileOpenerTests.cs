@@ -1,5 +1,6 @@
 using NAudio.Wave;
 using VuknamP.Audio.Decoding;
+using VuknamP.Core.Media;
 using VuknamP.Tests.Infrastructure;
 
 namespace VuknamP.Tests.Audio;
@@ -114,7 +115,7 @@ public sealed class AudioFileOpenerTests : IDisposable
 
         var exception = Assert.Throws<AudioFileOpenException>(() => AudioFileOpener.Open(path));
 
-        Assert.Equal(AudioOpenError.FileNotFound, exception.Error);
+        Assert.Equal(MediaOpenError.NotFound, exception.Error);
         Assert.Equal(path, exception.FilePath);
     }
 
@@ -125,7 +126,7 @@ public sealed class AudioFileOpenerTests : IDisposable
 
         var exception = Assert.Throws<AudioFileOpenException>(() => AudioFileOpener.Open(path));
 
-        Assert.Equal(AudioOpenError.FileNotFound, exception.Error);
+        Assert.Equal(MediaOpenError.NotFound, exception.Error);
     }
 
     [Theory]
@@ -143,7 +144,7 @@ public sealed class AudioFileOpenerTests : IDisposable
         var exception = Assert.Throws<AudioFileOpenException>(() => AudioFileOpener.Open(path));
 
         Assert.True(
-            exception.Error == AudioOpenError.UnsupportedFormat,
+            exception.Error == MediaOpenError.UnsupportedFormat,
             $"Očekivan UnsupportedFormat, a dobijen {exception.Error} (HRESULT 0x{exception.InnerException?.HResult:X8}).");
     }
 
@@ -157,7 +158,7 @@ public sealed class AudioFileOpenerTests : IDisposable
         var exception = Assert.Throws<AudioFileOpenException>(() => AudioFileOpener.Open(path));
 
         Assert.True(
-            exception.Error == AudioOpenError.Unreadable,
+            exception.Error == MediaOpenError.Unreadable,
             $"Očekivan Unreadable, a dobijen {exception.Error} (HRESULT 0x{exception.InnerException?.HResult:X8}).");
     }
 

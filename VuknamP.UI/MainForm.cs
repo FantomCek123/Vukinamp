@@ -1,36 +1,40 @@
 using System.Globalization;
 using System.Text;
-using VuknamP.Audio.Decoding;
-using VuknamP.Audio.Engine;
 using VuknamP.Core.Media;
+using VuknamP.Core.Playlists;
+using VuknamP.Core.Tracks;
+using VuknamP.Playback.Player;
+using VuknamP.Playback.Playlists;
 
 namespace VuknamP.UI;
 
 /// <summary>
-/// Privremeni glavni prozor za ručnu proveru zvuka (koraci 11–13): otvori fajl, Play/Pause/Stop, seek, glasnoća,
-/// balans i stanje izlaza. Izuzetno zove audio engine direktno; od koraka 14 UI razgovara samo sa <c>IPlayer</c>-om,
-/// a pravi izgled dolazi u koraku 17.
+/// Privremeni glavni prozor za ručnu proveru plejera: otvori fajlove (postaju jedna plejlista), Prev/Play/Pause/
+/// Stop/Next, Shuffle i Repeat, seek, glasnoća i balans. Razgovara samo sa <see cref="IPlayer"/>-om;
+/// pravi izgled dolazi u koraku 17.
 /// </summary>
 internal sealed class MainForm : Form
 {
     private const string WindowTitle = "VuknamP";
     private const string TitleSeparator = " - ";
     private const string OpenButtonText = "Otvori…";
+    private const string PreviousButtonText = "Prev";
     private const string PlayButtonText = "Play";
     private const string PauseButtonText = "Pause";
     private const string StopButtonText = "Stop";
+    private const string NextButtonText = "Next";
+    private const string ShuffleText = "Shuffle";
+    private const string RepeatText = "Repeat";
     private const string VolumeLabelText = "Glasnoća";
     private const string BalanceLabelText = "Balans";
-    private const string NoFileText = "Nijedan fajl nije otvoren.";
-    private const string OpeningText = "Otvaram…";
+    private const string NoTrackText = "Nijedna pesma nije otvorena.";
+    private const string OpenedPlaylistName = "Otvoreni fajlovi";
     private const string AudioFilesFilterName = "Audio fajlovi";
     private const string AllFilesFilter = "Svi fajlovi|*.*";
     private const string ExtensionWildcard = "*";
     private const string FilterPatternSeparator = ";";
     private const string FilterSeparator = "|";
-    private const string ErrorCaption = "Greška";
-    private const string CannotPlayText = "Pesma ne može da se pusti: ";
-    private const string EndedWithErrorText = "Pesma je prekinuta zbog greške: ";
+    private const string MessageCaption = "VuknamP";
     private const string TimeFormat = @"mm\:ss";
     private const string LongTimeFormat = @"h\:mm\:ss";
     private const string TimeSeparator = " / ";
@@ -41,42 +45,48 @@ internal sealed class MainForm : Form
     private const int BalanceSteps = 100;
     private const int SliderWidth = 160;
 
-    private static readonly Size ClientAreaSize = new(460, 230);
-    private static readonly Size ButtonSize = new(80, 28);
+    private static readonly Size ClientAreaSize = new(520, 240);
+    private static readonly Size ButtonSize = new(70, 28);
     private static readonly CompositeFormat StatusFormat =
-        CompositeFormat.Parse("Stanje: {0}   Izlaz: {1}   Underrun: {2}   Oporavak izlaza: {3}");
+        CompositeFormat.Parse("Stanje: {0}   U redu: {1}   Pesama u plejlistama: {2}");
+    private static readonly CompositeFormat FailuresFormat =
+        CompositeFormat.Parse("Plejer je pauziran: {0} pesama zaredom nije moglo da se pusti. Proveri fajlove, pa pritisni Play.");
 
-    private readonly AudioEngine _engine = new();
-    private readonly Button _openButton;
-    private readonly Button _playButton;
-    private readonly Button _pauseButton;
-    private readonly Button _stopButton;
-    private readonly Label _fileLabel;
+    private readonly IPlayer _player;
+    private readonly Label _trackLabel;
     private readonly Label _timeLabel;
     private readonly Label _statusLabel;
     private readonly TrackBar _positionBar;
     private readonly TrackBar _volumeBar;
     private readonly TrackBar _balanceBar;
+    private readonly CheckBox _shuffleBox;
+    private readonly CheckBox _repeatBox;
     private readonly System.Windows.Forms.Timer _statusTimer;
-    private string? _filePath;
-    private bool _isOpening;
     private bool _isDraggingPosition;
+    private bool _isUpdatingView;
 
-    public MainForm()
+    public MainForm(IPlayer player)
     {
+        ArgumentNullException.ThrowIfNull(player);
+        _player = player;
+
         Text = WindowTitle;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         ClientSize = ClientAreaSize;
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Spacing / 2) };
-        _openButton = CreateButton(OpenButtonText, OnOpenClick);
-        _playButton = CreateButton(PlayButtonText, OnPlayClick);
-        _pauseButton = CreateButton(PauseButtonText, (_, _) => _engine.Pause());
-        _stopButton = CreateButton(StopButtonText, (_, _) => _engine.Stop());
-        buttons.Controls.AddRange([_openButton, _playButton, _pauseButton, _stopButton]);
+        buttons.Controls.AddRange(
+        [
+            CreateButton(OpenButtonText, OnOpenClick),
+            CreateButton(PreviousButtonText, (_, _) => _player.Previous()),
+            CreateButton(PlayButtonText, (_, _) => _player.Play()),
+            CreateButton(PauseButtonText, (_, _) => _player.Pause()),
+            CreateButton(StopButtonText, (_, _) => _player.Stop()),
+            CreateButton(NextButtonText, (_, _) => _player.Next()),
+        ]);
 
-        _fileLabel = CreateLabel();
+        _trackLabel = CreateLabel();
         _timeLabel = CreateLabel();
         _statusLabel = CreateLabel();
 
@@ -94,14 +104,21 @@ internal sealed class MainForm : Form
         _positionBar.KeyUp += OnPositionReleased;
 
         _volumeBar = new TrackBar { Maximum = VolumeSteps, Value = VolumeSteps, TickStyle = TickStyle.None, Width = SliderWidth };
-        _volumeBar.Scroll += (_, _) => _engine.Volume = (float)_volumeBar.Value / VolumeSteps;
+        _volumeBar.Scroll += (_, _) => _player.SetVolume((float)_volumeBar.Value / VolumeSteps);
 
         _balanceBar = new TrackBar { Minimum = -BalanceSteps, Maximum = BalanceSteps, TickStyle = TickStyle.None, Width = SliderWidth };
-        _balanceBar.Scroll += (_, _) => _engine.Balance = (float)_balanceBar.Value / BalanceSteps;
+        _balanceBar.Scroll += (_, _) => _player.SetBalance((float)_balanceBar.Value / BalanceSteps);
 
-        var sliders = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Spacing / 2) };
-        sliders.Controls.AddRange(
+        _shuffleBox = new CheckBox { Text = ShuffleText, AutoSize = true };
+        _shuffleBox.CheckedChanged += (_, _) => OnModeChanged(() => _player.SetShuffle(_shuffleBox.Checked));
+        _repeatBox = new CheckBox { Text = RepeatText, AutoSize = true };
+        _repeatBox.CheckedChanged += (_, _) => OnModeChanged(() => _player.SetRepeat(_repeatBox.Checked));
+
+        var controls = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Spacing / 2) };
+        controls.Controls.AddRange(
         [
+            _shuffleBox,
+            _repeatBox,
             new Label { Text = VolumeLabelText, AutoSize = true, Anchor = AnchorStyles.Left },
             _volumeBar,
             new Label { Text = BalanceLabelText, AutoSize = true, Anchor = AnchorStyles.Left },
@@ -109,13 +126,14 @@ internal sealed class MainForm : Form
         ]);
 
         // Dock.Top slaže odozdo nagore po redosledu dodavanja.
-        Controls.AddRange([_statusLabel, sliders, _positionBar, _timeLabel, _fileLabel, buttons]);
+        Controls.AddRange([_statusLabel, controls, _positionBar, _timeLabel, _trackLabel, buttons]);
 
         _statusTimer = new System.Windows.Forms.Timer { Interval = StatusRefreshMilliseconds };
         _statusTimer.Tick += (_, _) => UpdateView();
         _statusTimer.Start();
 
-        _engine.TrackEnded += (_, e) => RunOnUiThread(() => OnTrackEnded(e));
+        _player.StateChanged += (_, _) => UpdateView();
+        _player.PausedAfterFailures += (_, e) => ShowMessage(string.Format(CultureInfo.CurrentCulture, FailuresFormat, e.FailureCount));
 
         UpdateView();
     }
@@ -125,7 +143,6 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _statusTimer.Dispose();
-            _engine.Dispose();
         }
 
         base.Dispose(disposing);
@@ -150,142 +167,83 @@ internal sealed class MainForm : Form
     private static Label CreateLabel() =>
         new() { Dock = DockStyle.Top, AutoEllipsis = true, Padding = new Padding(Spacing, 0, Spacing, 0) };
 
-    private async void OnOpenClick(object? sender, EventArgs e)
+    private void OnOpenClick(object? sender, EventArgs e)
     {
-        using var dialog = new OpenFileDialog { Filter = BuildFileFilter() };
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            await OpenAndPlayAsync(dialog.FileName);
-        }
-    }
-
-    private async void OnPlayClick(object? sender, EventArgs e)
-    {
-        if (_engine.State == AudioEngineState.Paused)
-        {
-            _engine.Resume();
-        }
-        else if (_engine.State == AudioEngineState.Stopped && _filePath is not null)
-        {
-            await OpenAndPlayAsync(_filePath);
-        }
-    }
-
-    private async Task OpenAndPlayAsync(string path)
-    {
-        _isOpening = true;
-        UpdateView();
-
-        try
-        {
-            var track = await _engine.PrepareAsync(() => AudioFileOpener.Open(path));
-            if (track.Error is not null && track.DecodedDuration == TimeSpan.Zero)
-            {
-                track.Dispose();
-                ShowError(CannotPlayText + track.Error.Message);
-                return;
-            }
-
-            _filePath = path;
-            _engine.Play(track);
-        }
-        catch (AudioFileOpenException exception)
-        {
-            ShowError(CannotPlayText + exception.Message);
-        }
-        finally
-        {
-            _isOpening = false;
-            UpdateView();
-        }
-    }
-
-    // Seek tek kad korisnik pusti miš ili taster: vučenje ne otvara fajl za svaki pomeraj.
-    private async void OnPositionReleased(object? sender, EventArgs e)
-    {
-        _isDraggingPosition = false;
-        await SeekToBarAsync();
-    }
-
-    private async Task SeekToBarAsync()
-    {
-        if (_engine.CurrentTrack is not { } track)
+        using var dialog = new OpenFileDialog { Filter = BuildFileFilter(), Multiselect = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.FileNames.Length == 0)
         {
             return;
         }
 
-        var target = track.Duration * ((double)_positionBar.Value / PositionSteps);
-        try
+        // Izabrani fajlovi postaju jedna plejlista; prvi kreće odmah, ostali redom (ili nasumično uz Shuffle).
+        var tracks = dialog.FileNames.Select(path => new Track(LocalFileLocation.FromPath(path))).ToArray();
+        var playlist = new Playlist(PlaylistId.New(), OpenedPlaylistName, tracks);
+        _player.SetPlaylists(new PlaylistSet([playlist]));
+        _player.PlayTrack(playlist.Tracks[0], playlist.Id);
+    }
+
+    // Seek tek kad korisnik pusti miš ili taster: vučenje ne otvara fajl za svaki pomeraj.
+    private void OnPositionReleased(object? sender, EventArgs e)
+    {
+        _isDraggingPosition = false;
+
+        var snapshot = _player.Snapshot;
+        if (snapshot.CanSeek && snapshot.Duration is { } duration)
         {
-            await _engine.SeekAsync(target);
-        }
-        catch (AudioFileOpenException exception)
-        {
-            ShowError(CannotPlayText + exception.Message);
+            _player.Seek(duration * ((double)_positionBar.Value / PositionSteps));
         }
     }
 
-    private void OnTrackEnded(TrackEndedEventArgs e)
+    private void OnModeChanged(Action apply)
     {
-        if (e.Error is not null)
+        if (!_isUpdatingView)
         {
-            ShowError(EndedWithErrorText + e.Error.Message);
+            apply();
         }
-
-        UpdateView();
     }
 
     private void UpdateView()
-    {
-        var state = _engine.State;
-        var track = _engine.CurrentTrack;
-
-        _openButton.Enabled = !_isOpening;
-        _playButton.Enabled = !_isOpening && (state == AudioEngineState.Paused || (state == AudioEngineState.Stopped && _filePath is not null));
-        _pauseButton.Enabled = !_isOpening && state == AudioEngineState.Playing;
-        _stopButton.Enabled = !_isOpening && state != AudioEngineState.Stopped;
-        _positionBar.Enabled = track is not null;
-
-        _fileLabel.Text = _isOpening ? OpeningText : _filePath ?? NoFileText;
-        Text = _filePath is null ? WindowTitle : Path.GetFileName(_filePath) + TitleSeparator + WindowTitle;
-
-        var position = track?.Position ?? TimeSpan.Zero;
-        var duration = track?.Duration ?? TimeSpan.Zero;
-        _timeLabel.Text = FormatTime(position) + TimeSeparator + FormatTime(duration);
-
-        if (!_isDraggingPosition)
-        {
-            _positionBar.Value = duration > TimeSpan.Zero
-                ? (int)Math.Clamp(position / duration * PositionSteps, 0, PositionSteps)
-                : 0;
-        }
-
-        _statusLabel.Text = string.Format(
-            CultureInfo.InvariantCulture,
-            StatusFormat,
-            state,
-            _engine.OutputState,
-            _engine.UnderrunCount,
-            _engine.OutputRecoveryCount);
-    }
-
-    private void ShowError(string message) =>
-        MessageBox.Show(this, message, ErrorCaption, MessageBoxButtons.OK, MessageBoxIcon.Error);
-
-    private void RunOnUiThread(Action action)
     {
         if (IsDisposed)
         {
             return;
         }
 
-        if (InvokeRequired)
+        var snapshot = _player.Snapshot;
+        _isUpdatingView = true;
+
+        try
         {
-            BeginInvoke(action);
+            _trackLabel.Text = snapshot.Track?.DisplayTitle ?? NoTrackText;
+            Text = snapshot.Track is { } track ? track.DisplayTitle + TitleSeparator + WindowTitle : WindowTitle;
+
+            var duration = snapshot.Duration ?? TimeSpan.Zero;
+            _timeLabel.Text = FormatTime(snapshot.Position) + TimeSeparator + FormatTime(duration);
+
+            _positionBar.Enabled = snapshot.CanSeek;
+            if (!_isDraggingPosition)
+            {
+                _positionBar.Value = duration > TimeSpan.Zero
+                    ? (int)Math.Clamp(snapshot.Position / duration * PositionSteps, 0, PositionSteps)
+                    : 0;
+            }
+
+            _shuffleBox.Checked = snapshot.Modes.Shuffle;
+            _repeatBox.Checked = snapshot.Modes.Repeat;
+
+            _statusLabel.Text = string.Format(
+                CultureInfo.InvariantCulture,
+                StatusFormat,
+                snapshot.Status,
+                snapshot.Queue.Count,
+                snapshot.Playlists.Playlists.Sum(playlist => playlist.Count));
         }
-        else
+        finally
         {
-            action();
+            _isUpdatingView = false;
         }
     }
+
+    private void ShowMessage(string message) =>
+        MessageBox.Show(this, message, MessageCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
 }

@@ -1,0 +1,76 @@
+using VuknamP.Core.Engine;
+using VuknamP.Core.Tracks;
+using VuknamP.Playback.Selection;
+
+namespace VuknamP.Playback.Player;
+
+/// <summary>
+/// Pesma koja se priprema u pozadini: učitavanje unapred (oko 15 s pre kraja trenutne) ili pesma koja treba da krene
+/// čim bude spremna (Next, Prev, ručni izbor, kraj pesme). Stanje izbora se upisuje tek kad pesma krene
+/// (<see cref="CommitState"/>) ili ne uspe (<see cref="FailureState"/>), pa se odbačena priprema ne vidi.
+/// </summary>
+/// <remarks>Menja ga samo nit kontrolera; pozadinski posao čita samo nepromenljive podatke i token.</remarks>
+internal sealed class StartRequest : IDisposable
+{
+    private readonly CancellationTokenSource _cancellation = new();
+
+    public StartRequest(
+        Track track,
+        TrackSelectionState? commitState,
+        TrackSelectionState? failureState,
+        TimeSpan startPosition,
+        StartDirection direction,
+        long baseVersion,
+        bool playWhenReady)
+    {
+        Track = track;
+        CommitState = commitState;
+        FailureState = failureState;
+        StartPosition = startPosition;
+        Direction = direction;
+        BaseVersion = baseVersion;
+        PlayWhenReady = playWhenReady;
+        Token = _cancellation.Token;
+    }
+
+    public Track Track { get; }
+
+    /// <summary>Stanje izbora koje se upisuje kad pesma krene; null znači da se stanje ne menja (nastavak iste pesme).</summary>
+    public TrackSelectionState? CommitState { get; set; }
+
+    /// <summary>Stanje izbora koje se upisuje kad pesma ne uspe; null znači da se stanje ne menja.</summary>
+    public TrackSelectionState? FailureState { get; set; }
+
+    public TimeSpan StartPosition { get; }
+
+    public StartDirection Direction { get; }
+
+    /// <summary>Verzija ulaza izbora u trenutku izbora; učitavanje unapred važi samo dok se ona ne promeni.</summary>
+    public long BaseVersion { get; }
+
+    /// <summary>False za učitavanje unapred; true kad pesma treba da krene čim bude spremna.</summary>
+    public bool PlayWhenReady { get; set; }
+
+    /// <summary>Token pozadinske pripreme; uzet unapred, jer se izvor tokena zatvara sa zahtevom.</summary>
+    public CancellationToken Token { get; }
+
+    /// <summary>Pripremljena pesma u engine-u (dok ne krene ili se ne odbaci).</summary>
+    public IEngineTrack? EngineTrack { get; set; }
+
+    /// <summary>Zašto priprema nije uspela.</summary>
+    public Exception? Failure { get; set; }
+
+    public bool IsReady => EngineTrack is not null;
+
+    public bool IsFailed => Failure is not null;
+
+    /// <summary>Prekida pripremu i zatvara pripremljenu pesmu.</summary>
+    public void Cancel()
+    {
+        _cancellation.Cancel();
+        EngineTrack?.Dispose();
+        EngineTrack = null;
+    }
+
+    public void Dispose() => _cancellation.Dispose();
+}

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using VuknamP.Audio.Decoding;
 using VuknamP.Audio.Engine;
 using VuknamP.Audio.Output;
+using VuknamP.Core.Engine;
 
 namespace VuknamP.Tests.Audio;
 
@@ -257,7 +258,7 @@ public sealed class AudioEngineTests : IDisposable
     [Fact]
     public async Task TrackEnded_IsRaisedAtNaturalEnd()
     {
-        TrackEndedEventArgs? ended = null;
+        EngineTrackEndedEventArgs? ended = null;
         _engine.TrackEnded += (_, e) => ended = e;
         var track = await _engine.PrepareAsync(RampOpener(frames: Rate / 5));
         WaitBuffered(track, TimeSpan.FromSeconds(0.2));
@@ -278,7 +279,7 @@ public sealed class AudioEngineTests : IDisposable
     [Fact]
     public async Task TrackEnded_AfterDecoderError_ReportsError()
     {
-        TrackEndedEventArgs? ended = null;
+        EngineTrackEndedEventArgs? ended = null;
         _engine.TrackEnded += (_, e) => ended = e;
         var track = await _engine.PrepareAsync(Register(() =>
             new TestWaveStream(Rate, 2, LongTrackFrames, (frame, _) => Ramp(frame)) { FailAfterFrames = Rate / 10 }));

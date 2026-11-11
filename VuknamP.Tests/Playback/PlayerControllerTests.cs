@@ -1,0 +1,793 @@
+using Microsoft.Extensions.Time.Testing;
+using VuknamP.Core.Media;
+using VuknamP.Core.Settings;
+using VuknamP.Infrastructure.Settings;
+using VuknamP.Playback.Failures;
+using VuknamP.Playback.History;
+using VuknamP.Playback.Ordering;
+using VuknamP.Playback.Picking;
+using VuknamP.Playback.Player;
+using VuknamP.Playback.Playlists;
+using VuknamP.Playback.Selection;
+using VuknamP.Playback.Session;
+using VuknamP.Playback.Settings;
+using VuknamP.Playback.Transitions;
+using VuknamP.Sources.Resolving;
+using VuknamP.Tests.Settings;
+using static VuknamP.Tests.Playback.TestTracks;
+
+namespace VuknamP.Tests.Playback;
+
+/// <summary>
+/// Kontroler sa lažnim engine-om i pravim pravilima izbora. Lažni engine priprema odmah, pa posle
+/// <see cref="PlayerController.FlushAsync"/> su sve komande (i završene pripreme) obrađene.
+/// </summary>
+public sealed class PlayerControllerTests
+{
+    private const int TrackFailureOptionsDefault = TrackFailureOptions.DefaultConsecutiveFailures;
+
+    private static readonly TimeSpan NearEnd = TimeSpan.FromMinutes(3) - TimeSpan.FromSeconds(10);
+
+    [Fact]
+    public async Task New_IsStoppedWithoutTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        var snapshot = fixture.Controller.Snapshot;
+
+        Assert.Equal(PlayerStatus.Stopped, snapshot.Status);
+        Assert.Null(snapshot.Track);
+        Assert.False(snapshot.CanSeek);
+        Assert.Equal(1f, snapshot.Volume);
+        Assert.Single(snapshot.Playlists.Playlists);
+        Assert.Equal([1.0], snapshot.Transition.Weights);
+    }
+
+    [Fact]
+    public async Task PlayTrack_StartsTrackAndRecordsHistory()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.PlayTrack(playlist.Tracks[1], playlist.Id);
+        await fixture.SettleAsync();
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(PlayerStatus.Playing, snapshot.Status);
+        Assert.Equal("p2", Title(snapshot.Track!));
+        Assert.True(snapshot.CanSeek);
+        Assert.Equal("p2", fixture.PlayingTitle);
+        Assert.Equal(["p2"], fixture.HistoryTitles);
+        Assert.True(snapshot.Transition.IsRunning);
+    }
+
+    [Fact]
+    public async Task Play_WithNothingPlayedYet_StartsFirstTrackOfPlaylist()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task TrackEnded_PlaysNextTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("p2", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p2"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task TrackEnded_StaleTrack_IsIgnored()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        var first = fixture.Engine.Current!;
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        fixture.Engine.EndTrack(first);
+        await fixture.SettleAsync();
+
+        Assert.Equal("p2", fixture.PlayingTitle);
+        Assert.Equal(2, fixture.Engine.Played.Count);
+    }
+
+    [Fact]
+    public async Task Tick_FarFromEnd_DoesNotPreload()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+
+        await fixture.TickAsync();
+
+        Assert.Single(fixture.Engine.Prepared);
+    }
+
+    [Fact]
+    public async Task Tick_NearEnd_PreloadsNextWithoutCommittingIt()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+
+        fixture.Engine.Current!.Position = NearEnd;
+        await fixture.TickAsync();
+
+        Assert.Equal(2, fixture.Engine.Prepared.Count);
+        Assert.Equal("p2", TitleOf(fixture.Engine.Prepared[1]));
+        Assert.Single(fixture.Engine.Played);
+        Assert.Equal(["p1"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task TrackEnded_PlaysPreloadedTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var preloaded = fixture.Engine.Prepared[1];
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Same(preloaded, fixture.Engine.Played[^1]);
+        Assert.Equal(2, fixture.Engine.Prepared.Count);
+        Assert.Equal(["p1", "p2"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task Next_UsesValidPreload()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        Assert.Same(fixture.Engine.Prepared[1], fixture.Engine.Played[^1]);
+        Assert.Equal(2, fixture.Engine.Prepared.Count);
+    }
+
+    [Fact]
+    public async Task Enqueue_DiscardsPreloadAndQueuedTrackPlaysNext()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        fixture.Controller.Enqueue(Song("queued"));
+        await fixture.SettleAsync();
+
+        Assert.True(fixture.Engine.Prepared[1].IsDisposed);
+        Assert.Single(fixture.Controller.Snapshot.Queue.Tracks);
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("queued", fixture.PlayingTitle);
+        Assert.Empty(fixture.Controller.Snapshot.Queue.Tracks);
+    }
+
+    [Fact]
+    public async Task SetShuffle_DiscardsPreload()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        fixture.Controller.SetShuffle(true);
+        await fixture.SettleAsync();
+
+        Assert.True(fixture.Engine.Prepared[1].IsDisposed);
+        Assert.True(fixture.Controller.Snapshot.Modes.Shuffle);
+    }
+
+    [Fact]
+    public async Task Next_TwiceWhileLoading_SkipsOneTrackAndKeepsItOutOfHistory()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 4));
+        await fixture.PlayAsync();
+        fixture.Engine.Gates[PathOf("p2")] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+        Assert.Equal("p1", fixture.PlayingTitle);
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p3", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p3"], fixture.HistoryTitles);
+
+        await fixture.EndCurrentAsync();
+        Assert.Equal("p4", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task Status_WhileFirstTrackLoads_IsLoading()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Engine.Gates[PathOf("p1")] = gate;
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal(PlayerStatus.Loading, fixture.Controller.Snapshot.Status);
+        Assert.Equal("p1", Title(fixture.Controller.Snapshot.Track!));
+
+        gate.SetResult();
+        await fixture.WaitUntilAsync(() => fixture.Controller.Snapshot.Status == PlayerStatus.Playing);
+    }
+
+    [Fact]
+    public async Task Previous_PlaysPreviousTrackFromHistory()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.EndCurrentAsync();
+
+        fixture.Controller.Previous();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(3, fixture.Engine.Played.Count);
+    }
+
+    [Fact]
+    public async Task Previous_WithoutHistory_RestartsCurrentTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        fixture.Engine.Current!.Position = TimeSpan.FromSeconds(30);
+
+        fixture.Controller.Previous();
+        await fixture.SettleAsync();
+
+        Assert.Equal([TimeSpan.Zero], fixture.Engine.Seeks);
+        Assert.Single(fixture.Engine.Played);
+    }
+
+    [Fact]
+    public async Task MissingTrack_IsSkippedSilently()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        fixture.Engine.FailingPaths.Add(PathOf("p2"));
+        var pauses = 0;
+        fixture.Controller.PausedAfterFailures += (_, _) => pauses++;
+        await fixture.PlayAsync();
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("p3", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p3"], fixture.HistoryTitles);
+        Assert.Equal(0, pauses);
+    }
+
+    [Fact]
+    public async Task DecoderErrorBeforeAnyAudio_IsTreatedAsFailure()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        fixture.Engine.BrokenPaths.Add(PathOf("p2"));
+        await fixture.PlayAsync();
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p3", fixture.PlayingTitle);
+        Assert.True(fixture.Engine.Prepared.Single(track => TitleOf(track) == "p2").IsDisposed);
+    }
+
+    [Fact]
+    public async Task FailuresInARow_PauseAndRaiseEvent_AndNextFailurePausesAgain()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 7));
+        foreach (var index in Enumerable.Range(2, 6))
+        {
+            fixture.Engine.FailingPaths.Add(PathOf($"p{index}"));
+        }
+
+        var counts = new List<int>();
+        fixture.Controller.PausedAfterFailures += (_, e) => counts.Add(e.FailureCount);
+        await fixture.PlayAsync();
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal([TrackFailureOptionsDefault], counts);
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal([TrackFailureOptionsDefault, TrackFailureOptionsDefault + 1], counts);
+    }
+
+    [Fact]
+    public async Task FailureRuleDisabled_AllTracksBroken_StopsInsteadOfSkippingForever()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        fixture.Settings.Set(PauseAfterFailuresSetting.Instance, 0);
+        fixture.Controller.SetShuffle(true);
+        foreach (var index in Enumerable.Range(1, 3))
+        {
+            fixture.Engine.FailingPaths.Add(PathOf($"p{index}"));
+        }
+
+        var counts = new List<int>();
+        fixture.Controller.PausedAfterFailures += (_, e) => counts.Add(e.FailureCount);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal([3], counts);
+        Assert.Empty(fixture.Engine.Played);
+    }
+
+    [Fact]
+    public async Task FailureGoingBack_ContinuesBackward()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.EndCurrentAsync();
+        fixture.Engine.FailingPaths.Add(PathOf("p2"));
+
+        fixture.Controller.Previous();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task PauseAndPlay_ControlEngineAndTransitionClock()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        fixture.Time.Advance(TimeSpan.FromSeconds(10));
+
+        fixture.Controller.Pause();
+        await fixture.SettleAsync();
+        fixture.Time.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, fixture.Engine.PauseCount);
+        Assert.Equal(PlayerStatus.Paused, fixture.Controller.Snapshot.Status);
+        Assert.Equal(TimeSpan.FromSeconds(10), fixture.Controller.Snapshot.Transition.Elapsed);
+        Assert.False(fixture.Controller.Snapshot.Transition.IsRunning);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        fixture.Time.Advance(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(1, fixture.Engine.ResumeCount);
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+        Assert.Equal(TimeSpan.FromSeconds(15), fixture.Controller.Snapshot.Transition.Elapsed);
+    }
+
+    [Fact]
+    public async Task PlayPause_Toggles()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        fixture.Controller.PlayPause();
+        await fixture.SettleAsync();
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+
+        fixture.Controller.PlayPause();
+        await fixture.SettleAsync();
+        Assert.Equal(PlayerStatus.Paused, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task Stop_StopsEngineAndPlayRestartsSameTrackFromStart()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        fixture.Engine.Current!.Position = TimeSpan.FromSeconds(30);
+
+        fixture.Controller.Stop();
+        await fixture.SettleAsync();
+
+        var stopped = fixture.Controller.Snapshot;
+        Assert.Equal(1, fixture.Engine.StopCount);
+        Assert.Equal(PlayerStatus.Stopped, stopped.Status);
+        Assert.Equal("p1", Title(stopped.Track!));
+        Assert.Equal(TimeSpan.Zero, stopped.Position);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(TimeSpan.Zero, fixture.Engine.Prepared[^1].StartPosition);
+        Assert.Equal(["p1"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task Seek_WhilePlaying_SeeksEngine()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+
+        fixture.Controller.Seek(TimeSpan.FromSeconds(40));
+        await fixture.SettleAsync();
+
+        Assert.Equal([TimeSpan.FromSeconds(40)], fixture.Engine.Seeks);
+        Assert.Equal(TimeSpan.FromSeconds(40), fixture.Controller.Snapshot.Position);
+    }
+
+    [Fact]
+    public async Task Seek_WhileStopped_IsWhereNextPlayStarts()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        fixture.Controller.Stop();
+
+        fixture.Controller.Seek(TimeSpan.FromSeconds(40));
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal(TimeSpan.FromSeconds(40), fixture.Engine.Prepared[^1].StartPosition);
+    }
+
+    [Fact]
+    public async Task SeekBy_StaysInsideTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        fixture.Engine.Current!.Position = TimeSpan.FromSeconds(10);
+
+        fixture.Controller.SeekBy(TimeSpan.FromSeconds(-30));
+        await fixture.SettleAsync();
+        fixture.Controller.SeekBy(TimeSpan.FromMinutes(10));
+        await fixture.SettleAsync();
+
+        Assert.Equal([TimeSpan.Zero, fixture.Engine.TrackDuration], fixture.Engine.Seeks);
+    }
+
+    [Fact]
+    public async Task VolumeAndBalance_ReachEngineAndSnapshot()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        fixture.Controller.SetVolume(0.5f);
+        fixture.Controller.SetBalance(-0.25f);
+        await fixture.SettleAsync();
+
+        Assert.Equal(0.5f, fixture.Engine.Volume);
+        Assert.Equal(-0.25f, fixture.Engine.Balance);
+        Assert.Equal(0.5f, fixture.Controller.Snapshot.Volume);
+        Assert.Equal(-0.25f, fixture.Controller.Snapshot.Balance);
+    }
+
+    [Fact]
+    public async Task InvalidArguments_ThrowOnCallerThread()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.SetVolume(1.5f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.SetBalance(float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.Seek(TimeSpan.FromSeconds(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.SetTransitionTime(TimeSpan.FromSeconds(-1)));
+        Assert.Throws<ArgumentNullException>(() => fixture.Controller.PlayTrack(null!));
+    }
+
+    [Fact]
+    public async Task EndOfList_WithoutRepeat_Stops()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+        await fixture.PlayAsync();
+        await fixture.EndCurrentAsync();
+
+        await fixture.EndCurrentAsync();
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(PlayerStatus.Stopped, snapshot.Status);
+        Assert.False(snapshot.Transition.IsRunning);
+        Assert.Equal(2, fixture.Engine.Played.Count);
+    }
+
+    [Fact]
+    public async Task EndOfList_WithRepeat_StartsOver()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+        fixture.Controller.SetRepeat(true);
+        await fixture.PlayAsync();
+        await fixture.EndCurrentAsync();
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.True(fixture.Controller.Snapshot.Modes.Repeat);
+    }
+
+    [Fact]
+    public async Task Next_AtEndOfList_KeepsCurrentPlaying()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 1));
+        await fixture.PlayAsync();
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task TransitionControls_ChangeClock()
+    {
+        var first = PlaylistOf("a", 2);
+        var second = PlaylistOf("b", 2);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+
+        fixture.Controller.SetTransitionTime(TimeSpan.FromMinutes(15));
+        await fixture.SettleAsync();
+        var middle = fixture.Controller.Snapshot.Transition;
+        Assert.Equal(TimeSpan.FromMinutes(15), middle.Elapsed);
+        Assert.Equal(TransitionSchedule.DefaultDuration, middle.Duration);
+        Assert.Equal(2, middle.Weights.Count);
+
+        fixture.Controller.PauseTransition();
+        await fixture.SettleAsync();
+        Assert.True(fixture.Controller.Snapshot.Transition.IsPaused);
+
+        fixture.Controller.ResumeTransition();
+        fixture.Controller.SkipToNextPlaylist();
+        await fixture.SettleAsync();
+        Assert.False(fixture.Controller.Snapshot.Transition.IsPaused);
+        Assert.Equal(TransitionSchedule.DefaultDuration, fixture.Controller.Snapshot.Transition.Elapsed);
+        Assert.Equal([0.0, 1.0], fixture.Controller.Snapshot.Transition.Weights);
+
+        fixture.Controller.ResetTransition();
+        await fixture.SettleAsync();
+        Assert.Equal(TimeSpan.Zero, fixture.Controller.Snapshot.Transition.Elapsed);
+    }
+
+    [Fact]
+    public async Task TransitionTime_ChangesWhichPlaylistIsPicked()
+    {
+        var first = PlaylistOf("a", 3);
+        var second = PlaylistOf("b", 3);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+
+        fixture.Controller.SetTransitionTime(TransitionSchedule.DefaultDuration);
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("b1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task QueueCommands_ChangeQueue()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        var a = Song("a");
+        var b = Song("b");
+        var c = Song("c");
+
+        fixture.Controller.Enqueue(a);
+        fixture.Controller.Enqueue(b);
+        fixture.Controller.PlayNext(c);
+        await fixture.SettleAsync();
+        Assert.Equal(["c", "a", "b"], QueueTitles(fixture));
+
+        fixture.Controller.MoveInQueue(0, 2);
+        await fixture.SettleAsync();
+        Assert.Equal(["a", "b", "c"], QueueTitles(fixture));
+
+        fixture.Controller.RemoveFromQueue(b.Id);
+        await fixture.SettleAsync();
+        Assert.Equal(["a", "c"], QueueTitles(fixture));
+
+        fixture.Controller.ClearQueue();
+        await fixture.SettleAsync();
+        Assert.Empty(QueueTitles(fixture));
+    }
+
+    [Fact]
+    public async Task QueueCommand_WithBadIndex_IsIgnoredAndPlayerKeepsWorking()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        fixture.Controller.MoveInQueue(3, 5);
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task SetPlaylists_KeepsSessionFilesOfRemainingPlaylists()
+    {
+        var first = PlaylistOf("a", 2);
+        var second = PlaylistOf("b", 2);
+        var session = PlaybackSessionState.Initial with
+        {
+            Playlists = [new SessionPlaylist(first.Id, @"C:\Lists\a.m3u"), new SessionPlaylist(second.Id, @"C:\Lists\b.m3u")],
+        };
+        await using var fixture = new Fixture(new PlaylistSet([first, second]), session);
+
+        fixture.Controller.SetPlaylists(new PlaylistSet([first]));
+        await fixture.SettleAsync();
+
+        Assert.Equal([first.Id], fixture.Controller.GetSessionState().Playlists.Select(file => file.Id));
+        Assert.Single(fixture.Controller.Snapshot.Playlists.Playlists);
+    }
+
+    [Fact]
+    public async Task SetPlaylists_WithDuplicateFiles_ThrowsOnCallerThread()
+    {
+        var playlist = PlaylistOf("a", 2);
+        await using var fixture = new Fixture(playlist);
+        var file = new SessionPlaylist(playlist.Id, @"C:\Lists\a.m3u");
+
+        Assert.Throws<ArgumentException>(() => fixture.Controller.SetPlaylists(new PlaylistSet([playlist]), [file, file]));
+    }
+
+    [Fact]
+    public async Task Startup_RestoresSessionAndPlayResumesAtPosition()
+    {
+        var playlist = PlaylistOf("p", 3);
+        var last = playlist.Tracks[1];
+        var session = PlaybackSessionState.Initial with
+        {
+            Selection = TrackSelectionState.Empty with { History = PlaybackHistory.Empty.Record(last) },
+            ResumePosition = TimeSpan.FromSeconds(42),
+            Modes = new PlaybackModes(Shuffle: true, Repeat: false),
+            Transition = new TransitionClockState { Elapsed = TimeSpan.FromMinutes(10) },
+        };
+        await using var fixture = new Fixture(playlist, session);
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(PlayerStatus.Stopped, snapshot.Status);
+        Assert.Equal("p2", Title(snapshot.Track!));
+        Assert.Equal(TimeSpan.FromSeconds(42), snapshot.Position);
+        Assert.True(snapshot.Modes.Shuffle);
+        Assert.Equal(TimeSpan.FromMinutes(10), snapshot.Transition.Elapsed);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p2", fixture.PlayingTitle);
+        Assert.Equal(TimeSpan.FromSeconds(42), fixture.Engine.Prepared[^1].StartPosition);
+        Assert.Equal(["p2"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task GetSessionState_HasLivePositionAndClock()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        fixture.Engine.Current!.Position = TimeSpan.FromSeconds(30);
+        fixture.Time.Advance(TimeSpan.FromSeconds(12));
+
+        var state = fixture.Controller.GetSessionState();
+
+        Assert.Equal(TimeSpan.FromSeconds(30), state.ResumePosition);
+        Assert.Equal(TimeSpan.FromSeconds(12), state.Transition.Elapsed);
+        Assert.Equal("p1", Title(state.Selection.History.Current!));
+    }
+
+    [Fact]
+    public async Task StateChanged_IsRaisedOnEventContext()
+    {
+        var context = new RecordingSynchronizationContext();
+        await using var fixture = new Fixture(PlaylistOf("p", 3), context: context);
+        var raised = 0;
+        fixture.Controller.StateChanged += (_, _) => raised++;
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal(0, raised);
+        Assert.True(context.PostedCount > 0);
+
+        context.RunAll();
+        Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_ClosesPreloadAndRejectsCommands()
+    {
+        var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        await fixture.DisposeAsync();
+
+        Assert.True(fixture.Engine.Prepared[1].IsDisposed);
+        Assert.Throws<ObjectDisposedException>(fixture.Controller.Play);
+    }
+
+    private static string PathOf(string name) => ((LocalFileLocation)Song(name).Location).Path;
+
+    private static string TitleOf(FakeEngineTrack track) => Path.GetFileNameWithoutExtension(track.Media.FilePath);
+
+    private static string[] QueueTitles(Fixture fixture) => [.. fixture.Controller.Snapshot.Queue.Tracks.Select(Title)];
+
+    /// <summary>Kontroler sa lažnim engine-om, lažnim vremenom i podrazumevanim podešavanjima.</summary>
+    private sealed class Fixture : IAsyncDisposable
+    {
+        private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(10);
+
+        public Fixture(Playlist playlist, PlaybackSessionState? session = null, SynchronizationContext? context = null)
+            : this(new PlaylistSet([playlist]), session, context)
+        {
+        }
+
+        public Fixture(PlaylistSet playlists, PlaybackSessionState? session = null, SynchronizationContext? context = null)
+        {
+            Settings = new SettingsService(new SettingsCatalog(PlaybackSettings.All), new FakeSettingsStore(), Time);
+            Controller = new PlayerController(
+                Engine,
+                new MediaResolverChain([LocalFileMediaResolver.Instance]),
+                new NextTrackSelector(new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(new Random(1)), SequentialTrackOrderPolicy.Instance)),
+                Settings,
+                Time,
+                new PlayerStartup(playlists, session ?? PlaybackSessionState.Initial),
+                context);
+        }
+
+        public FakeTimeProvider Time { get; } = new();
+
+        public FakePlaybackEngine Engine { get; } = new();
+
+        public SettingsService Settings { get; }
+
+        public PlayerController Controller { get; }
+
+        public string? PlayingTitle => Engine.Current is { } current ? TitleOf(current) : null;
+
+        public string[] HistoryTitles => [.. Controller.GetSessionState().Selection.History.Entries.Select(Title)];
+
+        public Task SettleAsync() => Controller.FlushAsync();
+
+        public async Task PlayAsync()
+        {
+            Controller.Play();
+            await SettleAsync();
+        }
+
+        public async Task EndCurrentAsync()
+        {
+            Engine.EndTrack(Engine.Current!);
+            await SettleAsync();
+        }
+
+        public async Task TickAsync()
+        {
+            Time.Advance(PlayerController.TickInterval);
+            await SettleAsync();
+        }
+
+        /// <summary>Pomera trenutnu pesmu blizu kraja i pušta tajmer, pa kontroler učita sledeću unapred.</summary>
+        public async Task PreloadAsync()
+        {
+            Engine.Current!.Position = NearEnd;
+            await TickAsync();
+            Assert.Equal(2, Engine.Prepared.Count);
+        }
+
+        public async Task WaitUntilAsync(Func<bool> condition)
+        {
+            using var timeout = new CancellationTokenSource(WaitTimeout);
+            while (!condition())
+            {
+                await Task.Delay(1, timeout.Token);
+                await SettleAsync();
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Controller.DisposeAsync();
+            await Settings.DisposeAsync();
+        }
+    }
+}

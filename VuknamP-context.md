@@ -223,7 +223,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 ## 5. Arhitektura
 
 ```
-VuknamP.Core            net10.0          modeli i interfejsi; bez zavisnosti
+VuknamP.Core            net10.0          modeli i interfejsi (i IPlaybackEngine, IMediaResolver); bez zavisnosti
 VuknamP.Playback        net10.0          plejliste, kriva, izbor, shuffle, queue, istorija, PlayerController, stanje sesije (DTO)
 VuknamP.Audio           net10.0-windows  NAudio engine, deck-ovi, mikser, DSP
 VuknamP.Sources         net10.0          lokalni fajlovi, folderi, yt-dlp
@@ -236,9 +236,9 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 **Ključni interfejsi:**
 - `IPlayer`: jedini ulaz za UI (Play, Pause, Next, Prev, Seek, glasnoća...). Iza njega je `PlayerController`.
-- `IPlaybackEngine`: unutrašnji interfejs između kontrolera i Audio projekta.
+- `IPlaybackEngine` (Core, `VuknamP.Core.Engine`, sa `IEngineTrack`): unutrašnji interfejs između kontrolera i Audio projekta. U Core je jer ga Playback koristi, a Audio implementira, a oni ne zavise jedan od drugog.
 - `ITrackImporter`: pronalaženje pesama (fajl, folder, YouTube video ili plejlista daju listu pesama).
-- `IMediaResolver`: otvaranje pesme za puštanje u trenutku puštanja (lokalna putanja ili fajl iz YouTube keša).
+- `IMediaResolver` (Core, `VuknamP.Core.Media`): otvaranje pesme za puštanje u trenutku puštanja (lokalna putanja ili fajl iz YouTube keša); rezultat je `PlayableMedia` (puna putanja fajla), a neuspeh `MediaOpenException` sa razlogom `MediaOpenError`.
 - `ITransitionCurve`: težine plejlisti u funkciji vremena.
 - `IPlaylistPicker`: koja plejlista je sledeća (deficit metod, preraspodela težina).
 - `ITrackOrderPolicy` (politika redosleda; `ShuffleTrackOrderPolicy`, `SequentialTrackOrderPolicy`): koja pesma unutar plejliste i da li je plejlista dostupna.
@@ -283,7 +283,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 **Implementacija do sada (korak 11, minimalni audio):**
 - `AudioFileTypes` (Core, `VuknamP.Core.Media`): podržane ekstenzije (`.mp3`, `.m4a`, `.aac`, `.mp4`, `.wav`, `.flac`) i `IsSupported(path)`. Jedino mesto za dijalog za otvaranje, uvoz foldera, prevlačenje i povezivanje tipova fajlova.
-- `AudioFileOpener` (`VuknamP.Audio.Decoding`): otvara lokalni fajl preko `MediaFoundationReader`, izlaz je uvek IEEE float u izvornoj frekvenciji i broju kanala. `SingleReaderObject = false`: Media Foundation čitač se pravi ponovo pri prvom čitanju, pa otvaranje i čitanje smeju da budu na različitim nitima. Greška je `AudioFileOpenException` sa razlogom `AudioOpenError` (`FileNotFound`, `UnsupportedFormat`, `Unreadable`), za log i preskakanje neuspele pesme.
+- `AudioFileOpener` (`VuknamP.Audio.Decoding`): otvara lokalni fajl preko `MediaFoundationReader`, izlaz je uvek IEEE float u izvornoj frekvenciji i broju kanala. `SingleReaderObject = false`: Media Foundation čitač se pravi ponovo pri prvom čitanju, pa otvaranje i čitanje smeju da budu na različitim nitima. Greška je `AudioFileOpenException`, izvedena iz `MediaOpenException` (Core) sa razlogom `MediaOpenError` (`NotFound`, `UnsupportedFormat`, `Unreadable`, `Unavailable`), za log i preskakanje neuspele pesme.
 - `WasapiOutputFactory` (`VuknamP.Audio.Output`): deljeni režim, event sinhronizacija, kašnjenje 100 ms, podrazumevani uređaj. Neuspeh izlaza je `AudioOutputException`.
 - `SingleFilePlayer` (jedan fajl, Play/Pause/Stop, izlaz po fajlu) je bio privremen i uklonjen je u koraku 13; zamenio ga je `AudioEngine`.
 - Testovi dekodovanja prave fajlove sami: WAV (`WaveFileWriter`), FLAC (`FlacTestWriter`, nekompresovani VERBATIM okviri), MP3 i AAC u MP4 (`.m4a`, `.mp4`) preko Media Foundation enkodera. Proveren je i rad sa putanjama sa slovima ćčšđž i znakom `#`, čitanje sa druge niti i klasifikacija grešaka.
@@ -315,10 +315,22 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
   - `Play(track)`: stare pesme se utišavaju za `ManualFadeDuration` (300 ms) i zatvaraju; nova kreće odmah, a od sredine pesme sa istim fade-om. Iz pauze se stare sklanjaju odmah, a novu uvodi fade pauze.
   - `SeekAsync`: nov deck na ciljnoj poziciji (`AudioSourceOpener` se zove ponovo), pa pretapanje 300 ms; dok je pauzirano, zamena odmah. Noviji seek, druga pesma ili stop poništavaju stariji. Ako izvor ne može ponovo da se otvori, stari deck svira dalje, a greška se baca.
   - `Pause`/`Resume` (fade 150 ms), `Stop` (fade 300 ms), `Volume` (položaj slajdera), `Balance`.
-  - Tajmer održavanja (50 ms, `TimeProvider`) uklanja i zatvara gotove ulaze, javlja `TrackEnded` (sa greškom dekodera, ako je bila) i pauzira izlaz kad ništa ne svira (posle fade-a pauze, ili posle stopa/kraja pesme), da Windows može da uspava računar.
-  - Metode su bezbedne sa bilo koje niti (brava samo na strani kontrolera); audio nit ne uzima bravu i ne diže događaje. Korak 14 stavlja engine iza `IPlaybackEngine`.
-- Privremeni `MainForm` sada zove `AudioEngine` direktno (otvaranje, Play/Pause/Stop, seek trakom, glasnoća, balans, stanje izlaza, underrun-i). To je jedini izuzetak od pravila da UI razgovara samo sa `IPlayer`-om i nestaje u koraku 14.
-- Testovi alokacija zagrevaju isto telo petlje pre merenja (`Allocations.Measure`), jer prvo izvršavanje metode (JIT) ume da alocira, zavisno od redosleda testova.
+  - Tajmer održavanja (50 ms, `TimeProvider`) uklanja i zatvara gotove ulaze, javlja `TrackEnded` (`EngineTrackEndedEventArgs` iz Core, sa greškom dekodera, ako je bila) i pauzira izlaz kad ništa ne svira (posle fade-a pauze, ili posle stopa/kraja pesme), da Windows može da uspava računar.
+  - Metode su bezbedne sa bilo koje niti (brava samo na strani kontrolera); audio nit ne uzima bravu i ne diže događaje. `AudioEngine` implementira `IPlaybackEngine` (korak 14): `PrepareAsync(PlayableMedia)` otvara fajl preko `AudioFileOpener`, `EngineTrack` je `IEngineTrack`.
+- Testovi alokacija (`Allocations.Measure`) zagrevaju isto telo petlje pre merenja, jer prvo izvršavanje metode (JIT) ume da alocira, i mere do 3 puta, uzimajući najmanje: dok paralelni testovi rade, brojač runtime-a povremeno pokaže nekoliko desetina bajtova koje kod nije alocirao (videno i bez postepene JIT kompilacije). Kod koji zaista alocira pri svakom pozivu alocira u svakom pokušaju.
+
+**Implementacija do sada (korak 14, kontroler):**
+- `IPlayer` i `PlayerController` (`VuknamP.Playback.Player`): komande (Play, Pause, PlayPause, Stop, Next, Prev, Seek, SeekBy, glasnoća, balans, Shuffle, Repeat, ručni izbor pesme, queue, skup plejlisti, upravljanje tranzicijom) idu u `Channel<PlayerCommand>` i izvršavaju se jedna po jedna; neispravan argument baca izuzetak odmah, na niti pozivaoca, a greška komande na niti kontrolera ide u log i ne zaustavlja plejer. Otvaranje pesme (resolver, pa engine) radi u pozadini, a rezultat se vraća kao nova komanda.
+- `PlayerSnapshot` se pravi pri svakom čitanju iz objavljenog nepromenljivog stanja (`PublishedState`, zamena reference), pa su pozicija (uživo iz `IEngineTrack`) i sat tranzicije (od trenutka objave) uvek sveži. Status: `Stopped`, `Loading` (pesma se otvara, a nijedna ne svira), `Playing`, `Paused`. Kad ništa ne svira, prikazuje se poslednja pesma iz istorije. `StateChanged` i `PausedAfterFailures` se dižu preko zadatog `SynchronizationContext`-a (UI nit). `GetSessionState()` daje stanje za `PeriodicSessionSaver` (sat i pozicija sveži); povezivanje sa čuvanjem je korak 20. `PlayerStartup` donosi plejliste i zapamćeno stanje.
+- Učitavanje unapred: tajmer kontrolera (250 ms) proverava da li je do kraja pesme ostalo `PreloadLeadTime` (15 s); ako trajanje nije poznato, priprema odmah. Pripremljena pesma (`StartRequest`) čuva stanje izbora za uspeh i za neuspeh i verziju ulaza izbora. Promena queue-a, plejlisti, Shuffle/Repeat, reset/skok/postavljanje tranzicije menja verziju i odbacuje pripremu. Kraj pesme i Next koriste važeću pripremu. Pesma koja se upravo otvara (posle Next itd.) dobija i izmene queue-a i usklađivanje plejlisti, jer će upisati svoje stanje kad krene.
+- Dva brza Next-a: pesma koja se još otvarala računa se kao preskočena (potrošena, nije u istoriji), pa drugi Next bira sledeću. Prev bez prethodne pesme pušta trenutnu ispočetka. Next na kraju spiska (bez Repeat-a) ostavlja trenutnu da svira. Play posle Stop (i pri pokretanju) pušta poslednju pesmu iz istorije od zapamćene pozicije (Seek dok ništa ne svira menja tu poziciju), bez promene stanja izbora; posle kraja spiska ili pauze zbog neuspeha Play bira sledeću.
+- Neuspela pesma (`MediaOpenException`, greška dekodera pre ijednog zvuka, bilo koja greška otvaranja): log, upisuje se stanje za neuspeh, nastavlja se u istom smeru. Neuspelo učitavanje unapred se računa tek kad pesma zatreba. Posle `TrackFailureOptions` neuspeha zaredom plejer pauzira (ako nešto svira) i diže `PausedAfterFailures`. Kad je pravilo isključeno (0), plejer staje i javlja isto kad broj neuspeha zaredom dostigne broj poznatih pesama, jer bi shuffle sa samo neispravnim pesmama inače preskakao zauvek.
+- Sat tranzicije broji dok pesma svira (`SetPlaybackActive`), stoji u pauzi, posle Stop-a i dok se sledeća pesma otvara. Težine za izbor se računaju iz podešavanja pri svakom izboru.
+- `LocalFileMediaResolver` i `MediaResolverChain` (`VuknamP.Sources.Resolving`): lokalni fajl se pušta sa svoje putanje (postojanje proverava engine pri otvaranju); lanac bira prvi resolver koji zna za lokaciju, a za nepoznatu vrstu baca `MediaOpenException` (`Unavailable`). YouTube resolver dolazi u koraku 23.
+- `FlushAsync` čeka da se obrade sve komande u redu, i one dodate u međuvremenu (testovi, gašenje). Red je običan neograničen `Channel` (bez `SingleReader`), jer samo takav zna broj komandi koje čekaju.
+- Composition root je `Program` (UI): podešavanja (`SettingsService` + `JsonSettingsStore`, učitana pre UI konteksta), `AudioEngine`, selector, resolveri i `PlayerController` sa UI kontekstom. Gašenje radi bez UI konteksta (petlja poruka je završena): kontroler, pa engine, pa podešavanja.
+- Privremeni `MainForm` razgovara samo sa `IPlayer`-om: otvoreni fajlovi postaju jedna plejlista, Prev/Play/Pause/Stop/Next, Shuffle, Repeat, seek trakom, glasnoća i balans. Pravi izgled je korak 17.
+- Testovi: kontroler sa lažnim engine-om (`FakePlaybackEngine`) i pravim pravilima izbora, i integracioni test sa pravim `AudioEngine`-om i WAV fajlovima (kraj pesme pokreće sledeću, učitavanje unapred, seek).
 - Ručno proveriti: izvlačenje i utikanje slušalica i promenu podrazumevanog uređaja dok svira, seek trakom, glasnoću i balans na pravom uređaju.
 
 ## 7. YouTube preko yt-dlp
@@ -339,6 +351,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Async za I/O (yt-dlp, čitanje foldera, keš). Audio nit bez alokacija i bez blokiranja.
 - Svaka klasa u svom fajlu, namespace prati folder. Namespace-i počinju sa `VuknamP.`.
 - Bez hardkodovanja i magičnih brojeva: konstante ili podešavanja.
+- Analizator CA1716 (rezervisane reči drugih jezika, npr. VB `Stop`, `Resume`, `Error`) je isključen u `Directory.Build.props`: projekat je samo C#.
 
 ## 9. Šta Claude radi u ovom projektu
 - Piše projekat deo po deo i posle svakog dela kaže šta je napravio.

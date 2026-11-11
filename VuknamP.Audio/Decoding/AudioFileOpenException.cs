@@ -1,43 +1,40 @@
+using VuknamP.Core.Media;
+
 namespace VuknamP.Audio.Decoding;
 
-/// <summary>Audio fajl nije mogao da se otvori za dekodovanje.</summary>
-public sealed class AudioFileOpenException : Exception
+/// <summary>Lokalni audio fajl nije mogao da se otvori za dekodovanje.</summary>
+public sealed class AudioFileOpenException : MediaOpenException
 {
     public AudioFileOpenException()
-        : this(string.Empty, AudioOpenError.Unreadable)
+        : this(string.Empty, MediaOpenError.Unreadable)
     {
     }
 
     public AudioFileOpenException(string message)
-        : base(message)
+        : base(message, MediaOpenError.Unreadable)
     {
         FilePath = string.Empty;
-        Error = AudioOpenError.Unreadable;
     }
 
     public AudioFileOpenException(string message, Exception innerException)
-        : base(message, innerException)
+        : base(message, MediaOpenError.Unreadable, innerException)
     {
         FilePath = string.Empty;
-        Error = AudioOpenError.Unreadable;
     }
 
-    public AudioFileOpenException(string filePath, AudioOpenError error, Exception? innerException = null)
-        : base(CreateMessage(filePath, error), innerException)
+    public AudioFileOpenException(string filePath, MediaOpenError error, Exception? innerException = null)
+        : base(CreateMessage(filePath, error), error, innerException)
     {
         FilePath = filePath;
-        Error = error;
     }
 
     /// <summary>Putanja fajla koji nije otvoren.</summary>
     public string FilePath { get; }
 
-    public AudioOpenError Error { get; }
-
-    private static string CreateMessage(string filePath, AudioOpenError error) => error switch
+    private static string CreateMessage(string filePath, MediaOpenError error) => error switch
     {
-        AudioOpenError.FileNotFound => $"Fajl '{filePath}' ne postoji.",
-        AudioOpenError.UnsupportedFormat => $"Format fajla '{filePath}' nije podržan ili fajl nema audio zapis.",
+        MediaOpenError.NotFound => $"Fajl '{filePath}' ne postoji.",
+        MediaOpenError.UnsupportedFormat => $"Format fajla '{filePath}' nije podržan ili fajl nema audio zapis.",
         _ => $"Fajl '{filePath}' ne može da se pročita.",
     };
 }
