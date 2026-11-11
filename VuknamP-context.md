@@ -23,6 +23,15 @@ Autor radi sam. Kod se piše kompletan (kompletni fajlovi ili kompletne klase), 
 - **Trajanje tranzicije** (od prve do poslednje plejliste) je podesivo. Podrazumevano: 60 minuta.
 - **Kriva** (`ITransitionCurve`) je čista funkcija: `GetWeights(elapsed, duration, playlistCount)`. Podrazumevana kriva: svaka plejlista ima vrh u ravnomerno raspoređenoj tački (P1 na početku, poslednja na kraju), a između susednih vrhova prelaz je gladak (kosinus). U svakom trenutku aktivne su najviše dve susedne plejliste. Ručno zadate ključne tačke mogu kasnije da budu druga implementacija.
 - **Posle isteka trajanja** ostaje poslednja plejlista na 100%.
+- **Naglost prelaza** (`TransitionSharpness`, 0–100, podrazumevano 50) određuje koliko je prelaz između plejlisti strm. Niska vrednost: plejliste se dugo preklapaju, prelaz je blag. Visoka vrednost: jedna plejlista dominira skoro do granice, pa prelaz brzo prođe. I dalje važi da su aktivne najviše dve susedne plejliste. Kriva prima ovo i buduće parametre kroz `TransitionCurveOptions`, nikad kroz konstante u kodu.
+  - Implementacija (`CosineTransitionCurve`): udeo sledeće plejliste u segmentu je `s(u) = (1 − cos(π·h(u)))/2`, gde je `h(u) = uᵖ/(uᵖ + (1−u)ᵖ)`. Naglost se log-linearno preslikava u eksponent `p`: 0 → 0,6 (blago, duže preklapanje), 50 → 1 (čist kosinus), 100 → 6 (strmo). Sredina segmenta je uvek 50/50, a nagib na vrhovima je 0, pa je kriva glatka i preko granica segmenata.
+  - `TransitionCurveOptions` se prosleđuje pri svakom pozivu `GetWeights` (kriva nema stanje), pa promena podešavanja važi odmah. Kriva daje i `GetPeakTime(index, duration, count)`, koji koristi skok na sledeću plejlistu i grafikon.
+- **Ručno upravljanje tranzicijom** (sve preko `IPlayer`-a, vidi odeljak 3):
+  - pauziraj ili nastavi tranziciju (sat stoji dok pesme i dalje sviraju);
+  - resetuj na početak;
+  - preskoči na sledeću plejlistu (sat se postavlja na vrh sledeće plejliste);
+  - postavi tačno vreme tranzicije.
+  Stanje (sat, pauziranost) je deo `PlaybackSessionState` i pamti se.
 - **Stanje tranzicije se pamti** između pokretanja. Plejer nastavlja tamo gde je stao.
 - **Izbor plejliste ide "deficit" metodom**, ne nasumičnim izvlačenjem: svaka plejlista po izboru dobija kredit jednak svojoj težini, bira se ona sa najvećim kreditom i kredit joj se umanji za 1. Tako izbor prati težine i na kratkom intervalu.
 - Prazna ili iscrpljena plejlista se preskače, a njena težina se raspoređuje na ostale.
@@ -35,7 +44,7 @@ Autor radi sam. Kod se piše kompletan (kompletni fajlovi ili kompletne klase), 
 - 45 min: B 50%, C 50%
 - 60 min i posle: C 100%
 
-Između navedenih tačaka težine se menjaju glatko.
+Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumevanu naglost (50): veća naglost sužava prelaze oko 15. i 45. minuta, manja ih širi.
 
 **Shuffle i ponavljanje:**
 - Shuffle je jedno dugme i važi za sve plejliste dok se ne promeni.
@@ -56,8 +65,8 @@ Između navedenih tačaka težine se menjaju glatko.
   - dodata plejlista dobija nov, prazan ciklus; uklonjena plejlista briše svoje stanje.
 
 **Neuspele pesme:**
-- Pesma koja ne može da se pusti (fajl nestao, YouTube pao) preskače se do kraja ciklusa i označava u plejlisti.
-- Posle 5 neuspeha zaredom (podesivo) plejer pauzira i prikazuje poruku, da bez interneta ne bi "preskočio" celu plejlistu.
+- Pesma koja ne može da se pusti (fajl nestao ili premešten, YouTube pao) se **samo preskače**: bez dijaloga i bez poruke, plejer odmah ide na sledeću. Razlog se upisuje u log. Pesma ostaje u plejlisti netaknuta i pokušava se ponovo u sledećem ciklusu.
+- Jedini izuzetak: posle 5 neuspeha zaredom (podesivo) plejer pauzira i prikazuje poruku, da bez interneta ne bi "preskočio" celu plejlistu. Vrednost 0 isključuje ovo pravilo, pa plejer samo preskače.
 
 **Prelazi između pesama:**
 - Jedno podešavanje `TransitionMode { Crossfade, Gapless }`, podrazumevano Crossfade. Uz njega `CrossfadeDuration`, koje UI gasi kad je izabran Gapless.
@@ -90,9 +99,43 @@ Između navedenih tačaka težine se menjaju glatko.
 - Uključuje se i isključuje u podešavanjima.
 
 **Podešavanja:**
-- Početni set: normalizacija (uključi/isključi, cilj u LUFS, maksimalno pojačanje), trajanje tranzicije, `TransitionMode`, dužina crossfade-a, anti-repeat (broj pesama), broj neuspeha pre pauze, veličina YouTube keša, ponašanje YouTube linka plejliste, prioritet procesa, ponašanje na start, izgled prozora.
+- Početni set:
+  - **tranzicija:** trajanje, naglost prelaza, tip krive;
+  - **zvuk:** normalizacija (uključi/isključi, cilj u LUFS, maksimalno pojačanje), `TransitionMode`, dužina crossfade-a, izlazni audio uređaj;
+  - **ponavljanje i greške:** anti-repeat (broj pesama), broj neuspeha pre pauze (0 = isključeno);
+  - **YouTube:** veličina keša, ponašanje linka plejliste;
+  - **plejer:** korak premotavanja, nastavi poziciju u poslednjoj pesmi pri pokretanju, interval čuvanja sesije;
+  - **Windows:** zatvaranje prozora ide u tray, uvek na vrhu, spreči spavanje računara dok svira, povezivanje tipova fajlova;
+  - **ostalo:** prioritet procesa, ponašanje na start, izgled prozora.
 - Shuffle i Repeat su dugmad u glavnom prozoru i pamte se kao stanje.
 - Novo podešavanje je nova klasa definicije. UI ga prikazuje automatski.
+
+**Integracija sa Windowsom:**
+- Multimedijalni tasteri (Play/Pause, Next, Prev, Stop) i tasteri na slušalicama rade i kad prozor nije u fokusu. Windows medijske kontrole (System Media Transport Controls) i overlay glasnoće prikazuju naslov i izvođača.
+- Prevlačenje fajlova i foldera: u glavni prozor (pušta odmah) ili u playlist prozor (dodaje u plejlistu).
+- "Open with": dvoklik na podržan fajl otvara ga u plejeru (povezivanje tipova fajlova se uključuje u podešavanjima). Putanje stižu kao argumenti komandne linije.
+- Samo jedna instanca programa: drugo pokretanje šalje putanje postojećem prozoru i izdiže ga.
+- Tray ikona sa menijem (Play/Pause, Next, Prev, Izlaz). Minimizovanje u tray, a zatvaranje prozora može (podešavanje) da ostavi plejer da svira.
+- Naslov prozora i trake zadataka prikazuje trenutnu pesmu. U pregledu na traci zadataka su dugmad Prev/Play/Next.
+- Računar ne ide u spavanje dok svira muzika (podesivo).
+- Mute (dugme i taster M) i "uvek na vrhu".
+- **Sleep timer:** "ugasi posle X minuta" ili "posle ove pesme"; glasnoća se utišava (fade out), pa se pauzira ili program izlazi.
+
+**Audio uređaj:**
+- Izbor izlaznog uređaja u podešavanjima (podrazumevano: podrazumevani Windows uređaj). Ako izabrani uređaj nestane, plejer prelazi na podrazumevani i upisuje to u log; kad se uređaj vrati, vraća se na njega.
+
+**Zapamćeno stanje:**
+- Glasnoća, balans, mute, shuffle, repeat, položaj i veličina prozora, otvorene plejliste i pozicija u poslednjoj pesmi (pri pokretanju nastavlja odatle, podesivo).
+- Stanje se čuva periodično (podrazumevano na 30 s), ne samo pri izlasku, pa pad programa ne briše sesiju ni tranziciju. Upis je atomski.
+
+**Plejlista (prikaz):**
+- Pretraga i filter (kuca se deo naslova ili izvođača) i sortiranje po koloni. Sortiranje je samo prikaz; redosled u plejlisti se trajno menja tek komandom "Primeni redosled".
+- Lista crta samo vidljive redove (virtuelna lista): plejlista od 10.000 pesama otvara se odmah.
+
+**Distribucija i prenosivost:**
+- Self-contained izdanje: ne traži instalaciju .NET-a na računaru.
+- Prenosivi režim: ako pored programa postoji fajl `VuknamP.portable`, podešavanja, sesija, keš, alati i logovi su u folderu programa (radi i sa USB-a). Inače su u `%LOCALAPPDATA%\VuknamP`.
+- Dugme "Sačuvaj log" izvozi dijagnostiku u jedan fajl.
 
 **Van opsega (sada):** ekvilajzer, skinovi, vizuelizacija, editovanje tagova, Last.fm, video. Arhitektura ne sme da ih blokira.
 
@@ -104,6 +147,10 @@ Između navedenih tačaka težine se menjaju glatko.
   - Tasteri: strelica levo i desno premotavaju za ±5 sekundi (korak je podešavanje).
   - Kod YouTube pesama seek radi tek kad je pesma u kešu; do tada je traka neaktivna.
   - Pozicija dolazi iz `PlayerSnapshot`-a (UI tajmer ~30 Hz). Seek ide kroz `IPlayer`.
+- **Dugme "Tranzicija"** u glavnom prozoru:
+  - pokazuje stanje (npr. "A 60% / B 40%, 23 od 60 min");
+  - otvara prozor **Svojstva tranzicije**: trajanje, naglost prelaza, tip krive, grafikon težina plejlisti u vremenu sa oznakom trenutne pozicije, i dugmad Resetuj, Pauziraj/Nastavi, Preskoči na sledeću plejlistu, plus slajder za postavljanje vremena.
+  - Trajanje, naglost i tip krive su ista podešavanja kao u dijalogu Podešavanja (grupa "Tranzicija"). Menjaju se na oba mesta i važe odmah, bez restarta.
 - Bez skinova, tamna tema u duhu originala.
 - Tehnologija prozora: **WinForms sa custom-drawn kontrolama**.
 
@@ -148,6 +195,9 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - `IShufflePolicy` / politika redosleda: koja pesma unutar plejliste.
 - `NextTrackSelector`: redom queue, istorija unapred, pa picker i politika.
 - `ISettingDefinition`: definicija jednog podešavanja.
+- `TransitionCurveOptions`: parametri krive (naglost, kasnije i drugi). `ITransitionCurve` ih prima kao ulaz.
+- `IAppPaths`: jedino mesto koje zna gde su podaci (podešavanja, sesija, keš, alati, logovi), u normalnom i prenosivom režimu. Niko drugi ne gradi putanje. Putanje sa `%LOCALAPPDATA%\VuknamP` u ovom dokumentu važe u normalnom režimu.
+- `IPlayer` obuhvata i upravljanje tranzicijom (pauza, reset, skok na plejlistu, postavljanje vremena).
 
 **Pravila:**
 - UI nikad direktno ne zove audio API ni engine. Razgovara samo sa `IPlayer` i čita `PlayerSnapshot`.
@@ -202,9 +252,10 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 ## 9. Šta Claude radi u ovom projektu
 - Piše projekat deo po deo i posle svakog dela kaže šta je napravio.
+- Kad build i testovi prođu, sam pravi Git commit za taj korak (`Korak N: opis`).
 - Uvek piše kompletan kod za fajl koji menja.
-- Pre većih izmena predlaže plan i čeka potvrdu.
-- Ako je zahtev nejasan, pita pre nego što pretpostavi.
+- Ne predlaže plan i ne traži potvrdu: radi korak do kraja i u izveštaju navede odluke koje je doneo.
+- Pita samo kad je nešto zaista nejasno ili dve opcije daju bitno različit rezultat.
 - Kad kaže šta radi sledeće, kaže i koji mod i nivo razmišljanja da se izabere.
 - Dodaje testove za plejliste, krivu, picker, shuffle, selektor, M3U, podešavanja i normalizaciju.
 - Ukazuje na rizike: licence, YouTube uslove korišćenja, latenciju, buffer underrun.
@@ -217,13 +268,13 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 **Faza 1: logika bez zvuka**
 3. `Playlist`, `PlaylistSet`, M3U čitač i pisač. Testovi.
-4. `ITransitionCurve` i podrazumevana kriva. Testovi.
+4. `ITransitionCurve`, `TransitionCurveOptions` (naglost) i podrazumevana kriva. Testovi: zbir je 1, najviše dve aktivne plejliste, naglost menja strminu.
 5. Picker sa deficit metodom. Testovi.
 6. Shuffle i politika redosleda, ciklusi, promene usred ciklusa, anti-repeat. Testovi.
-7. Sat tranzicije uz `TimeProvider`. Testovi.
+7. Sat tranzicije uz `TimeProvider`, sa pauzom, resetom, skokom na plejlistu i postavljanjem vremena. Testovi.
 8. Queue, istorija, `NextTrackSelector`, neuspele pesme. Testovi.
-9. `PlaybackSessionState` i JSON store sa atomskim upisom. Testovi.
-10. Podešavanja: definicije, store, validacija, obaveštenja o promenama. Testovi.
+9. `PlaybackSessionState` i JSON store sa atomskim upisom; periodično čuvanje i oporavak posle pada. Testovi.
+10. Podešavanja: definicije, store, validacija, obaveštenja o promenama; uključuje podešavanja tranzicije i `IAppPaths`. Testovi.
 
 **Faza 2: zvuk**
 11. Minimalni audio: jedan lokalni fajl, Play/Pause/Stop. Ručna provera formata.
@@ -234,22 +285,33 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 16. Merenje glasnoće i gain po deck-u. Testovi na sintetičkim signalima.
 
 **Faza 3: UI**
-17. Glavni prozor.
+17. Glavni prozor, uključujući LCD sa vremenom i traku pozicije za premotavanje.
 18. Prozor plejliste.
-19. Dijalog podešavanja koji se sam generiše.
+19. Dijalog podešavanja koji se sam generiše (uključuje grupu "Tranzicija").
 20. Vraćanje i čuvanje sesije.
 
 **Faza 4: izvori**
 21. Uvoz foldera i metapodaci.
 22. yt-dlp: tool manager, process runner, greške. Testovi.
 23. YouTube uvoz, resolver i keš.
-24. Učvršćivanje: logovanje u fajl, poruke o greškama, velike plejliste.
+24. Učvršćivanje: logovanje u fajl, poruke o greškama.
+
+**Faza 5: dodatne funkcije**
+25. Upravljanje tranzicijom u UI-ju: dugme sa stanjem, prozor "Svojstva tranzicije" (trajanje, naglost, tip krive, grafikon, Resetuj, Pauziraj, Preskoči, slajder vremena).
+26. Multimedijalni tasteri i Windows medijske kontrole (SMTC).
+27. Prevlačenje fajlova, "Open with", samo jedna instanca.
+28. Izbor audio uređaja i povratak na podrazumevani.
+29. Zapamćeno stanje: glasnoća, balans, prozor, pozicija u poslednjoj pesmi.
+30. Tray, minimizovanje, uvek na vrhu, mute, sleep timer, sprečavanje spavanja, naslov i dugmad na traci zadataka.
+31. Pretraga, filter i sortiranje u plejlisti, virtuelna lista za velike plejliste.
+32. Distribucija: self-contained izdanje, prenosivi režim, dugme "Sačuvaj log".
 
 ## 11. Kasnije (nije blokirajuće)
 - Odsecanje enkoderskog delay-a za pravi gapless.
 - Odsecanje tišine na kraju pesme pre crossfade-a.
 - Čitanje postojećih ReplayGain tagova.
-- Ručno zadate ključne tačke krive tranzicije.
+- Ručno zadate ključne tačke krive tranzicije (povlačenjem u grafikonu).
+- Jezik interfejsa, omot albuma, brzina reprodukcije, istorija slušanja.
 
 ## 12. Otvorene stavke
 Nema otvorenih stavki.

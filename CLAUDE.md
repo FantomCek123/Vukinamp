@@ -5,7 +5,13 @@ Pre svakog rada pročitaj `VuknamP-context.md`. To je glavni dokument projekta: 
 ## Način rada
 - Radi deo po deo, po koracima iz odeljka 10. Posle svakog koraka napiši šta je napravljeno i stani.
 - Posle svake izmene pokreni `dotnet build VuknamP.slnx` i `dotnet test VuknamP.slnx`. Korak nije gotov dok build i testovi ne prođu.
-- Pre većih izmena predloži plan i sačekaj potvrdu.
+- Kad build i testovi prođu, **sam napravi Git commit** za taj korak, bez pitanja:
+  - `git add -A`, pa `git commit`;
+  - poruka na srpskom, u obliku `Korak N: kratak opis` (npr. `Korak 4: kriva tranzicije i naglost prelaza`);
+  - u commit uđu i izmene `VuknamP-context.md` i `CLAUDE.md`, ako ih ima;
+  - ako build ili testovi ne prolaze, ne pravi commit;
+  - ne radi `git push`, `git reset --hard`, `git rebase` ni brisanje grana bez izričitog zahteva.
+- **Ne predlaži plan i ne traži potvrdu.** Samo radi korak do kraja. Pitaj korisnika samo ako je nešto zaista nejasno ili dve opcije vode ka bitno različitim rezultatima i ne možeš razumno da odlučiš sam. Sve odluke koje si doneo napiši u izveštaju na kraju koraka.
 - Odgovaraj na srpskom.
 - Ako se neka odluka promeni, ažuriraj `VuknamP-context.md`.
 
@@ -13,7 +19,7 @@ Pre svakog rada pročitaj `VuknamP-context.md`. To je glavni dokument projekta: 
 Svaki izveštaj o završenom koraku mora da se završi ovim blokom, tačno u ovom obliku:
 
 **Sledeći korak:** broj i naziv koraka iz odeljka 10 (jedna rečenica o čemu je).
-**Mod:** auto mode, ili plan mode ako je korak veliki ili nosi arhitekturalne odluke (korak 6, 8, 11-16, 22-23).
-**Nivo razmišljanja:** high za običan kod; xhigh za korake 6, 8, 12-16; max se ne preporučuje.
-**Model:** Opus 5.5 ako je preporučen xhigh ili plan mode, inače Sonnet 5.5.
-**Komanda za korisnika:** `/clear`, pa `Uradi korak N`.
+**Mod:** auto mode (uvek; plan mode se ne koristi).
+**Nivo razmišljanja:** high za običan kod; xhigh za korake 6, 8, 12-16, 25; max se ne preporučuje.
+**Model:** Opus 5.5 ako je preporučen xhigh, inače Sonnet 5.5.
+**Komanda za korisnika:** `/clear`, pa `Uradi korak N`. Commit je već napravljen, korisnik ne treba da ga pravi.
