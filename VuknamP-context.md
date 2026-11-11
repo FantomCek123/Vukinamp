@@ -11,7 +11,8 @@ Autor radi sam. Kod se piše kompletan (kompletni fajlovi ili kompletne klase), 
 
 **Izvori za puštanje:**
 - Pojedinačne lokalne pesme i fajlovi
-- Folderi (rekurzivno, asinhrono, može da se prekine)
+- Folderi: dodaju se svi fajlovi podržanih formata koji su direktno u izabranom folderu; podfolderi se ignorišu (odluka korisnika). Čitanje je asinhrono i može da se prekine; redosled je po imenu, kao u Windows Exploreru (2 pre 10).
+- Dodavanje pesama (fajlovi ili folder) ide na kraj plejliste i ne prekida ono što svira; ako ništa ne svira, puštanje kreće. Dugme "Obriši sve" prazni plejlistu i queue, a pesma koja svira se završava (kao u Winampu).
 - YouTube URL videa i plejlista, preko `yt-dlp` (detalji u odeljku 7)
 - Link YouTube plejliste podrazumevano dodaje celu plejlistu. U podešavanjima može da se izabere da se doda samo jedna pesma.
 
@@ -56,11 +57,12 @@ Autor radi sam. Kod se piše kompletan (kompletni fajlovi ili kompletne klase), 
 Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumevanu naglost (50): veća naglost sužava prelaze oko 15. i 45. minuta, manja ih širi.
 
 **Shuffle i ponavljanje:**
-- Shuffle je jedno dugme i važi za sve plejliste dok se ne promeni.
+- Shuffle je jedno dugme i važi za sve plejliste dok se ne promeni. Uključen usred slušanja važi odmah, od sledeće pesme.
 - **Shuffle uključen:** pesma se bira nasumično iz plejliste koju je izabrao deficit metod.
   - Pesma ne može da se ponovi dok se ne odslušaju sve pesme iz njene plejliste. Svaka plejlista ima svoj ciklus, pa težine iz tranzicije ostaju tačne i kad je jedna plejlista kraća.
   - Ista pesma u više plejlisti: kad se pusti iz jedne, računa se kao odsvirana u svim plejlistama u kojima se nalazi (prepoznaje se po `TrackId`).
-  - Kad se plejlista iscrpi, samo ona kreće ispočetka. Poslednjih N odsviranih pesama (podrazumevano 10, podesivo) ne može odmah na početak novog ciklusa, da se ista pesma ne čuje dvaput zaredom.
+  - Kad se plejlista iscrpi, samo ona kreće ispočetka, sa novim nasumičnim redosledom (svaki prolaz kroz sve pesme je drugačiji). Poslednjih N odsviranih pesama (podrazumevano 10, podesivo) ne može odmah na početak novog ciklusa, da se ista pesma ne čuje dvaput zaredom.
+  - Pesma dodata usred ciklusa dolazi na nasumično mesto u ostatku ciklusa; redosled ostalih se ne menja.
   - Kad je shuffle uključen, plejer nikad ne staje sam.
 - **Shuffle isključen:** pesme idu redom, po redosledu u plejlisti, bez ponavljanja.
 - **Repeat dugme** (važi kad je shuffle isključen):
@@ -75,7 +77,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - **Implementacija** (`VuknamP.Playback.Ordering` i `Selection`):
   - Stanje je `PlaybackCycles` (deo `PlaybackSessionState`): po plejlisti `PlaylistCycle` (odsvirane pesme i sidro, tj. poslednja pesma izabrana iz te plejliste) i `RecentTracks`, globalni spisak nedavno odsviranih pesama iz svih plejlisti, bez ponavljanja. `RecentTracks` uvek čuva do 100 pesama, pa promena anti-repeat podešavanja važi odmah.
   - `ITrackOrderPolicy` bira pesmu iz već izabrane plejliste i određuje da li je plejlista dostupna za picker. `ShuffleTrackOrderPolicy`: dostupna je svaka neprazna plejlista; iscrpljena odmah kreće nov ciklus (samo ona). `SequentialTrackOrderPolicy`: dostupna je samo plejlista sa neodsviranim pesmama. Politika ne menja stanje; vraća `TrackOrderPick` (pesma i da li kreće nov ciklus).
-  - Anti-repeat (`TrackOrderOptions.AntiRepeatCount`, 0–100, podrazumevano 10) važi za svaki shuffle izbor: biraju se neodsvirane pesme koje nisu među poslednjih N; ako su sve među njima (plejlista kraća od N), bira se ona koja je odsvirana najdavnije. U praksi deluje na početku novog ciklusa. Bez shuffle-a se ne primenjuje.
+  - Anti-repeat (`TrackOrderOptions.AntiRepeatCount`, 0–100, podrazumevano 10) važi za svaki shuffle izbor: biraju se neodsvirane pesme koje nisu među poslednjih N; kod plejliste kraće od 2N blokira se najviše pola njenih pesama. Ranije (do ispravke posle koraka 14) su kod plejliste kraće od N na početku ciklusa sve pesme bile blokirane, pa je izbor najdavnije odsvirane ponavljao redosled prethodnog ciklusa (i redosled bez shuffle-a, kad se shuffle uključi posle celog prolaza). Ako su ipak svi kandidati blokirani, bira se najdavnije odsvirani. U praksi deluje na početku novog ciklusa. Bez shuffle-a se ne primenjuje.
   - Sidro se pomera samo kad je pesma automatski izabrana iz te plejliste. Označavanje deljene pesme u drugim plejlistama i ručno dodata pesma (`MarkPlayed` bez izvora) ne pomeraju sidro, pa redni redosled tih plejlisti ne preskače.
   - Nov ciklus (shuffle za jednu plejlistu, Repeat za sve) je potpuno prazan: nema odsviranih ni sidra, pa redni redosled posle Repeat-a kreće od prve pesme u trenutnom redosledu. Nedavne pesme i krediti ostaju.
   - `AutoTrackSelector` spaja picker i politiku: pravi kandidate (težina iz krive, dostupnost iz politike), bira plejlistu, pa pesmu. Bez shuffle-a, kad nijedna plejlista nema neodsviranih pesama: uz Repeat svi ciklusi kreću ispočetka (`RestartedAll`), bez njega izbora nema i plejer staje. Izabrana pesma se odmah označava kao odsvirana (u svim plejlistama u kojima je, i u nedavnim), pa se neuspela pesma ponovo pokušava tek u sledećem ciklusu. Rezultat (`AutoTrackSelection`) nosi novo stanje; ako se izbor odbaci, staro stanje ostaje.
@@ -329,7 +331,10 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - `LocalFileMediaResolver` i `MediaResolverChain` (`VuknamP.Sources.Resolving`): lokalni fajl se pušta sa svoje putanje (postojanje proverava engine pri otvaranju); lanac bira prvi resolver koji zna za lokaciju, a za nepoznatu vrstu baca `MediaOpenException` (`Unavailable`). YouTube resolver dolazi u koraku 23.
 - `FlushAsync` čeka da se obrade sve komande u redu, i one dodate u međuvremenu (testovi, gašenje). Red je običan neograničen `Channel` (bez `SingleReader`), jer samo takav zna broj komandi koje čekaju.
 - Composition root je `Program` (UI): podešavanja (`SettingsService` + `JsonSettingsStore`, učitana pre UI konteksta), `AudioEngine`, selector, resolveri i `PlayerController` sa UI kontekstom. Gašenje radi bez UI konteksta (petlja poruka je završena): kontroler, pa engine, pa podešavanja.
-- Privremeni `MainForm` razgovara samo sa `IPlayer`-om: otvoreni fajlovi postaju jedna plejlista, Prev/Play/Pause/Stop/Next, Shuffle, Repeat, seek trakom, glasnoća i balans. Pravi izgled je korak 17.
+- `IPlayer.AddTracks(playlistId, tracks)` dodaje pesme na kraj plejliste (duplikati se preskaču) bez prekida onoga što svira. Ciklus se ne menja, a uz shuffle ostaje i već pripremljena sledeća pesma; bez shuffle-a se sledeća bira ponovo, jer posle poslednje pesme (uz Repeat) sada dolaze nove pesme umesto ponavljanja spiska. `ClearPlaylist(playlistId)` prazni plejlistu (pesma koja svira se završava, pa plejer staje). Izmena plejliste koja nije otvorena se odbija (log).
+- `FolderTrackImporter` (`VuknamP.Sources.Folders`): pesme direktno iz foldera (bez podfoldera, skrivenih i sistemskih fajlova), u pozadini, sa prekidom, poređane `NaturalFileNameComparer`-om (brojevi po vrednosti, bez razlike velikih i malih slova, ime bez ekstenzije pa ekstenzija, vodeće nule tek na kraju). Korak 21 dodaje metapodatke i `ITrackImporter`.
+- `Program` do koraka 20 pravi jednu praznu plejlistu ("Plejlista").
+- Privremeni `MainForm` razgovara samo sa `IPlayer`-om: "Dodaj fajlove…" i "Dodaj folder…" (na kraj plejliste; ako ništa ne svira, Play), "Obriši sve" (plejlista i queue), Prev/Play/Pause/Stop/Next, Shuffle, Repeat, seek trakom, glasnoća i balans. Pravi izgled je korak 17.
 - Testovi: kontroler sa lažnim engine-om (`FakePlaybackEngine`) i pravim pravilima izbora, i integracioni test sa pravim `AudioEngine`-om i WAV fajlovima (kraj pesme pokreće sledeću, učitavanje unapred, seek).
 - Ručno proveriti: izvlačenje i utikanje slušalica i promenu podrazumevanog uređaja dok svira, seek trakom, glasnoću i balans na pravom uređaju.
 
@@ -394,7 +399,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 20. Vraćanje i čuvanje sesije.
 
 **Faza 4: izvori**
-21. Uvoz foldera i metapodaci.
+21. Uvoz foldera i metapodaci (uvoz foldera bez podfoldera već postoji, iz dopune koraka 14; ovde se dodaju metapodaci i `ITrackImporter`).
 22. yt-dlp: tool manager, process runner, greške. Testovi.
 23. YouTube uvoz, resolver i keš.
 24. Učvršćivanje: logovanje u fajl, poruke o greškama.

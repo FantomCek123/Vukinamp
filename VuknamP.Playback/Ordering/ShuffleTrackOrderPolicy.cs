@@ -9,11 +9,21 @@ namespace VuknamP.Playback.Ordering;
 /// i težine iz tranzicije ostaju tačne i kad je jedna plejlista kraća. Plejer zato nikad ne staje sam.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Svaki ciklus dobija nov nasumičan redosled, a pesma dodata usred ciklusa odmah ulazi među neodsvirane,
+/// pa dolazi na nasumično mesto u ostatku ciklusa, bez promene ostalih.
+/// </para>
+/// <para>
 /// Anti-repeat: pesme iz poslednjih N odsviranih (<see cref="TrackOrderOptions.AntiRepeatCount"/>, iz svih plejlisti)
-/// ne biraju se dok ima drugih kandidata. Ako su svi kandidati među njima (plejlista kraća od N),
-/// bira se kandidat koji je odsviran najdavnije, pa se ista pesma ne čuje dvaput zaredom.
-/// Pravilo važi za svaki izbor, ali u praksi deluje na početku novog ciklusa: usred ciklusa
-/// neodsvirane pesme po pravilu nisu među nedavnim.
+/// ne biraju se dok ima drugih kandidata. Kod plejliste kraće od 2N blokira se najviše pola njenih pesama: inače bi na
+/// početku novog ciklusa sve pesme bile "nedavne", pa bi izbor uvek pao na najdavnije odsviranu i novi ciklus bi
+/// ponovio redosled prethodnog. Ista pesma se ni tada ne čuje dvaput zaredom. Pravilo u praksi deluje na početku
+/// novog ciklusa: usred ciklusa neodsvirane pesme po pravilu nisu među nedavnim.
+/// </para>
+/// <para>
+/// Ako su ipak svi kandidati blokirani (ne dešava se u jednoj plejlisti, ali stanje može da se sastavi i drugačije),
+/// bira se onaj koji je odsviran najdavnije.
+/// </para>
 /// </remarks>
 public sealed class ShuffleTrackOrderPolicy : ITrackOrderPolicy
 {
@@ -59,7 +69,7 @@ public sealed class ShuffleTrackOrderPolicy : ITrackOrderPolicy
             pool = [.. playlist.Tracks];
         }
 
-        var blocked = recent.Last(options.AntiRepeatCount);
+        var blocked = recent.Last(Math.Min(options.AntiRepeatCount, playlist.Count / 2));
         var eligible = pool.FindAll(track => !blocked.Contains(track.Id));
 
         var track = eligible.Count > 0

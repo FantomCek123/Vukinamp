@@ -277,6 +277,24 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     public void ClearQueue() => Post(nameof(ClearQueue), () => ModifyQueue(queue => queue.Clear()));
 
+    public void AddTracks(PlaylistId playlistId, IReadOnlyList<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        Track[] added = [.. tracks];
+        if (added.Any(track => track is null))
+        {
+            throw new ArgumentException("Spisak pesama ne sme da sadrži null.", nameof(tracks));
+        }
+
+        // Dodate pesme ne menjaju već napravljen izbor uz shuffle; bez njega se sledeća pesma bira ponovo,
+        // jer posle poslednje pesme (uz Repeat) sada dolaze nove umesto ponavljanja spiska.
+        Post(nameof(AddTracks), () => EditPlaylist(playlistId, playlist => playlist.AddRange(added), keepShufflePick: true));
+    }
+
+    public void ClearPlaylist(PlaylistId playlistId) =>
+        Post(nameof(ClearPlaylist), () => EditPlaylist(playlistId, playlist => playlist.Clear(), keepShufflePick: false));
+
     public void SetPlaylists(PlaylistSet playlists, IReadOnlyList<SessionPlaylist>? files = null)
     {
         ArgumentNullException.ThrowIfNull(playlists);
@@ -615,20 +633,54 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     private void SetPlaylistsCore(PlaylistSet playlists, ImmutableArray<SessionPlaylist>? files)
     {
-        _playlists = playlists;
-        _selection = _selection.Reconcile(playlists);
-
-        if (_next is { PlayWhenReady: true } pending)
-        {
-            pending.CommitState = pending.CommitState?.Reconcile(playlists);
-            pending.FailureState = pending.FailureState?.Reconcile(playlists);
-        }
+        ApplyPlaylists(playlists);
 
         _playlistFiles = files ??
             [.. _playlistFiles.Where(file => playlists.Contains(file.Id)).OrderBy(file => playlists.IndexOf(file.Id))];
 
         ChangeSelectionInputs();
         Publish();
+    }
+
+    private void EditPlaylist(PlaylistId playlistId, Func<Playlist, Playlist> edit, bool keepShufflePick)
+    {
+        if (!_playlists.TryGet(playlistId, out var playlist))
+        {
+            throw new InvalidOperationException($"Plejlista {playlistId} nije otvorena.");
+        }
+
+        var edited = edit(playlist);
+        if (ReferenceEquals(edited, playlist))
+        {
+            return;
+        }
+
+        ApplyPlaylists(_playlists.Replace(edited));
+
+        if (keepShufflePick && _modes.Shuffle)
+        {
+            // Izbor ostaje, ali je do sada možda zaključeno da sledeće pesme nema (npr. bila je prazna plejlista).
+            _noNextVersion = NoVersion;
+        }
+        else
+        {
+            ChangeSelectionInputs();
+        }
+
+        Publish();
+    }
+
+    /// <summary>Novi skup plejlisti; stanje izbora (i stanje pesme koja se priprema) se usklađuje sa njim.</summary>
+    private void ApplyPlaylists(PlaylistSet playlists)
+    {
+        _playlists = playlists;
+        _selection = _selection.Reconcile(playlists);
+
+        if (_next is { } next)
+        {
+            next.CommitState = next.CommitState?.Reconcile(playlists);
+            next.FailureState = next.FailureState?.Reconcile(playlists);
+        }
     }
 
     private void OnTrackEnded(IEngineTrack engineTrack, Exception? error)

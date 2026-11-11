@@ -1,23 +1,27 @@
 using System.Globalization;
 using System.Text;
 using VuknamP.Core.Media;
-using VuknamP.Core.Playlists;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
-using VuknamP.Playback.Playlists;
+using VuknamP.Sources.Folders;
 
 namespace VuknamP.UI;
 
 /// <summary>
-/// Privremeni glavni prozor za ručnu proveru plejera: otvori fajlove (postaju jedna plejlista), Prev/Play/Pause/
-/// Stop/Next, Shuffle i Repeat, seek, glasnoća i balans. Razgovara samo sa <see cref="IPlayer"/>-om;
-/// pravi izgled dolazi u koraku 17.
+/// Privremeni glavni prozor za ručnu proveru plejera: dodavanje fajlova i foldera u plejlistu (bez prekida onoga što
+/// svira), brisanje svih pesama, Prev/Play/Pause/Stop/Next, Shuffle i Repeat, seek, glasnoća i balans.
+/// Razgovara samo sa <see cref="IPlayer"/>-om; pravi izgled dolazi u koraku 17.
 /// </summary>
 internal sealed class MainForm : Form
 {
     private const string WindowTitle = "VuknamP";
     private const string TitleSeparator = " - ";
-    private const string OpenButtonText = "Otvori…";
+    private const string AddFilesButtonText = "Dodaj fajlove…";
+    private const string AddFolderButtonText = "Dodaj folder…";
+    private const string ClearButtonText = "Obriši sve";
+    private const string FolderDialogTitle = "Izaberi folder sa pesmama (podfolderi se ne dodaju)";
+    private const string NoSupportedFilesText = "U izabranom folderu nema podržanih audio fajlova.";
+    private const string FolderErrorText = "Folder ne može da se pročita: ";
     private const string PreviousButtonText = "Prev";
     private const string PlayButtonText = "Play";
     private const string PauseButtonText = "Pause";
@@ -28,7 +32,6 @@ internal sealed class MainForm : Form
     private const string VolumeLabelText = "Glasnoća";
     private const string BalanceLabelText = "Balans";
     private const string NoTrackText = "Nijedna pesma nije otvorena.";
-    private const string OpenedPlaylistName = "Otvoreni fajlovi";
     private const string AudioFilesFilterName = "Audio fajlovi";
     private const string AllFilesFilter = "Svi fajlovi|*.*";
     private const string ExtensionWildcard = "*";
@@ -45,8 +48,8 @@ internal sealed class MainForm : Form
     private const int BalanceSteps = 100;
     private const int SliderWidth = 160;
 
-    private static readonly Size ClientAreaSize = new(520, 240);
-    private static readonly Size ButtonSize = new(70, 28);
+    private static readonly Size ClientAreaSize = new(640, 250);
+    private static readonly Size ButtonMinimumSize = new(60, 28);
     private static readonly CompositeFormat StatusFormat =
         CompositeFormat.Parse("Stanje: {0}   U redu: {1}   Pesama u plejlistama: {2}");
     private static readonly CompositeFormat FailuresFormat =
@@ -78,7 +81,9 @@ internal sealed class MainForm : Form
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Spacing / 2) };
         buttons.Controls.AddRange(
         [
-            CreateButton(OpenButtonText, OnOpenClick),
+            CreateButton(AddFilesButtonText, OnAddFilesClick),
+            CreateButton(AddFolderButtonText, OnAddFolderClick),
+            CreateButton(ClearButtonText, OnClearClick),
             CreateButton(PreviousButtonText, (_, _) => _player.Previous()),
             CreateButton(PlayButtonText, (_, _) => _player.Play()),
             CreateButton(PauseButtonText, (_, _) => _player.Pause()),
@@ -159,7 +164,7 @@ internal sealed class MainForm : Form
 
     private static Button CreateButton(string text, EventHandler onClick)
     {
-        var button = new Button { Text = text, Size = ButtonSize };
+        var button = new Button { Text = text, AutoSize = true, MinimumSize = ButtonMinimumSize };
         button.Click += onClick;
         return button;
     }
@@ -167,7 +172,7 @@ internal sealed class MainForm : Form
     private static Label CreateLabel() =>
         new() { Dock = DockStyle.Top, AutoEllipsis = true, Padding = new Padding(Spacing, 0, Spacing, 0) };
 
-    private void OnOpenClick(object? sender, EventArgs e)
+    private void OnAddFilesClick(object? sender, EventArgs e)
     {
         using var dialog = new OpenFileDialog { Filter = BuildFileFilter(), Multiselect = true };
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.FileNames.Length == 0)
@@ -175,11 +180,72 @@ internal sealed class MainForm : Form
             return;
         }
 
-        // Izabrani fajlovi postaju jedna plejlista; prvi kreće odmah, ostali redom (ili nasumično uz Shuffle).
-        var tracks = dialog.FileNames.Select(path => new Track(LocalFileLocation.FromPath(path))).ToArray();
-        var playlist = new Playlist(PlaylistId.New(), OpenedPlaylistName, tracks);
-        _player.SetPlaylists(new PlaylistSet([playlist]));
-        _player.PlayTrack(playlist.Tracks[0], playlist.Id);
+        // Dijalog vraća poslednje kliknut fajl prvi; redosled po imenu je isti kao kod foldera.
+        var paths = dialog.FileNames.Order(Comparer<string>.Create(NaturalFileNameComparer.Instance.CompareFileNames));
+        AddTracks([.. paths.Select(path => new Track(LocalFileLocation.FromPath(path)))]);
+    }
+
+    private async void OnAddFolderClick(object? sender, EventArgs e)
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = FolderDialogTitle,
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        IReadOnlyList<Track> tracks;
+        try
+        {
+            tracks = await FolderTrackImporter.ImportAsync(dialog.SelectedPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage(FolderErrorText + exception.Message);
+            return;
+        }
+
+        if (tracks.Count == 0)
+        {
+            ShowMessage(NoSupportedFilesText);
+            return;
+        }
+
+        AddTracks(tracks);
+    }
+
+    // Pesme se dodaju na kraj plejliste, bez prekida onoga što svira; ako ništa ne svira, puštanje kreće
+    // (uz Shuffle od nasumične pesme).
+    private void AddTracks(IReadOnlyList<Track> tracks)
+    {
+        var snapshot = _player.Snapshot;
+        if (snapshot.Playlists.IsEmpty)
+        {
+            return;
+        }
+
+        _player.AddTracks(snapshot.Playlists[0].Id, tracks);
+        if (snapshot.Status == PlayerStatus.Stopped)
+        {
+            _player.Play();
+        }
+    }
+
+    // Kao u Winampu: lista se prazni, a pesma koja svira se završava.
+    private void OnClearClick(object? sender, EventArgs e)
+    {
+        var snapshot = _player.Snapshot;
+        if (!snapshot.Playlists.IsEmpty)
+        {
+            _player.ClearPlaylist(snapshot.Playlists[0].Id);
+        }
+
+        _player.ClearQueue();
     }
 
     // Seek tek kad korisnik pusti miš ili taster: vučenje ne otvara fajl za svaki pomeraj.

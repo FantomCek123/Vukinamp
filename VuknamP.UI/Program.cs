@@ -5,7 +5,9 @@ using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Picking;
 using VuknamP.Playback.Player;
+using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Selection;
+using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
 using VuknamP.Sources.Resolving;
 
@@ -14,6 +16,8 @@ namespace VuknamP.UI;
 /// <summary>Composition root: ovde se sve povezuje. Ostatak UI-ja vidi samo <see cref="IPlayer"/>.</summary>
 internal static class Program
 {
+    private const string DefaultPlaylistName = "Plejlista";
+
     [STAThread]
     private static void Main()
     {
@@ -33,7 +37,10 @@ internal static class Program
         var selector = new NextTrackSelector(
             new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(), SequentialTrackOrderPolicy.Instance));
         var resolver = new MediaResolverChain([LocalFileMediaResolver.Instance]);
-        var player = new PlayerController(engine, resolver, selector, settings, TimeProvider.System, eventContext: uiContext);
+
+        // Vraćanje sesije (otvorene plejliste, stanje) je korak 20; do tada plejer kreće sa jednom praznom plejlistom.
+        var startup = new PlayerStartup(new PlaylistSet([Playlist.Create(DefaultPlaylistName)]), PlaybackSessionState.Initial);
+        var player = new PlayerController(engine, resolver, selector, settings, TimeProvider.System, startup, uiContext);
 
         try
         {

@@ -693,6 +693,180 @@ public sealed class PlayerControllerTests
     }
 
     [Fact]
+    public async Task AddTracks_WhilePlaying_AppendsWithoutInterrupting()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+        await fixture.PlayAsync();
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, Songs("n", 2));
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p1", "p2", "n1", "n2"], fixture.FirstPlaylist.Tracks.Select(Title));
+        Assert.Single(fixture.Engine.Played);
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p2", "n1", "n2"], await fixture.PlayThroughAsync(4));
+    }
+
+    [Fact]
+    public async Task AddTracks_SameTrackTwice_IsAddedOnce()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+        var song = Song("n1");
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, [song, song]);
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, [song]);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p1", "p2", "n1"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task AddTracks_WithShuffle_KeepsAlreadyPickedNextTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 6));
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var preloaded = fixture.Engine.Prepared[1];
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, Songs("n", 3));
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+
+        Assert.False(preloaded.IsDisposed);
+        Assert.Same(preloaded, fixture.Engine.Played[^1]);
+    }
+
+    [Fact]
+    public async Task AddTracks_WithShuffle_NewTracksPlayInCurrentCycle()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 5), shuffleRandom: new Random(3));
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+        var first = await fixture.PlayThroughAsync(2);
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, Songs("n", 2));
+        await fixture.SettleAsync();
+        var rest = await fixture.PlayThroughAsync(5);
+
+        // Ostatak ciklusa: tri neodsvirane stare pesme i dve nove, svaka tačno jednom.
+        string[] all = [.. first, .. rest];
+        Assert.Equal(7, all.Distinct().Count());
+        Assert.Contains("n1", rest);
+        Assert.Contains("n2", rest);
+    }
+
+    [Fact]
+    public async Task AddTracks_WithoutShuffle_AfterLastTrackWithRepeat_PlaysNewTrackBeforeStartingOver()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+        fixture.Controller.SetRepeat(true);
+        await fixture.PlayAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.PreloadAsync();
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, [Song("n1")]);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("n1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task AddTracks_ToUnknownPlaylist_IsIgnored()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 2));
+
+        fixture.Controller.AddTracks(PlaylistOf("x", 1).Id, [Song("n1")]);
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal(2, fixture.FirstPlaylist.Count);
+        Assert.Equal("p1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task AddTracks_ToEmptyPlaylistWithShuffle_PlayStartsWithRandomTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 0), shuffleRandom: FixedRandom.Last);
+        fixture.Controller.SetShuffle(true);
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, Songs("n", 5));
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("n5", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task SetShuffle_AfterSongsWereAdded_NextTrackIsRandom()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 10), shuffleRandom: FixedRandom.Last);
+        await fixture.PlayAsync();
+
+        fixture.Controller.SetShuffle(true);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("p10", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task SetShuffle_AfterWholeListPlayedInOrder_DoesNotRepeatThatOrder()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 8), shuffleRandom: new Random(5));
+        fixture.Controller.SetRepeat(true);
+        await fixture.PlayAsync();
+        var inOrder = await fixture.PlayThroughAsync(8);
+
+        fixture.Controller.SetShuffle(true);
+        await fixture.SettleAsync();
+        var shuffled = await fixture.PlayThroughAsync(8);
+
+        Assert.Equal([.. Enumerable.Range(1, 8).Select(i => $"p{i}")], inOrder);
+        Assert.Equal(inOrder.Order(), shuffled.Order());
+        Assert.NotEqual(inOrder, shuffled);
+    }
+
+    [Fact]
+    public async Task Shuffle_EveryPassThroughListHasNewOrder()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 6), shuffleRandom: new Random(11));
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+
+        var passes = new List<List<string>>();
+        for (var pass = 0; pass < 4; pass++)
+        {
+            passes.Add(await fixture.PlayThroughAsync(6));
+        }
+
+        Assert.All(passes, pass => Assert.Equal(6, pass.Distinct().Count()));
+        Assert.True(passes.Skip(1).Count(pass => !pass.SequenceEqual(passes[0])) >= 2);
+    }
+
+    [Fact]
+    public async Task ClearPlaylist_CurrentTrackFinishesThenPlayerStops()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+
+        fixture.Controller.ClearPlaylist(fixture.FirstPlaylist.Id);
+        await fixture.SettleAsync();
+
+        Assert.Empty(fixture.FirstPlaylist.Tracks);
+        Assert.Equal("p1", fixture.PlayingTitle);
+
+        await fixture.EndCurrentAsync();
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, Songs("n", 2));
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        Assert.Equal("n1", fixture.PlayingTitle);
+    }
+
+    [Fact]
     public async Task DisposeAsync_ClosesPreloadAndRejectsCommands()
     {
         var fixture = new Fixture(PlaylistOf("p", 3));
@@ -716,18 +890,29 @@ public sealed class PlayerControllerTests
     {
         private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(10);
 
-        public Fixture(Playlist playlist, PlaybackSessionState? session = null, SynchronizationContext? context = null)
-            : this(new PlaylistSet([playlist]), session, context)
+        public Fixture(
+            Playlist playlist,
+            PlaybackSessionState? session = null,
+            SynchronizationContext? context = null,
+            Random? shuffleRandom = null)
+            : this(new PlaylistSet([playlist]), session, context, shuffleRandom)
         {
         }
 
-        public Fixture(PlaylistSet playlists, PlaybackSessionState? session = null, SynchronizationContext? context = null)
+        public Fixture(
+            PlaylistSet playlists,
+            PlaybackSessionState? session = null,
+            SynchronizationContext? context = null,
+            Random? shuffleRandom = null)
         {
             Settings = new SettingsService(new SettingsCatalog(PlaybackSettings.All), new FakeSettingsStore(), Time);
             Controller = new PlayerController(
                 Engine,
                 new MediaResolverChain([LocalFileMediaResolver.Instance]),
-                new NextTrackSelector(new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(new Random(1)), SequentialTrackOrderPolicy.Instance)),
+                new NextTrackSelector(new AutoTrackSelector(
+                    DeficitPlaylistPicker.Instance,
+                    new ShuffleTrackOrderPolicy(shuffleRandom ?? new Random(1)),
+                    SequentialTrackOrderPolicy.Instance)),
                 Settings,
                 Time,
                 new PlayerStartup(playlists, session ?? PlaybackSessionState.Initial),
@@ -745,6 +930,21 @@ public sealed class PlayerControllerTests
         public string? PlayingTitle => Engine.Current is { } current ? TitleOf(current) : null;
 
         public string[] HistoryTitles => [.. Controller.GetSessionState().Selection.History.Entries.Select(Title)];
+
+        public Playlist FirstPlaylist => Controller.Snapshot.Playlists[0];
+
+        /// <summary>Pušta pesme do kraja jednu po jednu i vraća naslove onih koje su svirale.</summary>
+        public async Task<List<string>> PlayThroughAsync(int count)
+        {
+            var titles = new List<string>();
+            for (var i = 0; i < count; i++)
+            {
+                titles.Add(PlayingTitle!);
+                await EndCurrentAsync();
+            }
+
+            return titles;
+        }
 
         public Task SettleAsync() => Controller.FlushAsync();
 
@@ -769,9 +969,10 @@ public sealed class PlayerControllerTests
         /// <summary>Pomera trenutnu pesmu blizu kraja i pušta tajmer, pa kontroler učita sledeću unapred.</summary>
         public async Task PreloadAsync()
         {
+            var prepared = Engine.Prepared.Count;
             Engine.Current!.Position = NearEnd;
             await TickAsync();
-            Assert.Equal(2, Engine.Prepared.Count);
+            Assert.Equal(prepared + 1, Engine.Prepared.Count);
         }
 
         public async Task WaitUntilAsync(Func<bool> condition)

@@ -108,21 +108,54 @@ public sealed class ShuffleTrackOrderPolicyTests
         var picks = Run(
             new ShuffleTrackOrderPolicy(new Random(seed)), PlaylistOf("A", size), size * CycleCount, TrackOrderOptions.Default);
 
-        Assert.Equal(size, MinimumRepeatGap(Ids(picks)));
+        Assert.True(MinimumRepeatGap(Ids(picks)) > size / 2);
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void ShortPlaylist_EveryCycleGetsNewOrder(int seed)
+    {
+        const int size = 8;
+        var playlist = PlaylistOf("A", size);
+
+        var ids = Ids(Run(new ShuffleTrackOrderPolicy(new Random(seed)), playlist, size * CycleCount, TrackOrderOptions.Default));
+        var cycles = Enumerable.Range(0, CycleCount).Select(cycle => ids.Skip(cycle * size).Take(size).ToList()).ToList();
+
+        // Kraća plejlista od anti-repeat broja ne sme da ponavlja isti redosled u svakom ciklusu.
+        Assert.True(cycles.Skip(1).Count(cycle => !cycle.SequenceEqual(cycles[0])) >= CycleCount - 2);
+        Assert.True(MinimumRepeatGap(ids) > size / 2);
+    }
+
+    [Fact]
+    public void ShortPlaylist_BlocksAtMostHalfOfIt()
+    {
+        var songs = Songs("S", 4);
+        var playlist = PlaylistOf("A", songs);
+        var exhausted = new PlaylistCycle(songs.Select(song => song.Id), songs[3].Id);
+        var recent = new RecentTracks([.. songs.Select(song => song.Id)]);
+
+        // N = 10, ali se blokiraju samo poslednje 2 od 4 pesme; prve dve su kandidati.
+        var first = new ShuffleTrackOrderPolicy(FixedRandom.First).Pick(playlist, exhausted, recent, TrackOrderOptions.Default);
+        var last = new ShuffleTrackOrderPolicy(FixedRandom.Last).Pick(playlist, exhausted, recent, TrackOrderOptions.Default);
+
+        Assert.Equal(songs[0], first.Track);
+        Assert.Equal(songs[1], last.Track);
     }
 
     [Fact]
     public void AllCandidatesRecent_PicksLeastRecentlyPlayed()
     {
-        var songs = Songs("S", 3);
+        var songs = Songs("S", 6);
         var playlist = PlaylistOf("A", songs);
-        var cycle = new PlaylistCycle(songs.Select(song => song.Id), songs[0].Id);
-        var recent = new RecentTracks([songs[1].Id, songs[2].Id, songs[0].Id]);
+
+        // Neodsvirane su S5 i S6, a obe su među poslednje tri (pola plejliste) odsvirane.
+        var cycle = new PlaylistCycle(songs.Take(4).Select(song => song.Id), songs[3].Id);
+        var recent = new RecentTracks([songs[0].Id, songs[1].Id, songs[2].Id, songs[3].Id, songs[4].Id, songs[5].Id]);
 
         var pick = new ShuffleTrackOrderPolicy(FixedRandom.Last).Pick(playlist, cycle, recent, TrackOrderOptions.Default);
 
-        Assert.Equal(songs[1], pick.Track);
-        Assert.True(pick.StartsNewCycle);
+        Assert.Equal(songs[4], pick.Track);
+        Assert.False(pick.StartsNewCycle);
     }
 
     [Fact]

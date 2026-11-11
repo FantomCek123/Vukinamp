@@ -77,6 +77,16 @@ public interface IPlayer
     void ClearQueue();
 
     /// <summary>
+    /// Dodaje pesme na kraj plejliste, bez prekidanja onoga što svira. Pesme koje su već u njoj se preskaču.
+    /// Ciklus se ne menja: nove pesme su neodsvirane, pa uz shuffle dolaze na nasumična mesta u ostatku ciklusa,
+    /// a izbor sledeće pesme napravljen unapred ostaje.
+    /// </summary>
+    void AddTracks(PlaylistId playlistId, IReadOnlyList<Track> tracks);
+
+    /// <summary>Briše sve pesme iz plejliste; pesma koja svira se završava, pa plejer staje ako nema drugih.</summary>
+    void ClearPlaylist(PlaylistId playlistId);
+
+    /// <summary>
     /// Novi skup plejlisti posle izmene (dodata, uklonjena, izmenjena plejlista). <paramref name="files"/> su M3U fajlovi
     /// za sesiju; null zadržava postojeće za plejliste koje su ostale.
     /// </summary>
