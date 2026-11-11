@@ -5,6 +5,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="NAudio.Core" />
+    <PackageReference Include="NAudio.Wasapi" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\VuknamP.Core\VuknamP.Core.csproj" />
   </ItemGroup>
 

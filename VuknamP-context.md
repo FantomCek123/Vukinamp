@@ -209,8 +209,8 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 |---|---|---|
 | Platforma | .NET 10 (LTS) | Stabilnost i performanse |
 | UI | WinForms, custom-drawn kontrole | Klasičan izgled, mali overhead |
-| Audio jezgro | NAudio 2.x (`NAudio.Core`, `NAudio.Wasapi`) | WASAPI izlaz, Media Foundation dekoderi |
-| Formati | Media Foundation (MP3, WAV, AAC/M4A, audio iz MP4, FLAC na Windows 10/11) | Bez dodatnih paketa. `NAudio.Flac` samo ako test FLAC-a ne prođe |
+| Audio jezgro | NAudio 2.x (`NAudio.Core`, `NAudio.Wasapi`, sada 2.4.0) | WASAPI izlaz, Media Foundation dekoderi |
+| Formati | Media Foundation (MP3, WAV, AAC/M4A, audio iz MP4, FLAC na Windows 10/11) | Bez dodatnih paketa. Test FLAC-a prolazi (korak 11), pa `NAudio.Flac` nije potreban |
 | Metapodaci | TagLibSharp (LGPL-2.1) | Naslov i izvođač za LCD i plejlistu |
 | YouTube | `yt-dlp` + Deno kao spoljni procesi | yt-dlp od novembra 2025. za YouTube traži JavaScript runtime |
 | Plejliste | Sopstveni M3U čitač/pisač | Standardan format, bez zavisnosti |
@@ -280,6 +280,15 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Prazan bafer znači tišinu i povećan brojač underrun-a, nikad čekanje.
 - Promena audio uređaja (izvučene slušalice): izlaz se pravi ponovo, lanac ostaje.
 - Test proverava da `Read` ne alocira (`GC.GetAllocatedBytesForCurrentThread()`).
+
+**Implementacija do sada (korak 11, minimalni audio):**
+- `AudioFileTypes` (Core, `VuknamP.Core.Media`): podržane ekstenzije (`.mp3`, `.m4a`, `.aac`, `.mp4`, `.wav`, `.flac`) i `IsSupported(path)`. Jedino mesto za dijalog za otvaranje, uvoz foldera, prevlačenje i povezivanje tipova fajlova.
+- `AudioFileOpener` (`VuknamP.Audio.Decoding`): otvara lokalni fajl preko `MediaFoundationReader`, izlaz je uvek IEEE float u izvornoj frekvenciji i broju kanala. `SingleReaderObject = false`: Media Foundation čitač se pravi ponovo pri prvom čitanju, pa otvaranje i čitanje smeju da budu na različitim nitima. Greška je `AudioFileOpenException` sa razlogom `AudioOpenError` (`FileNotFound`, `UnsupportedFormat`, `Unreadable`), za log i preskakanje neuspele pesme.
+- `WasapiOutputFactory` (`VuknamP.Audio.Output`): deljeni režim, event sinhronizacija, kašnjenje 100 ms, podrazumevani uređaj. Neuspeh izlaza je `AudioOutputException`.
+- `SingleFilePlayer` (`VuknamP.Audio.Simple`) je privremen: jedan fajl, Play/Pause/Stop, pravi izlaz po fajlu. Zamenjuju ga deck-ovi i mikser (koraci 12–14). Privremeni `MainForm` ga zove direktno; to je jedini izuzetak od pravila da UI razgovara samo sa `IPlayer`-om i nestaje u koraku 14.
+- Testovi dekodovanja prave fajlove sami: WAV (`WaveFileWriter`), FLAC (`FlacTestWriter`, nekompresovani VERBATIM okviri), MP3 i AAC u MP4 (`.m4a`, `.mp4`) preko Media Foundation enkodera. Proveren je i rad sa putanjama sa slovima ćčšđž i znakom `#`, čitanje sa druge niti i klasifikacija grešaka.
+- Windows FLAC izvor za fajlove kraće od oko pola sekunde prijavljuje trajanje 0 (dekodovanje radi). Engine se zato ne oslanja na prijavljeno trajanje; prikaz trajanja dolazi iz metapodataka (korak 21).
+- Ručno proveriti: pravi MP3 (i VBR), FLAC, `.m4a`, `.mp4` sa videom i sirovi `.aac` (ADTS), koji testovi ne pokrivaju.
 
 ## 7. YouTube preko yt-dlp
 

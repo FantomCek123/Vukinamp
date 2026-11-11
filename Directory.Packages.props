@@ -10,6 +10,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Zvuk: WASAPI izlaz i Media Foundation dekoderi -->
+    <PackageVersion Include="NAudio.Core" Version="2.4.0" />
+    <PackageVersion Include="NAudio.Wasapi" Version="2.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Testovi -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageVersion Include="xunit" Version="2.9.2" />
