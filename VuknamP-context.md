@@ -69,7 +69,13 @@ Između navedenih tačaka težine se menjaju glatko.
 **Plejliste i M3U:**
 - Plejliste se čuvaju i učitavaju u **M3U** formatu (`.m3u` i `.m3u8`, UTF-8).
 - Redovi su lokalne putanje (i relativne) ili YouTube URL-ovi. Za YouTube se čuva samo URL videa, nikad privremeni link za stream.
-- `#EXTINF` čuva naslov i trajanje, da UI ne mora da zove yt-dlp samo za prikaz.
+- `#EXTINF` čuva naslov i trajanje, da UI ne mora da zove yt-dlp samo za prikaz. Naslov se piše kao "Izvođač - Naslov", a pri čitanju se deli na prvom " - ". Trajanje se čuva u celim sekundama (`-1` = nepoznato).
+- `#PLAYLIST:` čuva ime plejliste. Ako ga nema, ime je ime fajla.
+- Lokalne putanje se pišu kao u Winampu: relativno ako je fajl u folderu plejliste ili podfolderu, inače apsolutno. Čitač prihvata i `file:///` URI-je.
+- Fajl se piše u UTF-8 bez BOM-a; čitač prepoznaje BOM. Neprepoznati redovi se preskaču i prijavljuju (broj reda), ne prekidaju čitanje.
+- Prepoznavanje redova je iza `IM3uLocationCodec`: nov izvor dodaje svoj codec, čitač i pisač se ne menjaju.
+- Ista pesma (isti `TrackId`) može da bude samo jednom u plejlisti; duplikat se ignoriše.
+- `Playlist` i `PlaylistSet` su nepromenljivi: izmena vraća novu instancu, pa UI i kontroler mogu bezbedno da dele referencu.
 
 **Queue i istorija:**
 - Queue je uvek vidljiv i može se ručno menjati (dodavanje, uklanjanje, premeštanje).
@@ -92,6 +98,12 @@ Između navedenih tačaka težine se menjaju glatko.
 
 ## 3. Izgled
 - **Klasičan Winamp:** mali glavni prozor sa LCD prikazom, playlist prozor, dugmad Prev/Play/Pause/Stop/Next/Eject, Shuffle i Repeat, slajderi za glasnoću i balans.
+- **Pozicija i premotavanje:**
+  - LCD prikazuje proteklo vreme pesme i ukupno trajanje (npr. `01:23 / 03:45`). Klik na vreme prebacuje između proteklog i preostalog vremena.
+  - Ispod LCD-a je traka pozicije. Klik ili vučenje mišem premotava pesmu (seek, sa kratkim fade-om iz odeljka 2).
+  - Tasteri: strelica levo i desno premotavaju za ±5 sekundi (korak je podešavanje).
+  - Kod YouTube pesama seek radi tek kad je pesma u kešu; do tada je traka neaktivna.
+  - Pozicija dolazi iz `PlayerSnapshot`-a (UI tajmer ~30 Hz). Seek ide kroz `IPlayer`.
 - Bez skinova, tamna tema u duhu originala.
 - Tehnologija prozora: **WinForms sa custom-drawn kontrolama**.
 

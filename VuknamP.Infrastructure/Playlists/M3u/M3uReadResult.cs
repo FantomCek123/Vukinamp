@@ -1,0 +1,9 @@
+using VuknamP.Core.Tracks;
+
+namespace VuknamP.Infrastructure.Playlists.M3u;
+
+/// <summary>Rezultat čitanja M3U fajla.</summary>
+/// <param name="Name">Ime iz #PLAYLIST ili zamensko ime (npr. ime fajla).</param>
+/// <param name="Tracks">Pesme redom kako su u fajlu; duplikate odbacuje tek <c>Playlist</c>.</param>
+/// <param name="SkippedEntries">Redovi koji nisu prepoznati kao pesma.</param>
+public sealed record M3uReadResult(string Name, IReadOnlyList<Track> Tracks, IReadOnlyList<M3uSkippedEntry> SkippedEntries);
