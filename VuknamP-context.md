@@ -267,7 +267,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 **Lanac:**
 - Jedan `WasapiOut`, otvoren u fiksnom formatu (npr. 48 kHz, stereo, float) dok program radi. Ne otvara se ponovo po pesmi.
-- Deck (jedna pesma): reader → resampler na zajednički format → mono u stereo → gain normalizacije → fade envelope.
+- Deck (jedna pesma): na dekoder niti reader → kanali u stereo → resampler na zajednički format → ring buffer; na audio niti `Deck.Read` → gain normalizacije → fade envelope (wrapperi, koraci 15–16). Kanali idu pre resamplera, da se 5.1 ne resampluje u šest kanala.
 - Sopstveni mikser za 2–3 deck-a.
 - Posle miksera: glasnoća → balans → limiter → izlaz.
 
@@ -289,6 +289,18 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Testovi dekodovanja prave fajlove sami: WAV (`WaveFileWriter`), FLAC (`FlacTestWriter`, nekompresovani VERBATIM okviri), MP3 i AAC u MP4 (`.m4a`, `.mp4`) preko Media Foundation enkodera. Proveren je i rad sa putanjama sa slovima ćčšđž i znakom `#`, čitanje sa druge niti i klasifikacija grešaka.
 - Windows FLAC izvor za fajlove kraće od oko pola sekunde prijavljuje trajanje 0 (dekodovanje radi). Engine se zato ne oslanja na prijavljeno trajanje; prikaz trajanja dolazi iz metapodataka (korak 21).
 - Ručno proveriti: pravi MP3 (i VBR), FLAC, `.m4a`, `.mp4` sa videom i sirovi `.aac` (ADTS), koji testovi ne pokrivaju.
+
+**Implementacija do sada (korak 12, deck):**
+- `MixFormat` (`VuknamP.Audio.Formats`): zajednički format, IEEE float stereo; frekvenciju bira engine (frekvencija uređaja), podrazumevano 48 kHz, opseg 8–384 kHz.
+- `SampleRingBuffer` (`VuknamP.Audio.Buffers`): kružni bafer za jednog proizvođača i jednog potrošača, bez zaključavanja i alokacija. Pozicije su ukupni 64-bitni brojači uzoraka; podaci se objave (`Volatile.Write`) tek posle kopiranja, a mesto se oslobodi tek posle čitanja.
+- `StereoChannelMixer` (`VuknamP.Audio.Conversion`): mono se udvaja, 3–8 kanala se miksuje po standardnom Windows redosledu (centar i surround −3 dB, LFE izostavljen), više od 8 kanala: samo prednji par. Koeficijenti su skalirani da zbir po izlazu ne pređe 1.
+- `ResamplingSampleProvider`: NAudio `WdlResampler` u sinc režimu (prozor 64). Ugrađeni `WdlResamplingSampleProvider` koristi linearnu interpolaciju, koja na 44,1 → 48 kHz guši visoke tonove. Testovi: ton do 15 kHz ostaje u ±0,2 dB, a ton iznad nove granice je prigušen više od 40 dB.
+- `Deck` (`VuknamP.Audio.Decks`, `ISampleProvider`): preuzima `WaveStream` (i zatvara ga, i kad konstruktor baci izuzetak). `Start` pokreće dekoder nit (MTA, `AboveNormal`), koja dekoduje komade od 100 ms dok ima mesta, a pun bafer proverava na 50 ms. `Read` (samo audio nit) ne čeka, ne zaključava i ne alocira (testovi sa `GC.GetAllocatedBytesForCurrentThread()` za pun bafer, underrun i kraj). Underrun: tišina, pun broj uzoraka i `UnderrunCount`. Kraj: kratko čitanje i `IsFinished` (audio nit samo obeleži, kontroler uklanja i zove `Dispose`). Čitaju se samo celi okviri.
+- `Ready` (Task) se završava posle predpunjenja (`DeckOptions.PrefillDuration`, 250 ms) ili kad dekodovanje stane; nikad ne baca izuzetak. `RemainingFrames` je tačan broj okvira do kraja čim je dekodovanje gotovo (za početak crossfade-a u koraku 15). `Position` se računa iz pročitanih okvira, ne iz prijavljenog trajanja.
+- Greška dekodera ide u `Error`; već dekodovan zvuk se pušta do kraja. Izvor zatvara dekoder nit (kraj, greška ili `Dispose`); `Dispose` čeka nit najviše 1 s, a ako izvor visi (spor disk), nit ga zatvori kad izađe.
+- `DeckOptions`: `BufferDuration` 1–30 s, podrazumevano 3 s (oko 1,1 MB po deck-u na 48 kHz); korak 15 može da traži veći bafer, da se tačan kraj zna pre početka crossfade-a.
+- Deck nema seek u mestu: početna pozicija se zadaje pri pravljenju (`startPosition`), za nastavak pozicije pri pokretanju. Korak 13 bira kako radi seek (nov deck na ciljnoj poziciji uz kratak fade, ili pražnjenje bafera).
+- `SingleFilePlayer` još ne koristi deck; zvuk kroz deck se prvi put čuje sa mikserom (korak 13).
 
 ## 7. YouTube preko yt-dlp
 

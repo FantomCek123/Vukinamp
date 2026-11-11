@@ -12,6 +12,7 @@ Pre svakog rada pročitaj `VuknamP-context.md`. To je glavni dokument projekta: 
   - ako build ili testovi ne prolaze, ne pravi commit;
   - ne radi `git push`, `git reset --hard`, `git rebase` ni brisanje grana bez izričitog zahteva.
 - **Ne predlaži plan i ne traži potvrdu.** Samo radi korak do kraja. Pitaj korisnika samo ako je nešto zaista nejasno ili dve opcije vode ka bitno različitim rezultatima i ne možeš razumno da odlučiš sam. Sve odluke koje si doneo napiši u izveštaju na kraju koraka.
+- Na početku svakog koraka pokreni `git status`. Ako postoje nesačuvane izmene, to je verovatno nedovršen prethodni rad (npr. istekao limit): pogledaj `git diff`, nastavi tu gde je stalo i ne počinji ispočetka niti brisati urađeno.
 - Odgovaraj na srpskom.
 - Ako se neka odluka promeni, ažuriraj `VuknamP-context.md`.
 
