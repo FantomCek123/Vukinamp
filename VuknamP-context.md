@@ -85,6 +85,11 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 **Neuspele pesme:**
 - Pesma koja ne može da se pusti (fajl nestao ili premešten, YouTube pao) se **samo preskače**: bez dijaloga i bez poruke, plejer odmah ide na sledeću. Razlog se upisuje u log. Pesma ostaje u plejlisti netaknuta i pokušava se ponovo u sledećem ciklusu.
 - Jedini izuzetak: posle 5 neuspeha zaredom (podesivo) plejer pauzira i prikazuje poruku, da bez interneta ne bi "preskočio" celu plejlistu. Vrednost 0 isključuje ovo pravilo, pa plejer samo preskače.
+- **Implementacija** (`VuknamP.Playback.Failures` i `TrackSelection`):
+  - Kad pesma ne može da se pusti, kontroler upisuje `TrackSelection.StateAfterFailure`: pesma je potrošena iz queue-a, odnosno označena kao odsvirana (pa se ponovo pokušava tek u sledećem ciklusu), ali nije upisana u istoriju, pa Prev ne vodi na nju.
+  - Neuspela pesma iz istorije ostaje u istoriji; pozicija prelazi preko nje, a kontroler nastavlja u istom smeru (posle `HistoryBack` ponovo Prev, inače Next).
+  - `TrackFailureStreak` broji neuspehe zaredom i vraća se na 0 samo kad neka pesma uspešno krene. Zato posle pauze zbog neuspeha, ako problem i dalje traje, već prvi sledeći neuspeh ponovo pauzira, umesto da preskoči još pesama. Brojač se ne čuva u sesiji.
+  - Granica je `TrackFailureOptions.PauseAfterConsecutiveFailures` (0–100, podrazumevano 5; 0 isključuje pravilo). Prosleđuje se pri svakoj proveri, pa promena podešavanja važi odmah.
 
 **Prelazi između pesama:**
 - Jedno podešavanje `TransitionMode { Crossfade, Gapless }`, podrazumevano Crossfade. Uz njega `CrossfadeDuration`, koje UI gasi kad je izabran Gapless.
@@ -108,6 +113,15 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - Queue je uvek vidljiv i može se ručno menjati (dodavanje, uklanjanje, premeštanje).
 - Ručno dodata pesma ima prednost nad automatskim izborom i računa se kao odsvirana u svojoj plejlisti.
 - Istorija odsviranih pesama služi za Prev. Next posle Prev prvo ide unapred kroz istoriju, pa tek onda bira novu pesmu.
+- **Implementacija** (`VuknamP.Playback.Queueing`, `History` i `Selection`):
+  - `PlayQueue` je nepromenljiv red. Pesma može da bude u njemu samo jednom (po `TrackId`), pa komande iz UI-ja (ukloni po `TrackId`, premesti) pogađaju pravu pesmu i kad se red u međuvremenu pomeri; dodavanje pesme koja je već u redu ne radi ništa. `Insert(0, …)` znači "pusti sledeće". Red ne zavisi od plejlisti: može da sadrži pesmu koja nije ni u jednoj plejlisti, a uklanjanje pesme iz plejliste ne uklanja je iz reda.
+  - `Playlist` i `PlayQueue` dele `UniqueTrackList` (uređen spisak bez duplikata, sa indeksom po `TrackId`).
+  - `PlaybackHistory` čuva unose (najviše 100, najstariji se brišu) i poziciju trenutne pesme. Radi kao istorija u pregledaču: Prev ide unazad, Next posle Prev unapred, a nova pesma (iz queue-a, automatski ili ručni izbor) upisuje se posle trenutne i briše deo istorije unapred. Ista pesma ne ide dvaput zaredom (ponovno puštanje trenutne samo osveži njen unos). Istorija ne zavisi od plejlisti. `History.Current` je poslednja puštena pesma (za nastavak pozicije pri pokretanju).
+  - `TrackSelectionState` (queue, istorija, ciklusi, krediti) je deo `PlaybackSessionState`. `Reconcile(set)` ga usklađuje posle izmene skupa plejlisti.
+  - `NextTrackSelector` nema stanje: `SelectNext` ide redom queue, istorija unapred, pa `AutoTrackSelector`; `SelectPrevious` je Prev (kad pre trenutne nema ničega, vraća "nema pesme", pa kontroler može da pusti trenutnu ispočetka); `SelectTrack` je ručni izbor (dvoklik u plejlisti, prevlačenje u glavni prozor). Rezultat je `TrackSelection`: pesma, izvor (`TrackSelectionSource`), `State` i `StateAfterFailure`.
+  - Pesma iz queue-a se, kad dođe na red, označava kao odsvirana u svim plejlistama u kojima je, bez pomeranja sidra. Ručno izabrana pesma iz plejliste pomera sidro te plejliste (redni redosled nastavlja posle nje) i uklanja se iz queue-a ako je bila u njemu.
+  - Kretanje kroz istoriju (Prev, Next posle Prev) ne menja cikluse, kredite ni nedavne pesme.
+  - Kontroler upisuje `State` tek kad pesma krene. Izbor napravljen unapred (učitavanje oko 15 s pre kraja) zato može da se odbaci bez posledica, npr. kad se queue ili plejliste u međuvremenu promene.
 
 **Normalizacija glasnoće:**
 - Svaka pesma se dovodi na **fiksni cilj glasnoće**, meren u LUFS (ITU-R BS.1770). Podrazumevano −18 LUFS, podesivo.
@@ -212,7 +226,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - `IPlaylistPicker`: koja plejlista je sledeća (deficit metod, preraspodela težina).
 - `ITrackOrderPolicy` (politika redosleda; `ShuffleTrackOrderPolicy`, `SequentialTrackOrderPolicy`): koja pesma unutar plejliste i da li je plejlista dostupna.
 - `AutoTrackSelector`: picker i politika zajedno, uz Repeat; automatski izbor kad nema queue-a ni istorije unapred.
-- `NextTrackSelector`: redom queue, istorija unapred, pa `AutoTrackSelector`.
+- `NextTrackSelector`: redom queue, istorija unapred, pa `AutoTrackSelector`; daje i Prev i ručni izbor pesme.
 - `ISettingDefinition`: definicija jednog podešavanja.
 - `TransitionCurveOptions`: parametri krive (naglost, kasnije i drugi). `ITransitionCurve` ih prima kao ulaz.
 - `IAppPaths`: jedino mesto koje zna gde su podaci (podešavanja, sesija, keš, alati, logovi), u normalnom i prenosivom režimu. Niko drugi ne gradi putanje. Putanje sa `%LOCALAPPDATA%\VuknamP` u ovom dokumentu važe u normalnom režimu.
