@@ -36,6 +36,10 @@ Autor radi sam. Kod se piše kompletan (kompletni fajlovi ili kompletne klase), 
 - **Izbor plejliste ide "deficit" metodom**, ne nasumičnim izvlačenjem: svaka plejlista po izboru dobija kredit jednak svojoj težini, bira se ona sa najvećim kreditom i kredit joj se umanji za 1. Tako izbor prati težine i na kratkom intervalu.
 - Prazna ili iscrpljena plejlista se preskače, a njena težina se raspoređuje na ostale.
 - **Shuffle isključen:** ako su plejliste sa težinom iscrpljene, a kasnije plejliste još imaju pesme, plejer nastavlja sa sledećom plejlistom po redu koja ima pesme.
+  - Implementacija (`DeficitPlaylistPicker`): ulaz su kandidati po redosledu skupa (`PlaylistCandidate`: Id, težina, da li je dostupna) i krediti (`PlaylistCredits`, po `PlaylistId`), izlaz je izabrana plejlista i novi krediti (`PlaylistPickResult`). Picker nema stanje; krediti idu u `PlaybackSessionState`. Picker ne zna za shuffle: šta je "dostupno" (prazna, iscrpljena) određuje pozivalac.
+  - Težine dostupnih plejlisti se srazmerno normalizuju na zbir 1. Plejlista bez težine nikad nije izabrana deficit metodom. Kod jednakih kredita prednost ima ranija plejlista.
+  - Kredit čuvaju samo plejliste koje učestvuju (dostupne, sa težinom > 0); ostalima, i uklonjenim plejlistama, kredit se briše.
+  - Rezervni izbor (nijedna plejlista sa težinom nije dostupna): najbliža dostupna posle poslednje plejliste sa težinom, a ako je nema, najbliža pre nje. Tada se svi krediti brišu.
 
 **Primer** (plejliste A, B, C, trajanje 60 min):
 - 0 min: A 100%
