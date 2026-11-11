@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="VuknamP-context.md" />
+  </Folder>
+  <Project Path="VuknamP.Core/VuknamP.Core.csproj" />
+  <Project Path="VuknamP.Playback/VuknamP.Playback.csproj" />
+  <Project Path="VuknamP.Audio/VuknamP.Audio.csproj" />
+  <Project Path="VuknamP.Sources/VuknamP.Sources.csproj" />
+  <Project Path="VuknamP.Infrastructure/VuknamP.Infrastructure.csproj" />
+  <Project Path="VuknamP.UI/VuknamP.UI.csproj" />
+  <Project Path="VuknamP.Tests/VuknamP.Tests.csproj" />
+</Solution>
