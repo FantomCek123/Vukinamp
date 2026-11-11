@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using VuknamP.Infrastructure.Files;
 using VuknamP.Infrastructure.Session.Json;
 using VuknamP.Playback.Session;
 
@@ -23,14 +24,12 @@ namespace VuknamP.Infrastructure.Session;
 /// </remarks>
 public sealed partial class JsonSessionStore : ISessionStore, IDisposable
 {
-    public const string BackupSuffix = ".bak";
-    public const string TempSuffix = ".tmp";
-
-    private const int WriteBufferSize = 4096;
+    public const string BackupSuffix = AtomicFileWriter.BackupSuffix;
+    public const string TempSuffix = AtomicFileWriter.TempSuffix;
 
     private readonly SessionDocumentMapper _mapper;
     private readonly ILogger _logger;
-    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly AtomicFileWriter _file;
 
     /// <param name="filePath">Puna putanja fajla sesije (dobija se od <c>IAppPaths</c>).</param>
     /// <param name="codecs">Codec-i za lokacije pesama (<see cref="SessionLocationCodecs.CreateDefault"/>).</param>
@@ -40,26 +39,18 @@ public sealed partial class JsonSessionStore : ISessionStore, IDisposable
         IEnumerable<ISessionLocationCodec> codecs,
         ILogger<JsonSessionStore>? logger = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        if (!Path.IsPathFullyQualified(filePath))
-        {
-            throw new ArgumentException($"Putanja sesije '{filePath}' nije puna.", nameof(filePath));
-        }
-
-        FilePath = Path.GetFullPath(filePath);
-        BackupPath = FilePath + BackupSuffix;
-        TempPath = FilePath + TempSuffix;
-        _mapper = new SessionDocumentMapper(codecs);
         _logger = logger ?? NullLogger<JsonSessionStore>.Instance;
+        _file = new AtomicFileWriter(filePath, _logger);
+        _mapper = new SessionDocumentMapper(codecs);
     }
 
-    public string FilePath { get; }
+    public string FilePath => _file.FilePath;
 
     /// <summary>Prethodni uspešan upis; koristi se kad je glavni fajl oštećen.</summary>
-    public string BackupPath { get; }
+    public string BackupPath => _file.BackupPath;
 
     /// <summary>Privremeni fajl u koji se piše pre zamene.</summary>
-    public string TempPath { get; }
+    public string TempPath => _file.TempPath;
 
     public async Task<SessionLoadResult> LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -91,24 +82,10 @@ public sealed partial class JsonSessionStore : ISessionStore, IDisposable
             LogSaveIssue(_logger, issue);
         }
 
-        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (Path.GetDirectoryName(FilePath) is { } directory)
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            await WriteTempFileAsync(content, cancellationToken).ConfigureAwait(false);
-            ReplaceMainFile();
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
+        await _file.WriteAsync(content, cancellationToken).ConfigureAwait(false);
     }
 
-    public void Dispose() => _writeGate.Dispose();
+    public void Dispose() => _file.Dispose();
 
     private async Task<SessionLoadResult?> TryLoadAsync(
         string path,
@@ -143,54 +120,9 @@ public sealed partial class JsonSessionStore : ISessionStore, IDisposable
         }
     }
 
-    private async Task WriteTempFileAsync(byte[] content, CancellationToken cancellationToken)
-    {
-        var stream = new FileStream(
-            TempPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            WriteBufferSize,
-            FileOptions.Asynchronous | FileOptions.WriteThrough);
-
-        await using (stream.ConfigureAwait(false))
-        {
-            await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-            // Sadržaj mora biti na disku pre zamene; inače bi posle nestanka struje glavni fajl mogao biti prazan.
-            stream.Flush(flushToDisk: true);
-        }
-    }
-
-    private void ReplaceMainFile()
-    {
-        if (!File.Exists(FilePath))
-        {
-            File.Move(TempPath, FilePath);
-            return;
-        }
-
-        try
-        {
-            // Jedna operacija sistema: privremeni postaje glavni, a stari glavni rezervna kopija.
-            File.Replace(TempPath, FilePath, BackupPath, ignoreMetadataErrors: true);
-        }
-        catch (Exception exception) when (exception is IOException or PlatformNotSupportedException)
-        {
-            // Neki fajl sistemi (mrežni diskovi) ne podržavaju zamenu; tada kopija pa premeštanje sa prepisivanjem.
-            LogReplaceFallback(_logger, exception);
-            File.Copy(FilePath, BackupPath, overwrite: true);
-            File.Move(TempPath, FilePath, overwrite: true);
-        }
-    }
-
     [LoggerMessage(Level = LogLevel.Warning, Message = "Učitavanje sesije: {Issue}")]
     private static partial void LogLoadIssue(ILogger logger, string issue);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Čuvanje sesije: {Issue}")]
     private static partial void LogSaveIssue(ILogger logger, string issue);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Zamena fajla sesije nije podržana; koristi se kopiranje.")]
-    private static partial void LogReplaceFallback(ILogger logger, Exception exception);
 }

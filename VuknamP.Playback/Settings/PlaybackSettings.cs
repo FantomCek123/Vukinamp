@@ -1,0 +1,56 @@
+using VuknamP.Core.Settings;
+using VuknamP.Playback.Failures;
+using VuknamP.Playback.Ordering;
+using VuknamP.Playback.Session;
+using VuknamP.Playback.Transitions;
+
+namespace VuknamP.Playback.Settings;
+
+/// <summary>
+/// Podešavanja ovog projekta i njihovo pretvaranje u parametre komponenti. Composition root dodaje
+/// <see cref="All"/> u <see cref="SettingsCatalog"/>, a komponente dobijaju opcije pri svakom korišćenju,
+/// pa promena podešavanja važi odmah.
+/// </summary>
+public static class PlaybackSettings
+{
+    public static IReadOnlyList<ISettingDefinition> All { get; } =
+    [
+        TransitionDurationSetting.Instance,
+        TransitionSharpnessSetting.Instance,
+        TransitionCurveSetting.Instance,
+        AntiRepeatCountSetting.Instance,
+        PauseAfterFailuresSetting.Instance,
+        SessionSaveIntervalSetting.Instance,
+    ];
+
+    /// <summary>Kriva, trajanje i naglost prelaza.</summary>
+    public static TransitionSchedule GetTransitionSchedule(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return new TransitionSchedule
+        {
+            Curve = TransitionCurves.Create(settings.GetValue(TransitionCurveSetting.Instance)),
+            Duration = settings.GetValue(TransitionDurationSetting.Instance),
+            Options = new TransitionCurveOptions { Sharpness = settings.GetValue(TransitionSharpnessSetting.Instance) },
+        };
+    }
+
+    public static TrackOrderOptions GetTrackOrderOptions(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new TrackOrderOptions { AntiRepeatCount = settings.GetValue(AntiRepeatCountSetting.Instance) };
+    }
+
+    public static TrackFailureOptions GetTrackFailureOptions(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new TrackFailureOptions { PauseAfterConsecutiveFailures = settings.GetValue(PauseAfterFailuresSetting.Instance) };
+    }
+
+    public static SessionSaveOptions GetSessionSaveOptions(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new SessionSaveOptions { Interval = settings.GetValue(SessionSaveIntervalSetting.Instance) };
+    }
+}

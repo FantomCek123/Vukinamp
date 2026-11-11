@@ -1,0 +1,31 @@
+namespace VuknamP.Core.Paths;
+
+/// <summary>
+/// Jedino mesto koje zna gde su podaci programa. Niko drugi ne gradi putanje.
+/// U normalnom režimu podaci su u <c>%LOCALAPPDATA%\VuknamP</c>, a u prenosivom (pored programa postoji
+/// <c>VuknamP.portable</c>) u folderu programa. Sve putanje su pune. Folderi se ne prave ovde:
+/// ko piše, prvo napravi folder.
+/// </summary>
+public interface IAppPaths
+{
+    /// <summary>Da li radi prenosivi režim (podaci u folderu programa).</summary>
+    bool IsPortable { get; }
+
+    /// <summary>Koren svih podataka programa.</summary>
+    string RootDirectory { get; }
+
+    /// <summary>Fajl podešavanja (<c>settings.json</c>).</summary>
+    string SettingsFile { get; }
+
+    /// <summary>Fajl stanja sesije (<c>session.json</c>).</summary>
+    string SessionFile { get; }
+
+    /// <summary>Keš skinutih YouTube pesama.</summary>
+    string CacheDirectory { get; }
+
+    /// <summary>Spoljni alati (<c>yt-dlp</c>, Deno).</summary>
+    string ToolsDirectory { get; }
+
+    /// <summary>Logovi.</summary>
+    string LogsDirectory { get; }
+}
