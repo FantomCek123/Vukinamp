@@ -67,6 +67,15 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - promena redosleda ne utiče na shuffle; kad je shuffle isključen, sledeća je prva neodsvirana posle poslednje odsvirane, pa neodsvirane pre nje;
   - uključivanje ili isključivanje shuffle-a ne resetuje ciklus;
   - dodata plejlista dobija nov, prazan ciklus; uklonjena plejlista briše svoje stanje.
+- **Implementacija** (`VuknamP.Playback.Ordering` i `Selection`):
+  - Stanje je `PlaybackCycles` (deo `PlaybackSessionState`): po plejlisti `PlaylistCycle` (odsvirane pesme i sidro, tj. poslednja pesma izabrana iz te plejliste) i `RecentTracks`, globalni spisak nedavno odsviranih pesama iz svih plejlisti, bez ponavljanja. `RecentTracks` uvek čuva do 100 pesama, pa promena anti-repeat podešavanja važi odmah.
+  - `ITrackOrderPolicy` bira pesmu iz već izabrane plejliste i određuje da li je plejlista dostupna za picker. `ShuffleTrackOrderPolicy`: dostupna je svaka neprazna plejlista; iscrpljena odmah kreće nov ciklus (samo ona). `SequentialTrackOrderPolicy`: dostupna je samo plejlista sa neodsviranim pesmama. Politika ne menja stanje; vraća `TrackOrderPick` (pesma i da li kreće nov ciklus).
+  - Anti-repeat (`TrackOrderOptions.AntiRepeatCount`, 0–100, podrazumevano 10) važi za svaki shuffle izbor: biraju se neodsvirane pesme koje nisu među poslednjih N; ako su sve među njima (plejlista kraća od N), bira se ona koja je odsvirana najdavnije. U praksi deluje na početku novog ciklusa. Bez shuffle-a se ne primenjuje.
+  - Sidro se pomera samo kad je pesma automatski izabrana iz te plejliste. Označavanje deljene pesme u drugim plejlistama i ručno dodata pesma (`MarkPlayed` bez izvora) ne pomeraju sidro, pa redni redosled tih plejlisti ne preskače.
+  - Nov ciklus (shuffle za jednu plejlistu, Repeat za sve) je potpuno prazan: nema odsviranih ni sidra, pa redni redosled posle Repeat-a kreće od prve pesme u trenutnom redosledu. Nedavne pesme i krediti ostaju.
+  - `AutoTrackSelector` spaja picker i politiku: pravi kandidate (težina iz krive, dostupnost iz politike), bira plejlistu, pa pesmu. Bez shuffle-a, kad nijedna plejlista nema neodsviranih pesama: uz Repeat svi ciklusi kreću ispočetka (`RestartedAll`), bez njega izbora nema i plejer staje. Izabrana pesma se odmah označava kao odsvirana (u svim plejlistama u kojima je, i u nedavnim), pa se neuspela pesma ponovo pokušava tek u sledećem ciklusu. Rezultat (`AutoTrackSelection`) nosi novo stanje; ako se izbor odbaci, staro stanje ostaje.
+  - Posle svake izmene skupa plejlisti kontroler poziva `PlaybackCycles.Reconcile(set)`: uklonjene pesme i plejliste gube stanje, pa ponovo dodata pesma ulazi među neodsvirane. Promena redosleda ne menja cikluse.
+  - Slučajnost dolazi iz `Random` koji se daje politici (podrazumevano `Random.Shared`); testovi koriste seed.
 
 **Neuspele pesme:**
 - Pesma koja ne može da se pusti (fajl nestao ili premešten, YouTube pao) se **samo preskače**: bez dijaloga i bez poruke, plejer odmah ide na sledeću. Razlog se upisuje u log. Pesma ostaje u plejlisti netaknuta i pokušava se ponovo u sledećem ciklusu.
@@ -106,7 +115,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - Početni set:
   - **tranzicija:** trajanje, naglost prelaza, tip krive;
   - **zvuk:** normalizacija (uključi/isključi, cilj u LUFS, maksimalno pojačanje), `TransitionMode`, dužina crossfade-a, izlazni audio uređaj;
-  - **ponavljanje i greške:** anti-repeat (broj pesama), broj neuspeha pre pauze (0 = isključeno);
+  - **ponavljanje i greške:** anti-repeat (broj pesama, 0–100), broj neuspeha pre pauze (0 = isključeno);
   - **YouTube:** veličina keša, ponašanje linka plejliste;
   - **plejer:** korak premotavanja, nastavi poziciju u poslednjoj pesmi pri pokretanju, interval čuvanja sesije;
   - **Windows:** zatvaranje prozora ide u tray, uvek na vrhu, spreči spavanje računara dok svira, povezivanje tipova fajlova;
@@ -196,8 +205,9 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - `IMediaResolver`: otvaranje pesme za puštanje u trenutku puštanja (lokalna putanja ili fajl iz YouTube keša).
 - `ITransitionCurve`: težine plejlisti u funkciji vremena.
 - `IPlaylistPicker`: koja plejlista je sledeća (deficit metod, preraspodela težina).
-- `IShufflePolicy` / politika redosleda: koja pesma unutar plejliste.
-- `NextTrackSelector`: redom queue, istorija unapred, pa picker i politika.
+- `ITrackOrderPolicy` (politika redosleda; `ShuffleTrackOrderPolicy`, `SequentialTrackOrderPolicy`): koja pesma unutar plejliste i da li je plejlista dostupna.
+- `AutoTrackSelector`: picker i politika zajedno, uz Repeat; automatski izbor kad nema queue-a ni istorije unapred.
+- `NextTrackSelector`: redom queue, istorija unapred, pa `AutoTrackSelector`.
 - `ISettingDefinition`: definicija jednog podešavanja.
 - `TransitionCurveOptions`: parametri krive (naglost, kasnije i drugi). `ITransitionCurve` ih prima kao ulaz.
 - `IAppPaths`: jedino mesto koje zna gde su podaci (podešavanja, sesija, keš, alati, logovi), u normalnom i prenosivom režimu. Niko drugi ne gradi putanje. Putanje sa `%LOCALAPPDATA%\VuknamP` u ovom dokumentu važe u normalnom režimu.
