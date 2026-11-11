@@ -32,6 +32,11 @@ Autor radi sam. Kod se piše kompletan (kompletni fajlovi ili kompletne klase), 
   - preskoči na sledeću plejlistu (sat se postavlja na vrh sledeće plejliste);
   - postavi tačno vreme tranzicije.
   Stanje (sat, pauziranost) je deo `PlaybackSessionState` i pamti se.
+  - Implementacija (`VuknamP.Playback.Transitions`): `TransitionClock` meri vreme monotonim brojačem iz `TimeProvider.GetTimestamp()` (promena sistemskog sata ne utiče). Broji samo dok kontroler javlja da muzika svira (`SetPlaybackActive`) i tranzicija nije ručno pauzirana. Nije thread-safe; koristi ga samo nit kontrolera.
+  - Zapamćeno stanje je `TransitionClockState` (odbrojano vreme i ručna pauza). Da li muzika svira se ne pamti: posle pokretanja sat stoji dok reprodukcija ne krene.
+  - Sat nije ograničen trajanjem: posle isteka nastavlja da broji, a kriva drži poslednju plejlistu na 100%. Zato produženje trajanja posle kraja ne vraća tranziciju unazad, dok produženje u toku tranzicije pomera položaj srazmerno vremenu slušanja. Postavljanje vremena prihvata svaku nenegativnu vrednost; slajder u UI-ju nudi 0 do trajanja.
+  - Reset vraća sat na 0, a ručna pauza ostaje kakva je bila.
+  - `TransitionSchedule` (kriva, trajanje, `TransitionCurveOptions`; bez stanja) pravi se iz podešavanja i daje težine. "Preskoči na sledeću plejlistu" skače na vrh plejliste posle **trenutne**, tj. one sa najvećom težinom (kod jednakih ranija), a ne na prvi naredni vrh: kod velike naglosti B dominira odmah posle sredine prelaza, pa bi skok na vrh B bio nečujan. Skok nikad ne ide unazad; na poslednjoj plejlisti ne radi ništa.
 - **Stanje tranzicije se pamti** između pokretanja. Plejer nastavlja tamo gde je stao.
 - **Izbor plejliste ide "deficit" metodom**, ne nasumičnim izvlačenjem: svaka plejlista po izboru dobija kredit jednak svojoj težini, bira se ona sa najvećim kreditom i kredit joj se umanji za 1. Tako izbor prati težine i na kratkom intervalu.
 - Prazna ili iscrpljena plejlista se preskače, a njena težina se raspoređuje na ostale.
@@ -180,7 +185,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | Plejliste | Sopstveni M3U čitač/pisač | Standardan format, bez zavisnosti |
 | Podešavanja | JSON, typed definicije | Lako dodavanje |
 | Stanje sesije | JSON fajl | Pamti tranziciju, cikluse, queue, istoriju |
-| Vreme | `TimeProvider` | Testovi sa `FakeTimeProvider` |
+| Vreme | `TimeProvider` | Testovi sa `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`, samo u testovima) |
 | Logovanje | `Microsoft.Extensions.Logging` + mali fajl logger | Dijagnostika |
 | Testovi | xUnit | |
 
