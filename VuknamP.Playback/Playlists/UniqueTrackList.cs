@@ -197,6 +197,30 @@ public sealed class UniqueTrackList
         return new UniqueTrackList(Items.SetItem(index, track), _indexById);
     }
 
+    /// <summary>Menja podatke više pesama odjednom (npr. metapodatke učitane u pozadini), na istim pozicijama.</summary>
+    public UniqueTrackList UpdateRange(IEnumerable<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        ImmutableArray<Track>.Builder? builder = null;
+        foreach (var track in tracks)
+        {
+            ArgumentNullException.ThrowIfNull(track, nameof(tracks));
+
+            var index = IndexOf(track.Id);
+            if (index == NotFoundIndex || Items[index] == track)
+            {
+                continue;
+            }
+
+            builder ??= Items.ToBuilder();
+            builder[index] = track;
+        }
+
+        // Id-jevi i pozicije ostaju isti, pa indeks može da se deli.
+        return builder is null ? this : new UniqueTrackList(builder.MoveToImmutable(), _indexById);
+    }
+
     public UniqueTrackList Clear() => IsEmpty ? this : Empty;
 
     private static UniqueTrackList WithUniqueItems(ImmutableArray<Track> uniqueItems) =>

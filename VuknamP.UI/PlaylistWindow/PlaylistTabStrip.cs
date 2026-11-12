@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using VuknamP.Core.Playlists;
@@ -6,14 +7,16 @@ using VuknamP.UI.Skins;
 namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
-/// Traka sa karticama plejlisti, po redosledu tranzicije, i dugmetom "+" za novu. Klik bira plejlistu, dvoklik traži
-/// preimenovanje, desni klik meni, točkić pomera traku kad kartice ne staju.
+/// Traka sa karticama plejlisti, po redosledu tranzicije, i dugmetom "+" za novu. Klik bira plejlistu, prevlačenje
+/// kartice menja redosled, dvoklik traži preimenovanje, desni klik meni, točkić pomera traku kad kartice ne staju.
+/// Fajlovi prevučeni na karticu dodaju se u tu plejlistu.
 /// </summary>
 public sealed class PlaylistTabStrip : Control
 {
-    private const string AddText = "+";
     private const int WheelStep = 30;
     private const int WheelDeltaUnit = 120;
+    private const int DragThresholdPixels = 4;
+    private const int DropMarkerWidth = 2;
 
     private readonly ISkin _skin;
     private readonly Bitmap _measureBitmap = new(1, 1);
@@ -26,6 +29,12 @@ public sealed class PlaylistTabStrip : Control
     private bool _isAddPressed;
     private int _zoom = 1;
 
+    // Prevlačenje kartice: koja je pritisnuta, gde, da li je prevlačenje počelo i gde bi pala.
+    private int _pressedTab = -1;
+    private Point _pressPoint;
+    private bool _isDragging;
+    private int _dropIndex;
+
     public PlaylistTabStrip(ISkin skin)
     {
         ArgumentNullException.ThrowIfNull(skin);
@@ -35,6 +44,7 @@ public sealed class PlaylistTabStrip : Control
         _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAlias;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = false;
+        AllowDrop = true;
     }
 
     public event EventHandler<PlaylistId>? TabSelected;
@@ -45,8 +55,14 @@ public sealed class PlaylistTabStrip : Control
 
     public event EventHandler<PlaylistTabMenuEventArgs>? ContextMenuRequested;
 
-    [System.ComponentModel.Browsable(false)]
-    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    /// <summary>Kartica je prevučena na novo mesto.</summary>
+    public event EventHandler<PlaylistMoveEventArgs>? MoveRequested;
+
+    /// <summary>Fajlovi ili folderi su prevučeni na karticu.</summary>
+    public event EventHandler<PlaylistFilesDroppedEventArgs>? FilesDropped;
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Zoom
     {
         get => _zoom;
@@ -70,8 +86,7 @@ public sealed class PlaylistTabStrip : Control
         ArgumentNullException.ThrowIfNull(tabs);
 
         var changed = !tabs.SequenceEqual(_tabs);
-        var selectionChanged = _selected != selected;
-        if (!changed && !selectionChanged)
+        if (!changed && _selected == selected)
         {
             return;
         }
@@ -80,6 +95,11 @@ public sealed class PlaylistTabStrip : Control
         _selected = selected;
         _widths = [.. tabs.Select(tab => TabStripLayout.GetTabWidth(_skin.MeasureListText(_measureGraphics, tab.Text)))];
         _offset = TabStripLayout.ScrollToTab(_widths, IndexOf(selected), TabsAreaWidth, _offset);
+        if (changed)
+        {
+            CancelDrag();
+        }
+
         Invalidate();
     }
 
@@ -110,11 +130,13 @@ public sealed class PlaylistTabStrip : Control
         graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
         graphics.ScaleTransform(_zoom, _zoom);
 
-        var height = SkinSize.Height;
-        var state = graphics.Save();
-        graphics.SetClip(new Rectangle(0, 0, TabsAreaWidth, height));
+        var size = SkinSize;
+        _skin.DrawWindowBackground(graphics, new Rectangle(Point.Empty, size));
 
-        var bounds = TabStripLayout.GetTabBounds(_widths, height);
+        var state = graphics.Save();
+        graphics.SetClip(new Rectangle(0, 0, TabsAreaWidth, size.Height));
+
+        var bounds = TabStripLayout.GetTabBounds(_widths, size.Height);
         for (var i = 0; i < _tabs.Count; i++)
         {
             var tab = bounds[i];
@@ -127,8 +149,15 @@ public sealed class PlaylistTabStrip : Control
             _skin.DrawTab(graphics, tab, _tabs[i].Text, _tabs[i].Id == _selected);
         }
 
+        if (_isDragging)
+        {
+            var x = TabStripLayout.GetDropMarkerX(_widths, _offset, _pressedTab, _dropIndex);
+            using var brush = new SolidBrush(_skin.List.DropMarker);
+            graphics.FillRectangle(brush, x - (DropMarkerWidth / 2), 0, DropMarkerWidth, size.Height);
+        }
+
         graphics.Restore(state);
-        _skin.DrawTextButton(graphics, TabStripLayout.GetAddButton(SkinSize.Width, height), AddText, _isAddPressed);
+        _skin.DrawGlyphButton(graphics, TabStripLayout.GetAddButton(size.Width, size.Height), SkinGlyph.Add, _isAddPressed);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -156,15 +185,39 @@ public sealed class PlaylistTabStrip : Control
         }
 
         var id = _tabs[index].Id;
+        TabSelected?.Invoke(this, id);
+
         if (e.Button == MouseButtons.Left)
         {
-            TabSelected?.Invoke(this, id);
+            _pressedTab = index;
+            _pressPoint = e.Location;
+            _isDragging = false;
+            Capture = true;
         }
         else if (e.Button == MouseButtons.Right)
         {
-            TabSelected?.Invoke(this, id);
             ContextMenuRequested?.Invoke(this, new PlaylistTabMenuEventArgs(id, PointToScreen(e.Location)));
         }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnMouseMove(e);
+
+        if (_pressedTab < 0 || _pressedTab >= _tabs.Count)
+        {
+            return;
+        }
+
+        if (!_isDragging && Math.Abs(e.X - _pressPoint.X) < DragThresholdPixels)
+        {
+            return;
+        }
+
+        _isDragging = true;
+        _dropIndex = TabStripLayout.DropIndexAt(_widths, _offset, ToSkinPoint(e.Location).X, _pressedTab);
+        Invalidate();
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -172,18 +225,38 @@ public sealed class PlaylistTabStrip : Control
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseUp(e);
 
-        if (!_isAddPressed)
+        if (_isAddPressed)
         {
+            _isAddPressed = false;
+            Capture = false;
+            Invalidate();
+
+            if (TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(ToSkinPoint(e.Location)))
+            {
+                AddRequested?.Invoke(this, EventArgs.Empty);
+            }
+
             return;
         }
 
-        _isAddPressed = false;
-        Capture = false;
-        Invalidate();
+        var dragged = _pressedTab;
+        var wasDragging = _isDragging;
+        CancelDrag();
 
-        if (TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(ToSkinPoint(e.Location)))
+        if (wasDragging && dragged >= 0 && dragged < _tabs.Count && _dropIndex != dragged)
         {
-            AddRequested?.Invoke(this, EventArgs.Empty);
+            MoveRequested?.Invoke(this, new PlaylistMoveEventArgs(_tabs[dragged].Id, _dropIndex));
+        }
+    }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+
+        if (!Capture && (_pressedTab >= 0 || _isAddPressed))
+        {
+            _isAddPressed = false;
+            CancelDrag();
         }
     }
 
@@ -209,11 +282,49 @@ public sealed class PlaylistTabStrip : Control
         Invalidate();
     }
 
+    protected override void OnDragOver(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragOver(drgevent);
+
+        drgevent.Effect = DroppedFiles.HasFiles(drgevent.Data) && TabAtScreen(drgevent.X, drgevent.Y) >= 0
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragDrop(drgevent);
+
+        var index = TabAtScreen(drgevent.X, drgevent.Y);
+        var paths = DroppedFiles.GetPaths(drgevent.Data);
+        if (index >= 0 && paths.Count > 0)
+        {
+            FilesDropped?.Invoke(this, new PlaylistFilesDroppedEventArgs(_tabs[index].Id, paths));
+        }
+    }
+
     private Size SkinSize => new(Math.Max(1, Width / _zoom), Math.Max(1, Height / _zoom));
 
     private int TabsAreaWidth => TabStripLayout.GetTabsAreaWidth(SkinSize.Width);
 
     private Point ToSkinPoint(Point client) => new(client.X / _zoom, client.Y / _zoom);
+
+    private int TabAtScreen(int x, int y) =>
+        TabStripLayout.TabAt(_widths, TabsAreaWidth, _offset, ToSkinPoint(PointToClient(new Point(x, y))).X);
+
+    private void CancelDrag()
+    {
+        var wasDragging = _isDragging;
+        _pressedTab = -1;
+        _isDragging = false;
+        Capture = false;
+        if (wasDragging)
+        {
+            Invalidate();
+        }
+    }
 
     private int IndexOf(PlaylistId? id)
     {

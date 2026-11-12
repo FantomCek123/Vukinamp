@@ -44,6 +44,9 @@ internal sealed class StartRequest : IDisposable
 
     public TimeSpan StartPosition { get; }
 
+    /// <summary>Za automatski izbor: isti izbor kao plan, ako korisnik pre nego što krene doda pesme u queue.</summary>
+    public PlannedTrack? Plan { get; init; }
+
     public StartDirection Direction { get; }
 
     /// <summary>Verzija ulaza izbora u trenutku izbora; učitavanje unapred važi samo dok se ona ne promeni.</summary>

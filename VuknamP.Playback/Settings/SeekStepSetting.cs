@@ -14,12 +14,12 @@ public sealed class SeekStepSetting : DurationSetting
         : base(
             key: "player.seekStep",
             group: SettingGroups.Player,
-            displayName: "Korak premotavanja",
+            displayName: "Seek step",
             defaultValue: DefaultStep,
             min: MinStep,
             max: MaxStep,
             increment: StepIncrement,
-            description: "Za koliko strelice levo i desno premotavaju pesmu unazad i unapred.",
+            description: "How far the Left and Right arrow keys seek backward and forward.",
             order: 10)
     {
     }

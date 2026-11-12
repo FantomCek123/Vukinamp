@@ -10,10 +10,10 @@ public sealed class TransitionCurveSetting : ChoiceSetting<TransitionCurveKind>
         : base(
             key: "transition.curveType",
             group: SettingGroups.Transition,
-            displayName: "Tip krive",
+            displayName: "Curve type",
             defaultValue: TransitionCurveKind.Cosine,
-            choices: [SettingChoice.Of(TransitionCurveKind.Cosine, "Kosinus (glatki prelaz)")],
-            description: "Oblik po kome težina prelazi sa jedne plejliste na sledeću.",
+            choices: [SettingChoice.Of(TransitionCurveKind.Cosine, "Cosine (smooth)")],
+            description: "Shape of the weight shift from one playlist to the next.",
             order: 30)
     {
     }

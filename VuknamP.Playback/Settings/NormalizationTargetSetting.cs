@@ -12,12 +12,12 @@ public sealed class NormalizationTargetSetting : IntegerSetting
         : base(
             key: "sound.normalizationTarget",
             group: SettingGroups.Sound,
-            displayName: "Cilj glasnoće",
+            displayName: "Target loudness",
             defaultValue: NormalizationOptions.DefaultTargetLoudness,
             min: NormalizationOptions.MinTargetLoudness,
             max: NormalizationOptions.MaxTargetLoudness,
-            description: "Glasnoća na koju se dovodi svaka pesma. Broj bliži nuli je glasnije: −18 je uobičajeno, "
-                + "a striming servisi koriste oko −14.",
+            description: "Loudness every track is brought to. Closer to zero is louder: −18 is typical, "
+                + "streaming services use about −14.",
             order: 20,
             unit: LoudnessUnit)
     {

@@ -19,13 +19,21 @@ public sealed record TrackSelection
         Track? track,
         TrackSelectionSource source,
         TrackSelectionState state,
-        TrackSelectionState stateAfterFailure)
+        TrackSelectionState stateAfterFailure,
+        PlannedTrack? plan = null)
     {
         Track = track;
         Source = source;
         State = state;
         StateAfterFailure = stateAfterFailure;
+        Plan = plan;
     }
+
+    /// <summary>
+    /// Za automatski izbor: isti izbor kao plan (<see cref="TrackSelectionState.Planned"/>), da ostane sledeći ako
+    /// korisnik pre njega doda pesme u queue. Null za ostale izvore.
+    /// </summary>
+    public PlannedTrack? Plan { get; }
 
     /// <summary>Izabrana pesma; null kad izbora nema (<see cref="TrackSelectionSource.None"/>).</summary>
     public Track? Track { get; }
@@ -44,7 +52,11 @@ public sealed record TrackSelection
     /// Nova pesma (queue, automatski ili ručni izbor). <paramref name="consumed"/> je stanje posle izbora,
     /// bez istorije; pesma se u istoriju upisuje samo u <see cref="State"/>.
     /// </summary>
-    public static TrackSelection NewTrack(Track track, TrackSelectionSource source, TrackSelectionState consumed)
+    public static TrackSelection NewTrack(
+        Track track,
+        TrackSelectionSource source,
+        TrackSelectionState consumed,
+        PlannedTrack? plan = null)
     {
         ArgumentNullException.ThrowIfNull(track);
         ArgumentNullException.ThrowIfNull(consumed);
@@ -55,7 +67,7 @@ public sealed record TrackSelection
         }
 
         var played = consumed with { History = consumed.History.Record(track) };
-        return new TrackSelection(track, source, played, consumed);
+        return new TrackSelection(track, source, played, consumed, plan);
     }
 
     /// <summary>Pesma iz istorije (Prev ili Next posle Prev); <paramref name="moved"/> ima pomerenu poziciju.</summary>

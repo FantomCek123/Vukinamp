@@ -15,7 +15,8 @@ public static class MainWindowLayout
 
     public static Rectangle MenuButton { get; } = new(6, 3, 9, 9);
 
-    public static Rectangle MinimizeButton { get; } = new(244, 3, 9, 9);
+    /// <summary>Odmah pored dugmeta za zatvaranje.</summary>
+    public static Rectangle MinimizeButton { get; } = new(254, 3, 9, 9);
 
     public static Rectangle CloseButton { get; } = new(264, 3, 9, 9);
 

@@ -14,12 +14,12 @@ public sealed class TransitionDurationSetting : DurationSetting
         : base(
             key: "transition.duration",
             group: SettingGroups.Transition,
-            displayName: "Trajanje tranzicije",
+            displayName: "Transition length",
             defaultValue: TransitionSchedule.DefaultDuration,
             min: MinDuration,
             max: MaxDuration,
             increment: DurationIncrement,
-            description: "Za koliko vremena sviranja težina prelazi sa prve do poslednje plejliste.",
+            description: "Playing time over which the weight moves from the first to the last playlist.",
             order: 10)
     {
     }

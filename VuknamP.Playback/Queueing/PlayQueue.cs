@@ -84,6 +84,9 @@ public sealed class PlayQueue
         return With(_tracks.RemoveAt(0));
     }
 
+    /// <summary>Menja podatke pesama u redu (metapodaci); nepoznate pesme se ignorišu.</summary>
+    public PlayQueue UpdateRange(IEnumerable<Track> tracks) => With(_tracks.UpdateRange(tracks));
+
     public PlayQueue Clear() => With(_tracks.Clear());
 
     private PlayQueue With(UniqueTrackList tracks)

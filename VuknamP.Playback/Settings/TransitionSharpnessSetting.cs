@@ -10,11 +10,11 @@ public sealed class TransitionSharpnessSetting : IntegerSetting
         : base(
             key: "transition.sharpness",
             group: SettingGroups.Transition,
-            displayName: "Naglost prelaza",
+            displayName: "Transition sharpness",
             defaultValue: TransitionCurveOptions.DefaultSharpness,
             min: TransitionCurveOptions.MinSharpness,
             max: TransitionCurveOptions.MaxSharpness,
-            description: "Niska: plejliste se dugo preklapaju. Visoka: jedna dominira skoro do granice, pa prelaz brzo prođe.",
+            description: "Low: playlists overlap for a long time. High: one dominates almost to the boundary, then the change is quick.",
             order: 20)
     {
     }

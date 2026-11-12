@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
@@ -8,36 +10,41 @@ using VuknamP.Core.Settings;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Playlists;
+using VuknamP.Playback.Queueing;
+using VuknamP.UI.Settings;
+using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
+using VuknamP.UI.Windows;
 
 namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
-/// Prozor plejliste: kartice plejlisti (redosled kartica je redosled tranzicije), lista pesama izabrane plejliste,
-/// queue koji je uvek vidljiv, i dugmad za dodavanje, uklanjanje i upravljanje plejlistama (nova, preimenuj, ukloni,
-/// pomeri, učitaj i sačuvaj M3U). Razgovara samo sa <see cref="IPlayer"/>-om; sve izmene idu kao komande, a prikaz se
-/// osvežava na <see cref="IPlayer.StateChanged"/>.
+/// Prozor plejliste: kartice plejlisti (redosled kartica je redosled tranzicije; prevlače se mišem), lista pesama
+/// izabrane plejliste, queue (samo kad je uključen u podešavanjima) i mala dugmad sa simbolima (dodaj, ukloni, u queue,
+/// meni), sa vremenom plejliste kao u Winampu. Razgovara samo sa <see cref="IPlayer"/>-om; izmene idu kao komande, a
+/// prikaz se osvežava na <see cref="IPlayer.StateChanged"/> i tajmerom za vreme.
 /// </summary>
 internal sealed class PlaylistForm : Form
 {
-    private const string Caption = "PLEJLISTA";
+    private const string Caption = "PLAYLIST";
     private const string ProductTitle = "VuknamP";
-    private const string AddText = "Dodaj…";
-    private const string RemoveText = "Ukloni";
-    private const string EnqueueText = "U red";
-    private const string ListMenuText = "Lista ▾";
-    private const string ClearQueueText = "Očisti";
-    private const string EmptyListText = "Plejlista je prazna. Dodaj pesme dugmetom Dodaj… ili prevuci fajlove.";
-    private const string EmptyQueueText = "Red je prazan (izaberi pesme u plejlisti, pa Q ili dugme U red)";
-    private const string DefaultPlaylistName = "Plejlista";
-    private const string RenameTitle = "Preimenuj plejlistu";
-    private const string RenameLabel = "Ime plejliste:";
+    private const string EmptyListText = "Playlist is empty. Click + or drop files here.";
+    private const string EmptyQueueText = "Queue is empty. Select tracks and press Q.";
+    private const string DefaultPlaylistName = "Playlist";
+    private const string RenameTitle = "Rename playlist";
+    private const string RenameLabel = "Playlist name:";
+    private const string MenuKeySeparator = "\t";
 
-    private static readonly CompositeFormat QueueHeaderFormat = CompositeFormat.Parse("RED ZA PUŠTANJE ({0})");
+    private static readonly CompositeFormat QueueHeaderFormat = CompositeFormat.Parse("QUEUE ({0})");
     private static readonly CompositeFormat TabTextFormat = CompositeFormat.Parse("{0} {1}");
     private static readonly CompositeFormat NewNameFormat = CompositeFormat.Parse("{0} {1}");
+    private static readonly CompositeFormat QueuedOneFormat = CompositeFormat.Parse("Queued: {0}");
+    private static readonly CompositeFormat QueuedManyFormat = CompositeFormat.Parse("Queued: {0} tracks");
     private static readonly CompositeFormat RemoveConfirmFormat =
-        CompositeFormat.Parse("Ukloniti plejlistu '{0}' i njenih {1} pesama iz programa? Fajlovi na disku se ne brišu.");
+        CompositeFormat.Parse("Remove the playlist '{0}' with its {1} tracks? Files on disk are not deleted.");
+
+    // Osvežavanje vremena plejliste; crta se samo kad se tekst promeni (jednom u sekundi).
+    private const int ProgressIntervalMilliseconds = 250;
 
     // Windows poruke i odgovori na WM_NCHITTEST.
     private const int WmNcHitTest = 0x0084;
@@ -49,12 +56,13 @@ internal sealed class PlaylistForm : Form
     private const int LowWordMask = 0xFFFF;
     private const int HighWordShift = 16;
     private const int ResizeBorderSkinPixels = 4;
-    private const int DpiPerZoomStep = 96;
 
     private readonly IPlayer _player;
     private readonly ISettings _settings;
     private readonly ISkin _skin;
     private readonly TrackAdder _adder;
+    private readonly Action<string> _notify;
+    private readonly Action<ShortcutAction> _forward;
     private readonly PlaylistFiles _files = new();
     private readonly PlaylistTabStrip _tabs;
     private readonly TrackListView _list;
@@ -66,78 +74,106 @@ internal sealed class PlaylistForm : Form
     private readonly ToolStripMenuItem _removePlaylistItem;
     private readonly ToolStripMenuItem _moveLeftItem;
     private readonly ToolStripMenuItem _moveRightItem;
-    private readonly ToolStripMenuItem _saveItem;
+    private readonly ToolStripMenuItem _showQueueItem;
+    private readonly ToolStripMenuItem _dequeueItem;
+    private readonly ToolTip _toolTip = new();
+    private readonly System.Windows.Forms.Timer _progressTimer;
 
     private int _zoom;
     private bool _isActive = true;
+    private bool _showQueue;
     private PlaylistWindowPart _pressed;
     private bool _isPressedOver;
+    private PlaylistWindowPart _hovered;
     private PlaylistId? _displayedId;
     private PlaylistId? _pendingSelect;
     private int _lastIndex;
     private PlaylistSet _playlists = PlaylistSet.Empty;
+    private PlayQueue _queueTracks = PlayQueue.Empty;
     private string _summary = string.Empty;
     private string _queueHeader = string.Empty;
 
-    public PlaylistForm(IPlayer player, ISettings settings, ISkin skin, TrackAdder adder, int zoom)
+    public PlaylistForm(
+        IPlayer player,
+        ISettings settings,
+        ISkin skin,
+        TrackAdder adder,
+        int zoom,
+        Action<string> notify,
+        Action<ShortcutAction> forward)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(skin);
         ArgumentNullException.ThrowIfNull(adder);
+        ArgumentNullException.ThrowIfNull(notify);
+        ArgumentNullException.ThrowIfNull(forward);
         ArgumentOutOfRangeException.ThrowIfLessThan(zoom, 1);
 
         _player = player;
         _settings = settings;
         _skin = skin;
         _adder = adder;
+        _notify = notify;
+        _forward = forward;
         _zoom = zoom;
+        _showQueue = settings.GetValue(ShowQueueSetting.Instance);
 
         Text = Caption;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
+        AllowDrop = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
         _tabs = new PlaylistTabStrip(skin) { Zoom = zoom };
         _list = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyListText };
-        _queue = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyQueueText };
+        _queue = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyQueueText, Visible = _showQueue };
         Controls.AddRange([_tabs, _list, _queue]);
 
-        _removePlaylistItem = new ToolStripMenuItem("Ukloni plejlistu");
-        _moveLeftItem = new ToolStripMenuItem("Pomeri ulevo (ranije u tranziciji)");
-        _moveRightItem = new ToolStripMenuItem("Pomeri udesno (kasnije u tranziciji)");
-        _saveItem = new ToolStripMenuItem("Sačuvaj kao M3U…");
+        _removePlaylistItem = new ToolStripMenuItem("Remove playlist");
+        _moveLeftItem = new ToolStripMenuItem("Move left (earlier in transition)");
+        _moveRightItem = new ToolStripMenuItem("Move right (later in transition)");
+        _showQueueItem = new ToolStripMenuItem("Show queue");
+        _dequeueItem = new ToolStripMenuItem("Remove from queue");
         BuildMenus();
 
         _tabs.TabSelected += (_, id) => SelectPlaylist(id);
         _tabs.AddRequested += (_, _) => NewPlaylist();
         _tabs.RenameRequested += (_, id) => RenamePlaylist(id);
         _tabs.ContextMenuRequested += (_, e) => _tabMenu.Show(e.ScreenPoint);
+        _tabs.MoveRequested += (_, e) => _player.MovePlaylist(e.PlaylistId, e.ToIndex);
+        _tabs.FilesDropped += (_, e) => _adder.AddPaths(this, e.Paths, e.PlaylistId, insertIndex: null);
 
         _list.ItemActivated += (_, e) => PlayFromList(e.Track);
         _list.DeleteRequested += (_, _) => RemoveSelected();
         _list.MoveRequested += OnListMoveRequested;
         _list.ContextMenuRequested += (_, e) => _trackMenu.Show(e.ScreenPoint);
-        _list.SelectionChanged += (_, _) => UpdateTexts();
+        _list.FilesDropped += (_, e) => _adder.AddPaths(this, e.Paths, _tabs.SelectedId, e.InsertIndex);
 
         _queue.ItemActivated += (_, e) => _player.PlayTrack(e.Track);
-        _queue.DeleteRequested += (_, _) => RemoveSelectedFromQueue();
+        _queue.DeleteRequested += (_, _) => RemoveFromQueue(_queue.SelectedIds);
         _queue.MoveRequested += (_, e) => _player.MoveTracksInQueue(e.TrackIds, e.InsertIndex);
         _queue.ContextMenuRequested += (_, e) => _queueMenu.Show(e.ScreenPoint);
+        _queue.FilesDropped += (_, e) => _adder.EnqueuePaths(this, e.Paths);
 
-        ApplyZoomSizes(PlaylistWindowLayout.DefaultSize);
+        ApplySizes(PlaylistWindowLayout.DefaultSize);
+
+        _progressTimer = new System.Windows.Forms.Timer { Interval = ProgressIntervalMilliseconds };
+        _progressTimer.Tick += (_, _) => UpdateTexts();
+        _progressTimer.Start();
 
         _player.StateChanged += OnPlayerStateChanged;
+        _settings.Changed += OnSettingsChanged;
         RefreshView();
     }
 
-    /// <summary>Plejlista u koju idu pesme dodate dugmetom "Dodaj…" (izabrana kartica).</summary>
+    /// <summary>Plejlista u koju idu pesme dodate dugmetom "Add" (izabrana kartica).</summary>
     public PlaylistId? TargetPlaylistId => _tabs.SelectedId;
 
     /// <summary>Uvećanje kao u glavnom prozoru; veličina prozora u pikselima skina ostaje ista.</summary>
-    [System.ComponentModel.Browsable(false)]
-    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Zoom
     {
         get => _zoom;
@@ -152,20 +188,17 @@ internal sealed class PlaylistForm : Form
                 _tabs.Zoom = value;
                 _list.Zoom = value;
                 _queue.Zoom = value;
-                ApplyZoomSizes(skinSize);
+                ApplySizes(skinSize);
             }
         }
     }
 
-    /// <summary>Osnovno uvećanje za ekran: ceo broj piksela ekrana po pikselu skina pri 96 DPI.</summary>
-    public static int GetBaseZoom(int dpi) => Math.Max(1, dpi / DpiPerZoomStep);
-
-    /// <summary>Prvi put se otvara ispod glavnog prozora.</summary>
+    /// <summary>Prvi put se otvara zalepljen ispod glavnog prozora.</summary>
     public void ShowBelow(Form main)
     {
         ArgumentNullException.ThrowIfNull(main);
 
-        if (!Visible && !IsHandleCreated)
+        if (!IsHandleCreated)
         {
             Location = new Point(main.Left, main.Bottom);
         }
@@ -185,6 +218,9 @@ internal sealed class PlaylistForm : Form
         if (disposing)
         {
             _player.StateChanged -= OnPlayerStateChanged;
+            _settings.Changed -= OnSettingsChanged;
+            _progressTimer.Dispose();
+            _toolTip.Dispose();
             _listMenu.Dispose();
             _trackMenu.Dispose();
             _queueMenu.Dispose();
@@ -198,7 +234,7 @@ internal sealed class PlaylistForm : Form
     {
         ArgumentNullException.ThrowIfNull(e);
 
-        // Zatvaranje prozora ga samo sakriva (stanje liste ostaje); pravo zatvaranje dolazi sa glavnim prozorom.
+        // Zatvaranje prozora ga samo sakriva; pravo zatvaranje dolazi sa glavnim prozorom.
         if (e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
@@ -251,13 +287,16 @@ internal sealed class PlaylistForm : Form
         _skin.DrawWindowTitleBar(graphics, areas.TitleBar, Caption, _isActive);
         _skin.DrawButton(graphics, SkinButton.Close, areas.CloseButton, IsPressed(PlaylistWindowPart.CloseButton));
 
-        _skin.DrawListText(graphics, _queueHeader, areas.QueueHeader, style.Text, ListTextAlignment.Left);
-        _skin.DrawTextButton(graphics, areas.ClearQueueButton, ClearQueueText, IsPressed(PlaylistWindowPart.ClearQueueButton));
+        if (_showQueue)
+        {
+            _skin.DrawListText(graphics, _queueHeader, areas.QueueHeader, style.Text, ListTextAlignment.Left);
+            _skin.DrawGlyphButton(graphics, areas.ClearQueueButton, SkinGlyph.Clear, IsPressed(PlaylistWindowPart.ClearQueueButton));
+        }
 
-        _skin.DrawTextButton(graphics, areas.AddButton, AddText, IsPressed(PlaylistWindowPart.AddButton));
-        _skin.DrawTextButton(graphics, areas.RemoveButton, RemoveText, IsPressed(PlaylistWindowPart.RemoveButton));
-        _skin.DrawTextButton(graphics, areas.EnqueueButton, EnqueueText, IsPressed(PlaylistWindowPart.EnqueueButton));
-        _skin.DrawTextButton(graphics, areas.ListMenuButton, ListMenuText, IsPressed(PlaylistWindowPart.ListMenuButton));
+        _skin.DrawGlyphButton(graphics, areas.AddButton, SkinGlyph.Add, IsPressed(PlaylistWindowPart.AddButton));
+        _skin.DrawGlyphButton(graphics, areas.RemoveButton, SkinGlyph.Remove, IsPressed(PlaylistWindowPart.RemoveButton));
+        _skin.DrawGlyphButton(graphics, areas.EnqueueButton, SkinGlyph.Enqueue, IsPressed(PlaylistWindowPart.EnqueueButton));
+        _skin.DrawGlyphButton(graphics, areas.ListMenuButton, SkinGlyph.Menu, IsPressed(PlaylistWindowPart.ListMenuButton));
         _skin.DrawListText(graphics, _summary, areas.Summary, style.Text, ListTextAlignment.Right);
     }
 
@@ -271,7 +310,7 @@ internal sealed class PlaylistForm : Form
             return;
         }
 
-        var part = PlaylistWindowLayout.HitTest(Areas, ToSkinPoint(e.Location));
+        var part = HitTest(e.Location);
         if (part is PlaylistWindowPart.None or PlaylistWindowPart.TitleBar)
         {
             return;
@@ -288,9 +327,16 @@ internal sealed class PlaylistForm : Form
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseMove(e);
 
+        var part = HitTest(e.Location);
+        if (part != _hovered)
+        {
+            _hovered = part;
+            _toolTip.SetToolTip(this, GetToolTip(part));
+        }
+
         if (_pressed != PlaylistWindowPart.None)
         {
-            _isPressedOver = PlaylistWindowLayout.HitTest(Areas, ToSkinPoint(e.Location)) == _pressed;
+            _isPressedOver = part == _pressed;
             Invalidate();
         }
     }
@@ -301,8 +347,7 @@ internal sealed class PlaylistForm : Form
         base.OnMouseUp(e);
 
         var released = _pressed;
-        var isOver = released != PlaylistWindowPart.None
-            && PlaylistWindowLayout.HitTest(Areas, ToSkinPoint(e.Location)) == released;
+        var isOver = released != PlaylistWindowPart.None && HitTest(e.Location) == released;
         _pressed = PlaylistWindowPart.None;
         Capture = false;
         Invalidate();
@@ -324,17 +369,44 @@ internal sealed class PlaylistForm : Form
         }
     }
 
+    protected override void OnDragOver(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragOver(drgevent);
+        drgevent.Effect = DroppedFiles.HasFiles(drgevent.Data) ? DragDropEffects.Copy : DragDropEffects.None;
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragDrop(drgevent);
+
+        var paths = DroppedFiles.GetPaths(drgevent.Data);
+        if (paths.Count > 0)
+        {
+            _adder.AddPaths(this, paths, _tabs.SelectedId, insertIndex: null);
+        }
+    }
+
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WmNcHitTest)
+        switch (m.Msg)
         {
-            base.WndProc(ref m);
-            if (m.Result == HtClient)
-            {
-                m.Result = GetHitTestResult(PointToClient(ToScreenPoint(m.LParam)));
-            }
+            case WmNcHitTest:
+                base.WndProc(ref m);
+                if (m.Result == HtClient)
+                {
+                    m.Result = GetHitTestResult(PointToClient(ToScreenPoint(m.LParam)));
+                }
 
-            return;
+                return;
+
+            case MovingRect.WmMoving:
+                // Lepljenje za glavni prozor i ivice ekrana dok se prozor vuče.
+                var moving = MovingRect.Read(m.LParam);
+                Rectangle[] targets = Owner is { Visible: true } owner ? [owner.Bounds] : [];
+                MovingRect.Write(m.LParam, WindowSnap.Snap(moving, targets, Screen.FromRectangle(moving).WorkingArea));
+                break;
         }
 
         base.WndProc(ref m);
@@ -342,26 +414,42 @@ internal sealed class PlaylistForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        switch (keyData)
+        var action = ShortcutCatalog.Find(keyData, ShortcutScope.PlaylistEditor);
+        switch (action)
         {
-            case Keys.Alt | Keys.E:
+            case ShortcutAction.None:
+                return base.ProcessCmdKey(ref msg, keyData);
+            case ShortcutAction.TogglePlaylistEditor:
                 Hide();
                 return true;
-            case Keys.Control | Keys.Tab:
+            case ShortcutAction.AddFiles:
+                _adder.Add(this);
+                return true;
+            case ShortcutAction.ShowShortcuts:
+                ShortcutsDialog.Show(this);
+                return true;
+            case ShortcutAction.NextPlaylist:
                 CycleTab(1);
                 return true;
-            case Keys.Control | Keys.Shift | Keys.Tab:
+            case ShortcutAction.PreviousPlaylist:
                 CycleTab(-1);
                 return true;
-            case Keys.Q when ActiveControl == _list:
+            case ShortcutAction.Enqueue when ActiveControl == _list:
                 EnqueueSelected(playNext: false);
                 return true;
-            case Keys.Shift | Keys.Q when ActiveControl == _list:
+            case ShortcutAction.PlayNext when ActiveControl == _list:
                 EnqueueSelected(playNext: true);
                 return true;
         }
 
-        return TransportKeys.TryHandle(_player, _settings, keyData) || base.ProcessCmdKey(ref msg, keyData);
+        if (PlayerShortcuts.TryExecute(_player, _settings, action))
+        {
+            return true;
+        }
+
+        // Radnje glavnog prozora (npr. dvostruka veličina) rade i odavde.
+        _forward(action);
+        return true;
     }
 
     private static Point ToScreenPoint(IntPtr lParam)
@@ -370,11 +458,35 @@ internal sealed class PlaylistForm : Form
         return new Point(unchecked((short)(value & LowWordMask)), unchecked((short)((value >> HighWordShift) & LowWordMask)));
     }
 
+    private static string GetToolTip(PlaylistWindowPart part) => part switch
+    {
+        PlaylistWindowPart.AddButton => "Add files or folder (L)",
+        PlaylistWindowPart.RemoveButton => "Remove selected tracks (Del)",
+        PlaylistWindowPart.EnqueueButton => "Add selected tracks to queue (Q)",
+        PlaylistWindowPart.ListMenuButton => "Playlist menu",
+        PlaylistWindowPart.ClearQueueButton => "Clear queue",
+        PlaylistWindowPart.CloseButton => "Close (Alt+E)",
+        _ => string.Empty,
+    };
+
+    private static string WithKey(string text, ShortcutAction action)
+    {
+        var key = ShortcutCatalog.GetKeyText(action);
+        return key.Length == 0 ? text : text + MenuKeySeparator + key;
+    }
+
     private Size SkinClientSize => new(Math.Max(1, ClientSize.Width / _zoom), Math.Max(1, ClientSize.Height / _zoom));
 
-    private PlaylistWindowAreas Areas => PlaylistWindowLayout.Compute(SkinClientSize);
+    private PlaylistWindowAreas Areas => PlaylistWindowLayout.Compute(SkinClientSize, _showQueue);
+
+    private int SelectedIndex => _tabs.SelectedId is { } id ? _playlists.IndexOf(id) : PlaylistSet.NotFoundIndex;
+
+    private Playlist? SelectedPlaylist =>
+        _tabs.SelectedId is { } id && _playlists.TryGet(id, out var playlist) ? playlist : null;
 
     private Point ToSkinPoint(Point client) => new(client.X / _zoom, client.Y / _zoom);
+
+    private PlaylistWindowPart HitTest(Point client) => PlaylistWindowLayout.HitTest(Areas, ToSkinPoint(client));
 
     private bool IsPressed(PlaylistWindowPart part) => _pressed == part && _isPressedOver;
 
@@ -398,12 +510,12 @@ internal sealed class PlaylistForm : Form
             return HtBottom;
         }
 
-        return PlaylistWindowLayout.HitTest(Areas, ToSkinPoint(client)) == PlaylistWindowPart.TitleBar ? HtCaption : HtClient;
+        return HitTest(client) == PlaylistWindowPart.TitleBar ? HtCaption : HtClient;
     }
 
-    private void ApplyZoomSizes(Size skinSize)
+    private void ApplySizes(Size skinSize)
     {
-        var minimum = PlaylistWindowLayout.MinimumSize;
+        var minimum = PlaylistWindowLayout.GetMinimumSize(_showQueue);
         MinimumSize = new Size(minimum.Width * _zoom, minimum.Height * _zoom);
         ClientSize = new Size(Math.Max(skinSize.Width, minimum.Width) * _zoom, Math.Max(skinSize.Height, minimum.Height) * _zoom);
         ApplyLayout();
@@ -416,44 +528,85 @@ internal sealed class PlaylistForm : Form
         _tabs.Bounds = Scale(areas.Tabs);
         _list.Bounds = Scale(areas.List);
         _queue.Bounds = Scale(areas.Queue);
+        _queue.Visible = _showQueue;
     }
 
     private Rectangle Scale(Rectangle skinBounds) =>
         new(skinBounds.X * _zoom, skinBounds.Y * _zoom, skinBounds.Width * _zoom, skinBounds.Height * _zoom);
 
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        if (!e.Changes.Any(change => change.Definition == ShowQueueSetting.Instance))
+        {
+            return;
+        }
+
+        if (InvokeRequired)
+        {
+            BeginInvoke(ApplyQueueVisibility);
+        }
+        else
+        {
+            ApplyQueueVisibility();
+        }
+    }
+
+    private void ApplyQueueVisibility()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _showQueue = _settings.GetValue(ShowQueueSetting.Instance);
+        ApplySizes(SkinClientSize);
+        UpdateTexts();
+    }
+
     private void BuildMenus()
     {
-        var newPlaylist = new ToolStripMenuItem("Nova plejlista");
+        var newPlaylist = new ToolStripMenuItem("New playlist");
         newPlaylist.Click += (_, _) => NewPlaylist();
-        var rename = new ToolStripMenuItem("Preimenuj…");
+        var rename = new ToolStripMenuItem("Rename…");
         rename.Click += (_, _) => RenameSelectedPlaylist();
         _removePlaylistItem.Click += (_, _) => RemoveSelectedPlaylist();
         _moveLeftItem.Click += (_, _) => MoveSelectedPlaylist(-1);
         _moveRightItem.Click += (_, _) => MoveSelectedPlaylist(1);
-        var load = new ToolStripMenuItem("Učitaj iz M3U…");
+        var load = new ToolStripMenuItem("Load M3U…");
         load.Click += (_, _) => LoadPlaylists();
-        _saveItem.Click += (_, _) => SavePlaylist();
-        var clear = new ToolStripMenuItem("Isprazni plejlistu");
+        var save = new ToolStripMenuItem("Save as M3U…");
+        save.Click += (_, _) => SavePlaylist();
+        var clear = new ToolStripMenuItem("Clear playlist");
         clear.Click += (_, _) => ClearSelectedPlaylist();
+        _showQueueItem.Click += (_, _) => _settings.Set(ShowQueueSetting.Instance, !_showQueue);
+        var shortcuts = new ToolStripMenuItem(WithKey("Keyboard shortcuts…", ShortcutAction.ShowShortcuts));
+        shortcuts.Click += (_, _) => ShortcutsDialog.Show(this);
 
         _listMenu.Items.AddRange(
         [
             newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
-            new ToolStripSeparator(), load, _saveItem, new ToolStripSeparator(), clear,
+            new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(), _showQueueItem, shortcuts,
         ]);
-        _listMenu.Opening += (_, _) => UpdateManagementItems();
+        _listMenu.Opening += (_, _) =>
+        {
+            var index = SelectedIndex;
+            _removePlaylistItem.Enabled = _playlists.Count > 1;
+            _moveLeftItem.Enabled = index > 0;
+            _moveRightItem.Enabled = index >= 0 && index < _playlists.Count - 1;
+            _showQueueItem.Checked = _showQueue;
+        };
 
         // Stavka može da bude samo u jednom meniju, pa kartica ima svoj skup sa istim ponašanjem.
         _tabMenu.Items.AddRange(
         [
-            CreateItem("Preimenuj…", RenameSelectedPlaylist),
-            CreateItem("Ukloni plejlistu", RemoveSelectedPlaylist, out var tabRemove),
+            CreateItem("Rename…", RenameSelectedPlaylist),
+            CreateItem("Remove playlist", RemoveSelectedPlaylist, out var tabRemove),
             new ToolStripSeparator(),
-            CreateItem("Pomeri ulevo (ranije u tranziciji)", () => MoveSelectedPlaylist(-1), out var tabLeft),
-            CreateItem("Pomeri udesno (kasnije u tranziciji)", () => MoveSelectedPlaylist(1), out var tabRight),
+            CreateItem("Move left (earlier in transition)", () => MoveSelectedPlaylist(-1), out var tabLeft),
+            CreateItem("Move right (later in transition)", () => MoveSelectedPlaylist(1), out var tabRight),
             new ToolStripSeparator(),
-            CreateItem("Sačuvaj kao M3U…", SavePlaylist),
-            CreateItem("Isprazni plejlistu", ClearSelectedPlaylist),
+            CreateItem("Save as M3U…", SavePlaylist),
+            CreateItem("Clear playlist", ClearSelectedPlaylist),
         ]);
         _tabMenu.Opening += (_, _) =>
         {
@@ -463,39 +616,28 @@ internal sealed class PlaylistForm : Form
             tabRight.Enabled = index >= 0 && index < _playlists.Count - 1;
         };
 
-        var play = new ToolStripMenuItem("Pusti") { ShortcutKeyDisplayString = "Enter" };
-        play.Click += (_, _) =>
-        {
-            if (_list.SelectedTracks.Count > 0)
-            {
-                PlayFromList(_list.SelectedTracks[0]);
-            }
-        };
-        var enqueue = new ToolStripMenuItem("Dodaj u red") { ShortcutKeyDisplayString = "Q" };
-        enqueue.Click += (_, _) => EnqueueSelected(playNext: false);
-        var playNext = new ToolStripMenuItem("Pusti sledeće") { ShortcutKeyDisplayString = "Shift+Q" };
-        playNext.Click += (_, _) => EnqueueSelected(playNext: true);
-        var remove = new ToolStripMenuItem("Ukloni iz plejliste") { ShortcutKeyDisplayString = "Delete" };
-        remove.Click += (_, _) => RemoveSelected();
-        var selectAll = new ToolStripMenuItem("Izaberi sve") { ShortcutKeyDisplayString = "Ctrl+A" };
-        selectAll.Click += (_, _) => _list.SelectAll();
-        _trackMenu.Items.AddRange([play, enqueue, playNext, new ToolStripSeparator(), remove, new ToolStripSeparator(), selectAll]);
+        _dequeueItem.Click += (_, _) => RemoveFromQueue(_list.SelectedIds);
+        _trackMenu.Items.AddRange(
+        [
+            CreateItem("Play\tEnter", () => PlayFirstSelected(_list, fromPlaylist: true)),
+            CreateItem(WithKey("Add to queue", ShortcutAction.Enqueue), () => EnqueueSelected(playNext: false)),
+            CreateItem(WithKey("Play next", ShortcutAction.PlayNext), () => EnqueueSelected(playNext: true)),
+            _dequeueItem,
+            new ToolStripSeparator(),
+            CreateItem("Remove from playlist\tDel", RemoveSelected),
+            new ToolStripSeparator(),
+            CreateItem("Select all\tCtrl+A", _list.SelectAll),
+        ]);
+        _trackMenu.Opening += (_, _) => _dequeueItem.Enabled = _list.SelectedIds.Any(_queueTracks.Contains);
 
-        var queuePlay = new ToolStripMenuItem("Pusti") { ShortcutKeyDisplayString = "Enter" };
-        queuePlay.Click += (_, _) =>
-        {
-            if (_queue.SelectedTracks.Count > 0)
-            {
-                _player.PlayTrack(_queue.SelectedTracks[0]);
-            }
-        };
-        var queueRemove = new ToolStripMenuItem("Ukloni iz reda") { ShortcutKeyDisplayString = "Delete" };
-        queueRemove.Click += (_, _) => RemoveSelectedFromQueue();
-        var queueClear = new ToolStripMenuItem("Očisti red");
-        queueClear.Click += (_, _) => _player.ClearQueue();
-        var queueSelectAll = new ToolStripMenuItem("Izaberi sve") { ShortcutKeyDisplayString = "Ctrl+A" };
-        queueSelectAll.Click += (_, _) => _queue.SelectAll();
-        _queueMenu.Items.AddRange([queuePlay, queueRemove, queueClear, new ToolStripSeparator(), queueSelectAll]);
+        _queueMenu.Items.AddRange(
+        [
+            CreateItem("Play\tEnter", () => PlayFirstSelected(_queue, fromPlaylist: false)),
+            CreateItem("Remove from queue\tDel", () => RemoveFromQueue(_queue.SelectedIds)),
+            CreateItem("Clear queue", _player.ClearQueue),
+            new ToolStripSeparator(),
+            CreateItem("Select all\tCtrl+A", _queue.SelectAll),
+        ]);
     }
 
     private static ToolStripMenuItem CreateItem(string text, Action action) => CreateItem(text, action, out _);
@@ -505,20 +647,6 @@ internal sealed class PlaylistForm : Form
         item = new ToolStripMenuItem(text);
         item.Click += (_, _) => action();
         return item;
-    }
-
-    private int SelectedIndex => _tabs.SelectedId is { } id ? _playlists.IndexOf(id) : PlaylistSet.NotFoundIndex;
-
-    private Playlist? SelectedPlaylist =>
-        _tabs.SelectedId is { } id && _playlists.TryGet(id, out var playlist) ? playlist : null;
-
-    private void UpdateManagementItems()
-    {
-        var index = SelectedIndex;
-        _removePlaylistItem.Enabled = _playlists.Count > 1;
-        _moveLeftItem.Enabled = index > 0;
-        _moveRightItem.Enabled = index >= 0 && index < _playlists.Count - 1;
-        _saveItem.Enabled = index >= 0;
     }
 
     private void Activate(PlaylistWindowPart part)
@@ -562,9 +690,7 @@ internal sealed class PlaylistForm : Form
         var tabs = new List<PlaylistTab>(_playlists.Count);
         for (var i = 0; i < _playlists.Count; i++)
         {
-            tabs.Add(new PlaylistTab(
-                _playlists[i].Id,
-                string.Format(CultureInfo.CurrentCulture, TabTextFormat, i + 1, _playlists[i].Name)));
+            tabs.Add(new PlaylistTab(_playlists[i].Id, string.Format(CultureInfo.CurrentCulture, TabTextFormat, i + 1, _playlists[i].Name)));
         }
 
         var selected = ChooseSelected();
@@ -590,7 +716,12 @@ internal sealed class PlaylistForm : Form
             _list.ShowNewList(ImmutableArray<Track>.Empty);
         }
 
-        _queue.SetItems(snapshot.Queue.Tracks);
+        if (!ReferenceEquals(snapshot.Queue, _queueTracks))
+        {
+            _queueTracks = snapshot.Queue;
+            _queue.SetItems(snapshot.Queue.Tracks);
+            _list.SetQueuePositions(snapshot.Queue.Tracks.Select((track, index) => (track.Id, index)).ToFrozenDictionary(entry => entry.Id, entry => entry.index + 1));
+        }
 
         var currentId = snapshot.Track?.Id;
         _list.SetCurrent(currentId);
@@ -619,15 +750,27 @@ internal sealed class PlaylistForm : Form
         return _playlists[Math.Clamp(_lastIndex, 0, _playlists.Count - 1)].Id;
     }
 
+    // Vreme plejliste: koliko je odslušano do mesta u trenutnoj pesmi (ako je u ovoj plejlisti) od ukupnog.
     private void UpdateTexts()
     {
-        var summary = PlaylistSummary.Format(_list.Items, _list.SelectedTracks);
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        var snapshot = _player.Snapshot;
+        var items = _list.Items;
+        var currentIndex = snapshot.Track is { } track && snapshot.Status != PlayerStatus.Stopped && SelectedPlaylist is { } playlist
+            ? playlist.IndexOf(track.Id)
+            : -1;
+
+        var summary = PlaylistSummary.FormatProgress(items, currentIndex, snapshot.Position);
         var queueHeader = string.Format(CultureInfo.CurrentCulture, QueueHeaderFormat, _queue.ItemCount);
         if (summary != _summary || queueHeader != _queueHeader)
         {
             _summary = summary;
             _queueHeader = queueHeader;
-            Invalidate();
+            Invalidate(Scale(Rectangle.Union(Areas.Summary, Areas.QueueHeader)));
         }
     }
 
@@ -655,6 +798,14 @@ internal sealed class PlaylistForm : Form
 
     private void PlayFromList(Track track) => _player.PlayTrack(track, _tabs.SelectedId);
 
+    private void PlayFirstSelected(TrackListView view, bool fromPlaylist)
+    {
+        if (view.SelectedTracks is [var first, ..])
+        {
+            _player.PlayTrack(first, fromPlaylist ? _tabs.SelectedId : null);
+        }
+    }
+
     private void RemoveSelected()
     {
         var ids = _list.SelectedIds;
@@ -664,18 +815,24 @@ internal sealed class PlaylistForm : Form
         }
     }
 
-    private void RemoveSelectedFromQueue()
+    private void RemoveFromQueue(IReadOnlyList<TrackId> ids)
     {
-        foreach (var id in _queue.SelectedIds)
+        foreach (var id in ids)
         {
             _player.RemoveFromQueue(id);
         }
     }
 
-    // "Pusti sledeće" ubacuje na početak, pa se ide unazad da izabrane ostanu u istom redosledu.
+    // "Play next" ubacuje na početak, pa se ide unazad da izabrane ostanu u istom redosledu. Kad se queue ne vidi,
+    // dodavanje se javlja u natpisu glavnog prozora.
     private void EnqueueSelected(bool playNext)
     {
         var tracks = _list.SelectedTracks;
+        if (tracks.Count == 0)
+        {
+            return;
+        }
+
         if (playNext)
         {
             for (var i = tracks.Count - 1; i >= 0; i--)
@@ -689,6 +846,13 @@ internal sealed class PlaylistForm : Form
             {
                 _player.Enqueue(track);
             }
+        }
+
+        if (!_showQueue)
+        {
+            _notify(tracks.Count == 1
+                ? string.Format(CultureInfo.CurrentCulture, QueuedOneFormat, TrackRowText.GetName(tracks[0]))
+                : string.Format(CultureInfo.CurrentCulture, QueuedManyFormat, tracks.Count));
         }
     }
 
@@ -717,12 +881,7 @@ internal sealed class PlaylistForm : Form
 
     private void RenamePlaylist(PlaylistId id)
     {
-        if (!_playlists.TryGet(id, out var playlist))
-        {
-            return;
-        }
-
-        if (TextPrompt.Ask(this, RenameTitle, RenameLabel, playlist.Name) is { } name)
+        if (_playlists.TryGet(id, out var playlist) && TextPrompt.Ask(this, RenameTitle, RenameLabel, playlist.Name) is { } name)
         {
             _player.RenamePlaylist(id, name);
         }
@@ -777,6 +936,7 @@ internal sealed class PlaylistForm : Form
         foreach (var playlist in loaded)
         {
             _player.AddPlaylist(playlist);
+            _adder.LoadMetadata(playlist.Tracks);
         }
 
         _pendingSelect = loaded[0].Id;

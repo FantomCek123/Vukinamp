@@ -20,7 +20,7 @@ public sealed class PlaylistWindowRendererTests : IDisposable
     public void DrawAllParts_DoesNotThrow(int zoom)
     {
         var size = PlaylistWindowLayout.DefaultSize;
-        var areas = PlaylistWindowLayout.Compute(size);
+        var areas = PlaylistWindowLayout.Compute(size, showQueue: true);
         using var image = new Bitmap(size.Width * zoom, size.Height * zoom);
         using var graphics = Graphics.FromImage(image);
         graphics.ScaleTransform(zoom, zoom);
@@ -29,8 +29,12 @@ public sealed class PlaylistWindowRendererTests : IDisposable
         _skin.DrawWindowTitleBar(graphics, areas.TitleBar, "PLEJLISTA", isActive: true);
         _skin.DrawWindowTitleBar(graphics, areas.TitleBar, "PLEJLISTA", isActive: false);
         _skin.DrawButton(graphics, SkinButton.Close, areas.CloseButton, isPressed: false);
-        _skin.DrawTextButton(graphics, areas.AddButton, "Dodaj…", isPressed: false);
-        _skin.DrawTextButton(graphics, areas.AddButton, "Dodaj…", isPressed: true);
+        _skin.DrawWindowBackground(graphics, areas.Tabs);
+        foreach (var glyph in Enum.GetValues<SkinGlyph>())
+        {
+            _skin.DrawGlyphButton(graphics, areas.AddButton, glyph, isPressed: false);
+            _skin.DrawGlyphButton(graphics, areas.AddButton, glyph, isPressed: true);
+        }
         _skin.DrawTab(graphics, new Rectangle(5, 16, 60, 14), "1 Plejlista", isSelected: true);
         _skin.DrawTab(graphics, new Rectangle(66, 16, 60, 14), "2 Ćirilica đž", isSelected: false);
         _skin.DrawListFrame(graphics, areas.List);
@@ -46,6 +50,21 @@ public sealed class PlaylistWindowRendererTests : IDisposable
         }
 
         Assert.Equal(size.Width * zoom, image.Width);
+    }
+
+    [Fact]
+    public void DrawGlyphButton_DrawsDifferentSymbols()
+    {
+        var bounds = new Rectangle(0, 0, 18, 14);
+        var images = Enum.GetValues<SkinGlyph>().Select(glyph =>
+        {
+            using var image = new Bitmap(bounds.Width, bounds.Height);
+            using var graphics = Graphics.FromImage(image);
+            _skin.DrawGlyphButton(graphics, bounds, glyph, isPressed: false);
+            return string.Concat(Enumerable.Range(0, bounds.Width * bounds.Height).Select(i => image.GetPixel(i % bounds.Width, i / bounds.Width).ToArgb().ToString("X8", System.Globalization.CultureInfo.InvariantCulture)));
+        }).ToList();
+
+        Assert.Equal(images.Count, images.Distinct().Count());
     }
 
     [Fact]

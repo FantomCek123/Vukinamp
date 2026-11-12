@@ -21,7 +21,6 @@ public sealed class DefaultSkin : ISkin
     private const string RepeatLabel = "REP";
     private const string PlaylistLabel = "PL";
     private const float ListFontSize = 8f;
-    private const float ButtonFontSize = 7.5f;
     private const int TextInset = 2;
     private const int ScrollThumbGripInset = 2;
 
@@ -104,7 +103,6 @@ public sealed class DefaultSkin : ISkin
     private readonly Font _captionFont = new(FontFamilyName, CaptionFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly Font _labelFont = new(FontFamilyName, LabelFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly Font _listFont = new(FontFamilyName, ListFontSize, FontStyle.Regular, GraphicsUnit.Pixel);
-    private readonly Font _buttonFont = new(FontFamilyName, ButtonFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly StringFormat _listLeftFormat;
     private readonly StringFormat _listCenterFormat;
     private readonly StringFormat _listRightFormat;
@@ -381,22 +379,54 @@ public sealed class DefaultSkin : ISkin
         DrawCenteredText(graphics, caption, _captionFont, isActive ? CaptionText : GlyphPressed, bounds);
     }
 
-    public void DrawTextButton(Graphics graphics, Rectangle bounds, string text, bool isPressed)
+    public void DrawWindowBackground(Graphics graphics, Rectangle bounds)
     {
         ArgumentNullException.ThrowIfNull(graphics);
-        ArgumentNullException.ThrowIfNull(text);
+
+        Fill(graphics, Window, bounds);
+    }
+
+    public void DrawGlyphButton(Graphics graphics, Rectangle bounds, SkinGlyph glyph, bool isPressed)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
 
         Fill(graphics, isPressed ? FacePressed : Face, bounds);
         Bevel(graphics, bounds, isPressed ? FaceDark : FaceLight, isPressed ? FaceLight : FaceDark);
 
+        // Pritisnuto dugme "propada": znak se pomera za piksel.
         var shift = isPressed ? 1 : 0;
-        using var brush = new SolidBrush(isPressed ? GlyphPressed : Glyph);
-        graphics.DrawString(
-            text,
-            _buttonFont,
-            brush,
-            new Rectangle(bounds.X + shift, bounds.Y + shift, bounds.Width, bounds.Height),
-            _centeredFormat);
+        var center = new PointF(bounds.X + (bounds.Width / 2f) + shift, bounds.Y + (bounds.Height / 2f) + shift);
+        var color = isPressed ? GlyphPressed : Glyph;
+        const float Arm = 3f;
+        const float Bar = 1.4f;
+
+        switch (glyph)
+        {
+            case SkinGlyph.Add:
+                Fill(graphics, color, new RectangleF(center.X - Arm, center.Y - (Bar / 2), Arm * 2, Bar));
+                Fill(graphics, color, new RectangleF(center.X - (Bar / 2), center.Y - Arm, Bar, Arm * 2));
+                break;
+            case SkinGlyph.Remove:
+                Fill(graphics, color, new RectangleF(center.X - Arm, center.Y - (Bar / 2), Arm * 2, Bar));
+                break;
+            case SkinGlyph.Enqueue:
+                // Strelica nadesno ispred tri crte spiska.
+                Polygon(graphics, color, center, (-4.5f, -3f), (-4.5f, 3f), (-1.5f, 0f));
+                Fill(graphics, color, new RectangleF(center.X, center.Y - 3, 4.5f, 1));
+                Fill(graphics, color, new RectangleF(center.X, center.Y - 0.5f, 4.5f, 1));
+                Fill(graphics, color, new RectangleF(center.X, center.Y + 2, 4.5f, 1));
+                break;
+            case SkinGlyph.Menu:
+                Fill(graphics, color, new RectangleF(center.X - Arm, center.Y - 3, Arm * 2, 1));
+                Fill(graphics, color, new RectangleF(center.X - Arm, center.Y - 0.5f, Arm * 2, 1));
+                Fill(graphics, color, new RectangleF(center.X - Arm, center.Y + 2, Arm * 2, 1));
+                break;
+            case SkinGlyph.Clear:
+                Cross(graphics, color, center);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(glyph), glyph, "Nepoznat simbol.");
+        }
     }
 
     public void DrawTab(Graphics graphics, Rectangle bounds, string text, bool isSelected)
@@ -482,7 +512,6 @@ public sealed class DefaultSkin : ISkin
     public void Dispose()
     {
         _listFont.Dispose();
-        _buttonFont.Dispose();
         _listLeftFormat.Dispose();
         _listCenterFormat.Dispose();
         _listRightFormat.Dispose();

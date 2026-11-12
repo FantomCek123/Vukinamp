@@ -12,12 +12,12 @@ public sealed class CrossfadeDurationSetting : DurationSetting
         : base(
             key: "sound.crossfadeDuration",
             group: SettingGroups.Sound,
-            displayName: "Dužina crossfade-a",
+            displayName: "Crossfade length",
             defaultValue: TrackTransitionOptions.DefaultCrossfadeDuration,
             min: TrackTransitionOptions.MinCrossfadeDuration,
             max: TrackTransitionOptions.MaxCrossfadeDuration,
             increment: DurationIncrement,
-            description: "Koliko traje pretapanje dve pesme. Kod kratkih pesama traje najviše pola pesme.",
+            description: "How long two tracks overlap. For short tracks it lasts at most half of the track.",
             order: 50)
     {
     }

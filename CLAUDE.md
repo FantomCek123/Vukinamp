@@ -21,6 +21,6 @@ Svaki izveštaj o završenom koraku mora da se završi ovim blokom, tačno u ovo
 
 **Sledeći korak:** broj i naziv koraka iz odeljka 10 (jedna rečenica o čemu je).
 **Mod:** auto mode (uvek; plan mode se ne koristi).
-**Nivo razmišljanja:** high za običan kod; xhigh za korake 6, 8, 12-16, 25; max se ne preporučuje.
-**Model:** Opus 5.5 ako je preporučen xhigh, inače Sonnet 5.5.
+**Nivo razmišljanja:** high (podešen kao podrazumevan u `.claude/settings.local.json`).
+**Model:** Opus 5.5 (podrazumevan u `.claude/settings.local.json`).
 **Komanda za korisnika:** `/clear`, pa `Uradi korak N`. Commit je već napravljen, korisnik ne treba da ga pravi.

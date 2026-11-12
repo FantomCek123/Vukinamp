@@ -86,6 +86,9 @@ public sealed class Playlist
     /// <summary>Menja podatke pesme sa istim Id-jem (npr. metapodatke), na istoj poziciji. Nepoznata pesma se ignoriše.</summary>
     public Playlist UpdateTrack(Track track) => With(_tracks.Update(track));
 
+    /// <summary>Menja podatke više pesama odjednom (metapodaci); nepoznate pesme se ignorišu.</summary>
+    public Playlist UpdateRange(IEnumerable<Track> tracks) => With(_tracks.UpdateRange(tracks));
+
     public Playlist Clear() => With(_tracks.Clear());
 
     public override string ToString() => Name;

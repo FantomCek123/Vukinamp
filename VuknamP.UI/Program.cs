@@ -11,7 +11,9 @@ using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Sources.Metadata;
 using VuknamP.Sources.Resolving;
+using VuknamP.UI.Settings;
 using VuknamP.UI.Skins;
 
 namespace VuknamP.UI;
@@ -19,7 +21,7 @@ namespace VuknamP.UI;
 /// <summary>Composition root: ovde se sve povezuje. Ostatak UI-ja vidi samo <see cref="IPlayer"/>.</summary>
 internal static class Program
 {
-    private const string DefaultPlaylistName = "Plejlista";
+    private const string DefaultPlaylistName = "Playlist";
 
     [STAThread]
     private static void Main()
@@ -27,7 +29,7 @@ internal static class Program
         ApplicationConfiguration.Initialize();
 
         var paths = AppPaths.ForCurrentProcess();
-        var catalog = new SettingsCatalog(PlaybackSettings.All);
+        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(catalog, new JsonSettingsStore(paths.SettingsFile, catalog));
         var loudness = new LoudnessService(LoudnessAnalyzer.Instance, paths.LoudnessCacheFile);
 
@@ -54,16 +56,20 @@ internal static class Program
             uiContext,
             loudness: loudness);
 
+        // Metapodaci dodatih pesama (naslov, izvođač, trajanje) stižu u pozadini i idu plejeru kao izmena pesama.
+        var metadata = new TrackMetadataLoader(TagLibMetadataReader.Instance, player.UpdateTracks);
+
         using var skin = new DefaultSkin();
         try
         {
-            using var mainForm = new MainForm(player, settings, skin);
+            using var mainForm = new MainForm(player, settings, skin, metadata);
             Application.Run(mainForm);
         }
         finally
         {
             // Gašenje bez UI konteksta: petlja poruka je završena, a nastavci ne smeju da čekaju na nju.
             SynchronizationContext.SetSynchronizationContext(null);
+            metadata.DisposeAsync().AsTask().GetAwaiter().GetResult();
             player.DisposeAsync().AsTask().GetAwaiter().GetResult();
             loudness.DisposeAsync().AsTask().GetAwaiter().GetResult();
             engine.Dispose();

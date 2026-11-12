@@ -10,10 +10,10 @@ public sealed class NormalizationEnabledSetting : BooleanSetting
         : base(
             key: "sound.normalization",
             group: SettingGroups.Sound,
-            displayName: "Normalizacija glasnoće",
+            displayName: "Volume normalization",
             defaultValue: NormalizationOptions.DefaultIsEnabled,
-            description: "Svaka pesma se dovodi na istu glasnoću, pa tihe i glasne pesme zvuče podjednako glasno. "
-                + "Glasnoća se meri unapred i pamti za svaki fajl.",
+            description: "Every track is brought to the same loudness, so quiet and loud tracks sound equally loud. "
+                + "Loudness is measured ahead of time and remembered for each file.",
             order: 10)
     {
     }

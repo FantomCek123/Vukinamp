@@ -2,38 +2,38 @@ using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Settings;
 
-namespace VuknamP.UI;
+namespace VuknamP.UI.Shortcuts;
 
-/// <summary>Tasteri plejera koji rade u svakom prozoru, kao u Winampu: Z, X, C, V, B i strelice levo i desno.</summary>
-internal static class TransportKeys
+/// <summary>Radnje plejera koje su iste u oba prozora (Prev, Play, Pause, Stop, Next, premotavanje).</summary>
+internal static class PlayerShortcuts
 {
-    /// <summary>Izvršava komandu ako je taster njen; vraća da li je taster obrađen.</summary>
-    public static bool TryHandle(IPlayer player, ISettings settings, Keys keyData)
+    /// <summary>Izvršava radnju ako je radnja plejera; vraća da li je izvršena.</summary>
+    public static bool TryExecute(IPlayer player, ISettings settings, ShortcutAction action)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
 
-        switch (keyData)
+        switch (action)
         {
-            case Keys.Z:
+            case ShortcutAction.Previous:
                 player.Previous();
                 return true;
-            case Keys.X:
+            case ShortcutAction.Play:
                 player.Play();
                 return true;
-            case Keys.C:
+            case ShortcutAction.Pause:
                 TogglePause(player);
                 return true;
-            case Keys.V:
+            case ShortcutAction.Stop:
                 player.Stop();
                 return true;
-            case Keys.B:
+            case ShortcutAction.Next:
                 player.Next();
                 return true;
-            case Keys.Left:
+            case ShortcutAction.SeekBackward:
                 player.SeekBy(-settings.GetSeekStep());
                 return true;
-            case Keys.Right:
+            case ShortcutAction.SeekForward:
                 player.SeekBy(settings.GetSeekStep());
                 return true;
             default:

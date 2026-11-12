@@ -380,6 +380,19 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }));
     }
 
+    public void UpdateTracks(IReadOnlyList<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        Track[] updated = [.. tracks];
+        if (updated.Any(track => track is null))
+        {
+            throw new ArgumentException("Spisak pesama ne sme da sadrži null.", nameof(tracks));
+        }
+
+        Post(nameof(UpdateTracks), () => UpdateTracksCore(updated));
+    }
+
     public void ClearPlaylist(PlaylistId playlistId) =>
         Post(nameof(ClearPlaylist), () => EditPlaylist(playlistId, playlist => playlist.Clear(), keepShufflePick: false));
 
@@ -414,6 +427,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     public void ResetTransition() => Post(nameof(ResetTransition), () =>
     {
         _clock.Reset();
+        DropPlan();
         ChangeSelectionInputs();
         Publish();
     });
@@ -422,6 +436,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     {
         if (_clock.SkipToNextPlaylist(_settings.GetTransitionSchedule(), _playlists.Count))
         {
+            DropPlan();
             ChangeSelectionInputs();
             Publish();
         }
@@ -433,6 +448,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         Post(nameof(SetTransitionTime), () =>
         {
             _clock.SetElapsed(elapsed);
+            DropPlan();
             ChangeSelectionInputs();
             Publish();
         });
@@ -617,7 +633,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         ApplyPlaylists(new PlaylistSet(_playlists.Playlists.Select(playlist => playlist.Clear())));
 
         // Bez istorije nema ni "poslednje pesme" za prikaz, ni Prev ka obrisanim pesmama.
-        _selection = _selection with { Queue = PlayQueue.Empty, History = PlaybackHistory.Empty };
+        _selection = _selection with { Queue = PlayQueue.Empty, History = PlaybackHistory.Empty, Planned = null };
         ChangeSelectionInputs();
         Publish();
     }
@@ -744,6 +760,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
 
         _modes = modes;
+        DropPlan();
         ChangeSelectionInputs();
         Publish();
     }
@@ -754,6 +771,13 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         if (ReferenceEquals(queue, _selection.Queue))
         {
             return;
+        }
+
+        // Prva pesma u queue-u: pamti se sledeći automatski izbor (već učitan unapred ili bi sada došao), da se posle
+        // queue-a nastavi baš njime, a ne novim nasumičnim izborom.
+        if (_selection.Queue.IsEmpty && !queue.IsEmpty)
+        {
+            PlanNextAutoTrack();
         }
 
         _selection = _selection with { Queue = queue };
@@ -778,6 +802,36 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             [.. _playlistFiles.Where(file => playlists.Contains(file.Id)).OrderBy(file => playlists.IndexOf(file.Id))];
 
         ChangeSelectionInputs();
+        Publish();
+    }
+
+    // Metapodaci ne utiču na izbor: pesma pripremljena unapred ostaje, a menjaju se samo prikazani podaci.
+    private void UpdateTracksCore(Track[] tracks)
+    {
+        var playlists = new PlaylistSet(_playlists.Playlists.Select(playlist => playlist.UpdateRange(tracks)));
+        var queueChanged = !ReferenceEquals(_selection.Queue.UpdateRange(tracks), _selection.Queue);
+        var playlistsChanged = playlists.Playlists.Where((playlist, index) => !ReferenceEquals(playlist, _playlists[index])).Any();
+        if (!playlistsChanged && !queueChanged)
+        {
+            return;
+        }
+
+        if (playlistsChanged)
+        {
+            ApplyPlaylists(playlists);
+        }
+
+        if (queueChanged)
+        {
+            PlayQueue Change(PlayQueue queue) => queue.UpdateRange(tracks);
+            _selection = _selection with { Queue = Change(_selection.Queue) };
+            if (_next is { } pending)
+            {
+                pending.CommitState = TryChangeQueue(pending.CommitState, Change);
+                pending.FailureState = TryChangeQueue(pending.FailureState, Change);
+            }
+        }
+
         Publish();
     }
 
@@ -1287,6 +1341,22 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
     }
 
+    private void PlanNextAutoTrack()
+    {
+        var known = _next is { PlayWhenReady: false, Plan: { } plan } preload && preload.BaseVersion == _selectionVersion ? plan : null;
+        var weights = _settings.GetTransitionSchedule().GetWeights(_clock.Elapsed, _playlists.Count);
+        _selection = _selector.Plan(new NextTrackRequest(_playlists, weights, _selection, _modes), _settings.GetTrackOrderOptions(), known);
+    }
+
+    // Shuffle, Repeat i tranzicija menjaju šta bi došlo sledeće, pa plan iz vremena pre queue-a više ne važi.
+    private void DropPlan()
+    {
+        if (_selection.Planned is not null)
+        {
+            _selection = _selection with { Planned = null };
+        }
+    }
+
     private TrackSelection SelectNext(TrackSelectionState basis)
     {
         var weights = _settings.GetTransitionSchedule().GetWeights(_clock.Elapsed, _playlists.Count);
@@ -1294,7 +1364,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     }
 
     private StartRequest CreateRequest(TrackSelection selection, StartDirection direction, bool playWhenReady) =>
-        new(selection.Track!, selection.State, selection.StateAfterFailure, TimeSpan.Zero, direction, _selectionVersion, playWhenReady);
+        new(selection.Track!, selection.State, selection.StateAfterFailure, TimeSpan.Zero, direction, _selectionVersion, playWhenReady)
+        {
+            Plan = selection.Plan,
+        };
 
     private StartRequest RepeatRequest(Track track, TimeSpan position) =>
         new(track, commitState: null, failureState: null, position, StartDirection.Forward, _selectionVersion, playWhenReady: true);
@@ -1315,7 +1388,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         return new PublishedState
         {
             Status = status,
-            Track = _current?.Track ?? loading?.Track ?? _selection.History.Current,
+            Track = GetLatest(_current?.Track ?? loading?.Track ?? _selection.History.Current),
             EngineTrack = _current?.EngineTrack,
             Position = loading?.StartPosition ?? _resumePosition,
             ResumePosition = _resumePosition,
@@ -1330,6 +1403,26 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             ClockRunning = _clock.IsRunning,
             ClockPaused = _clock.IsPaused,
         };
+    }
+
+    // Pesma za prikaz sa najnovijim metapodacima: iz plejliste ili queue-a, ako je tamo (istorija čuva staru verziju).
+    private Track? GetLatest(Track? track)
+    {
+        if (track is null)
+        {
+            return null;
+        }
+
+        foreach (var playlist in _playlists.Playlists)
+        {
+            if (playlist.TryGetTrack(track.Id, out var latest))
+            {
+                return latest;
+            }
+        }
+
+        var index = _selection.Queue.IndexOf(track.Id);
+        return index == PlayQueue.NotFoundIndex ? track : _selection.Queue.Tracks[index];
     }
 
     private TimeSpan GetClockElapsed(PublishedState state) =>

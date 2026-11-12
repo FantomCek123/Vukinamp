@@ -353,6 +353,96 @@ public sealed class PlayerControllerTests
     }
 
     [Fact]
+    public async Task Queue_WhenEmptied_ContinuesPlannedOrder_AndSkipsQueuedTracks()
+    {
+        var playlist = PlaylistOf("p", 6);
+        await using var fixture = new Fixture(playlist);
+        await fixture.PlayAsync();
+
+        fixture.Controller.Enqueue(playlist.Tracks[3]);
+        fixture.Controller.Enqueue(playlist.Tracks[4]);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p1", "p4", "p5", "p2", "p3", "p6"], await fixture.PlayThroughAsync(6));
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task Queue_WithShuffle_QueuedTrackIsNotRepeatedInCycle()
+    {
+        var playlist = PlaylistOf("p", 6);
+        await using var fixture = new Fixture(playlist);
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+
+        var queued = playlist.Tracks.First(track => Title(track) != fixture.PlayingTitle);
+        fixture.Controller.Enqueue(queued);
+        await fixture.SettleAsync();
+
+        var played = await fixture.PlayThroughAsync(6);
+
+        Assert.Equal(Title(queued), played[1]);
+        Assert.Equal(6, played.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Queue_WithShuffle_AfterQueue_PlaysTrackPreloadedBeforeEnqueue()
+    {
+        var playlist = PlaylistOf("p", 8);
+        await using var fixture = new Fixture(playlist);
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var planned = TitleOf(fixture.Engine.Prepared[^1]);
+        var queued = playlist.Tracks.First(track => Title(track) != fixture.PlayingTitle && Title(track) != planned);
+
+        fixture.Controller.Enqueue(queued);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal(Title(queued), fixture.PlayingTitle);
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal(planned, fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task Queue_WithShuffle_AfterQueue_PlaysTrackThatWouldHaveComeNext()
+    {
+        // Isti seed: bez queue-a druga pesma je X; sa queue-om dodatim odmah, posle queue-a dolazi isto X.
+        var playlist = PlaylistOf("p", 8);
+        await using var reference = new Fixture(playlist);
+        reference.Controller.SetShuffle(true);
+        await reference.PlayAsync();
+        await reference.EndCurrentAsync();
+        var expected = reference.PlayingTitle;
+
+        await using var fixture = new Fixture(playlist);
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+        var queued = playlist.Tracks.First(track => Title(track) != fixture.PlayingTitle && Title(track) != expected);
+        fixture.Controller.Enqueue(queued);
+        await fixture.SettleAsync();
+
+        Assert.Equal([Title(queued), expected], (await fixture.PlayThroughAsync(3)).Skip(1).Take(2));
+    }
+
+    [Fact]
+    public async Task Queue_PlannedTrackPlayedManually_IsNotPlayedAgainAfterQueue()
+    {
+        var playlist = PlaylistOf("p", 4);
+        await using var fixture = new Fixture(playlist);
+        await fixture.PlayAsync();
+
+        fixture.Controller.Enqueue(playlist.Tracks[3]);
+        fixture.Controller.PlayTrack(playlist.Tracks[1], playlist.Id);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p2", "p4", "p3"], await fixture.PlayThroughAsync(3));
+    }
+
+    [Fact]
     public async Task Enqueue_DiscardsPreloadAndQueuedTrackPlaysNext()
     {
         await using var fixture = new Fixture(PlaylistOf("p", 3));
@@ -886,6 +976,50 @@ public sealed class PlayerControllerTests
 
         context.RunAll();
         Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public async Task UpdateTracks_ChangesMetadataInPlaylistsQueueAndDisplay_WithoutTouchingPlayback()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        fixture.Controller.Enqueue(playlist.Tracks[2]);
+        await fixture.SettleAsync();
+        var prepared = fixture.Engine.Prepared.Count;
+
+        fixture.Controller.UpdateTracks(
+        [
+            playlist.Tracks[0] with { Title = "First", Duration = TimeSpan.FromMinutes(3) },
+            playlist.Tracks[2] with { Title = "Third" },
+            Song("unknown") with { Title = "Ignored" },
+        ]);
+        await fixture.SettleAsync();
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(["First", "p2", "Third"], snapshot.Playlists[0].Tracks.Select(Title));
+        Assert.Equal("Third", Title(snapshot.Queue.Tracks[0]));
+        Assert.Equal("First", snapshot.Track!.Title);
+        Assert.Equal(prepared, fixture.Engine.Prepared.Count);
+        Assert.Equal("p1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task UpdateTracks_NothingChanged_DoesNotPublish()
+    {
+        var context = new RecordingSynchronizationContext();
+        var playlist = PlaylistOf("p", 2);
+        await using var fixture = new Fixture(playlist, context: context);
+        var raised = 0;
+        fixture.Controller.StateChanged += (_, _) => raised++;
+        context.RunAll();
+
+        fixture.Controller.UpdateTracks([playlist.Tracks[0], Song("other") with { Title = "x" }]);
+        await fixture.SettleAsync();
+        context.RunAll();
+
+        Assert.Equal(0, raised);
     }
 
     [Fact]

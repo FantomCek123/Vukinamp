@@ -12,12 +12,12 @@ public sealed class SessionSaveIntervalSetting : DurationSetting
         : base(
             key: "player.sessionSaveInterval",
             group: SettingGroups.Player,
-            displayName: "Interval čuvanja sesije",
+            displayName: "Session save interval",
             defaultValue: SessionSaveOptions.DefaultInterval,
             min: SessionSaveOptions.MinInterval,
             max: SessionSaveOptions.MaxInterval,
             increment: IntervalIncrement,
-            description: "Na koliko se stanje sesije i tranzicije upisuje na disk, da pad programa ne izbriše napredak.",
+            description: "How often the session and transition state is written to disk, so a crash does not lose progress.",
             order: 30)
     {
     }

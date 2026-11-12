@@ -10,13 +10,13 @@ public sealed class PauseAfterFailuresSetting : IntegerSetting
         : base(
             key: "errors.pauseAfterFailures",
             group: SettingGroups.RepeatAndErrors,
-            displayName: "Pauza posle neuspeha",
+            displayName: "Pause after failures",
             defaultValue: TrackFailureOptions.DefaultConsecutiveFailures,
             min: TrackFailureOptions.MinConsecutiveFailures,
             max: TrackFailureOptions.MaxConsecutiveFailures,
-            description: "Posle toliko neuspelih pesama zaredom plejer pauzira i prikazuje poruku. 0 isključuje pravilo: plejer samo preskače.",
+            description: "After this many tracks in a row fail to play, the player pauses and shows a message. 0 turns the rule off: the player just skips.",
             order: 20,
-            unit: "pesama")
+            unit: "tracks")
     {
     }
 

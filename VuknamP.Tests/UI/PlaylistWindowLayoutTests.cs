@@ -5,36 +5,42 @@ namespace VuknamP.Tests.UI;
 
 public sealed class PlaylistWindowLayoutTests
 {
-    public static TheoryData<int, int> Sizes => new()
+    public static TheoryData<int, int, bool> Sizes => new()
     {
-        { 275, 148 },
-        { 275, 232 },
-        { 400, 500 },
-        { 600, 300 },
-        { 10, 10 },
+        { 275, 148, true },
+        { 275, 232, true },
+        { 400, 500, true },
+        { 600, 300, true },
+        { 10, 10, true },
+        { 275, 90, false },
+        { 275, 232, false },
+        { 10, 10, false },
     };
 
     private static Rectangle[] Controls(PlaylistWindowAreas areas) =>
-    [
-        areas.Tabs, areas.List, areas.QueueHeader, areas.Queue,
-        areas.AddButton, areas.RemoveButton, areas.EnqueueButton, areas.ListMenuButton, areas.Summary,
-    ];
+        new[]
+        {
+            areas.Tabs, areas.List, areas.QueueHeader, areas.Queue,
+            areas.AddButton, areas.RemoveButton, areas.EnqueueButton, areas.ListMenuButton, areas.Summary,
+        }.Where(area => !area.IsEmpty).ToArray();
 
     [Fact]
-    public void MinimumSize_FitsDefault()
+    public void MinimumSize_FitsDefault_AndQueueNeedsMoreHeight()
     {
         Assert.True(PlaylistWindowLayout.MinimumWidth <= PlaylistWindowLayout.DefaultSize.Width);
-        Assert.True(PlaylistWindowLayout.MinimumHeight <= PlaylistWindowLayout.DefaultSize.Height);
+        Assert.True(PlaylistWindowLayout.GetMinimumHeight(showQueue: true) <= PlaylistWindowLayout.DefaultSize.Height);
+        Assert.True(PlaylistWindowLayout.GetMinimumHeight(showQueue: false) < PlaylistWindowLayout.GetMinimumHeight(showQueue: true));
     }
 
     [Theory]
     [MemberData(nameof(Sizes))]
-    public void AllAreas_AreInsideWindow(int width, int height)
+    public void AllAreas_AreInsideWindow(int width, int height, bool showQueue)
     {
-        var areas = PlaylistWindowLayout.Compute(new Size(width, height));
-        var window = new Rectangle(0, 0, Math.Max(width, PlaylistWindowLayout.MinimumWidth), Math.Max(height, PlaylistWindowLayout.MinimumHeight));
+        var areas = PlaylistWindowLayout.Compute(new Size(width, height), showQueue);
+        var minimum = PlaylistWindowLayout.GetMinimumSize(showQueue);
+        var window = new Rectangle(0, 0, Math.Max(width, minimum.Width), Math.Max(height, minimum.Height));
 
-        foreach (var area in Controls(areas).Append(areas.TitleBar).Append(areas.CloseButton).Append(areas.ClearQueueButton))
+        foreach (var area in Controls(areas).Append(areas.TitleBar).Append(areas.CloseButton))
         {
             Assert.True(window.Contains(area), area.ToString());
         }
@@ -42,9 +48,9 @@ public sealed class PlaylistWindowLayoutTests
 
     [Theory]
     [MemberData(nameof(Sizes))]
-    public void Areas_DoNotOverlap(int width, int height)
+    public void Areas_DoNotOverlap(int width, int height, bool showQueue)
     {
-        var areas = PlaylistWindowLayout.Compute(new Size(width, height));
+        var areas = PlaylistWindowLayout.Compute(new Size(width, height), showQueue);
         var all = Controls(areas).Append(areas.TitleBar).ToArray();
 
         for (var i = 0; i < all.Length; i++)
@@ -57,9 +63,25 @@ public sealed class PlaylistWindowLayoutTests
     }
 
     [Fact]
-    public void List_HasAtLeastMinimumRows_AtMinimumSize()
+    public void HiddenQueue_HasNoQueueAreas_AndListGrows()
     {
-        var areas = PlaylistWindowLayout.Compute(PlaylistWindowLayout.MinimumSize);
+        var size = PlaylistWindowLayout.DefaultSize;
+        var shown = PlaylistWindowLayout.Compute(size, showQueue: true);
+        var hidden = PlaylistWindowLayout.Compute(size, showQueue: false);
+
+        Assert.True(hidden.Queue.IsEmpty);
+        Assert.True(hidden.QueueHeader.IsEmpty);
+        Assert.True(hidden.ClearQueueButton.IsEmpty);
+        Assert.True(hidden.List.Height > shown.List.Height);
+        Assert.Equal(PlaylistWindowPart.None, PlaylistWindowLayout.HitTest(hidden, shown.ClearQueueButton.Location + new Size(2, 2)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void List_HasAtLeastMinimumRows_AtMinimumSize(bool showQueue)
+    {
+        var areas = PlaylistWindowLayout.Compute(PlaylistWindowLayout.GetMinimumSize(showQueue), showQueue);
 
         Assert.True(areas.List.Height >= (3 * PlaylistWindowLayout.RowHeight) + 2);
     }
@@ -67,8 +89,8 @@ public sealed class PlaylistWindowLayoutTests
     [Fact]
     public void Queue_HasFixedHeight_ListAbsorbsResize()
     {
-        var small = PlaylistWindowLayout.Compute(new Size(275, 200));
-        var large = PlaylistWindowLayout.Compute(new Size(275, 400));
+        var small = PlaylistWindowLayout.Compute(new Size(275, 200), showQueue: true);
+        var large = PlaylistWindowLayout.Compute(new Size(275, 400), showQueue: true);
 
         Assert.Equal(small.Queue.Height, large.Queue.Height);
         Assert.Equal(200, large.List.Height - small.List.Height);
@@ -77,12 +99,14 @@ public sealed class PlaylistWindowLayoutTests
 
     [Fact]
     public void Compute_BelowMinimum_UsesMinimum() =>
-        Assert.Equal(PlaylistWindowLayout.Compute(PlaylistWindowLayout.MinimumSize), PlaylistWindowLayout.Compute(new Size(1, 1)));
+        Assert.Equal(
+            PlaylistWindowLayout.Compute(PlaylistWindowLayout.GetMinimumSize(showQueue: true), showQueue: true),
+            PlaylistWindowLayout.Compute(new Size(1, 1), showQueue: true));
 
     [Fact]
     public void HitTest_CenterOfEachButton_IsThatButton()
     {
-        var areas = PlaylistWindowLayout.Compute(PlaylistWindowLayout.DefaultSize);
+        var areas = PlaylistWindowLayout.Compute(PlaylistWindowLayout.DefaultSize, showQueue: true);
         (Rectangle Area, PlaylistWindowPart Part)[] expected =
         [
             (areas.CloseButton, PlaylistWindowPart.CloseButton),
@@ -103,7 +127,7 @@ public sealed class PlaylistWindowLayoutTests
     [Fact]
     public void HitTest_TitleBarOutsideClose_IsTitleBar_AndListIsNone()
     {
-        var areas = PlaylistWindowLayout.Compute(PlaylistWindowLayout.DefaultSize);
+        var areas = PlaylistWindowLayout.Compute(PlaylistWindowLayout.DefaultSize, showQueue: false);
 
         Assert.Equal(PlaylistWindowPart.TitleBar, PlaylistWindowLayout.HitTest(areas, new Point(60, 5)));
         Assert.Equal(PlaylistWindowPart.None, PlaylistWindowLayout.HitTest(areas, new Point(areas.List.X + 5, areas.List.Y + 5)));

@@ -43,6 +43,10 @@ public sealed class MainWindowLayoutTests
     }
 
     [Fact]
+    public void MinimizeButton_IsRightNextToClose() =>
+        Assert.InRange(MainWindowLayout.CloseButton.Left - MainWindowLayout.MinimizeButton.Right, 0, 1);
+
+    [Fact]
     public void Controls_DoNotOverlap()
     {
         for (var i = 0; i < Controls.Length; i++)

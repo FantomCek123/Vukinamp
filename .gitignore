@@ -3,3 +3,9 @@ obj/
 .vs/
 *.user
 TestResults/
+
+# Lična podešavanja Claude Code-a
+.claude/settings.local.json
+
+# Snimci ekrana za Claude Code (ne idu u repozitorijum)
+slike za claude code/

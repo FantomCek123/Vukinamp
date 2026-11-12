@@ -75,6 +75,43 @@ public static class TabStripLayout
     public static int ClampOffset(IReadOnlyList<int> widths, int areaWidth, int offset) =>
         Math.Clamp(offset, 0, Math.Max(0, GetTotalWidth(widths) - areaWidth));
 
+    /// <summary>
+    /// Mesto na koje kartica <paramref name="dragIndex"/> ide kad se pusti na <paramref name="x"/> (u traci, uz pomak):
+    /// broj ostalih kartica čija je sredina levo od tačke. To je indeks posle premeštanja (0 do broja kartica − 1).
+    /// </summary>
+    public static int DropIndexAt(IReadOnlyList<int> widths, int offset, int x, int dragIndex)
+    {
+        ArgumentNullException.ThrowIfNull(widths);
+
+        var bounds = GetTabBounds(widths, 0);
+        var content = x + offset;
+        var index = 0;
+        for (var i = 0; i < bounds.Count; i++)
+        {
+            if (i != dragIndex && bounds[i].Left + (bounds[i].Width / 2) < content)
+            {
+                index++;
+            }
+        }
+
+        return index;
+    }
+
+    /// <summary>Vodoravni položaj (u traci, uz pomak) linije koja pokazuje gde će kartica pasti.</summary>
+    public static int GetDropMarkerX(IReadOnlyList<int> widths, int offset, int dragIndex, int dropIndex)
+    {
+        ArgumentNullException.ThrowIfNull(widths);
+
+        var others = GetTabBounds(widths, 0).Where((_, i) => i != dragIndex).ToList();
+        if (others.Count == 0)
+        {
+            return -offset;
+        }
+
+        var x = dropIndex <= 0 ? others[0].Left : others[Math.Min(dropIndex, others.Count) - 1].Right;
+        return x - offset;
+    }
+
     /// <summary>Kartica na tački <paramref name="x"/> (u traci, uz pomak) ili -1; samo unutar prostora za kartice.</summary>
     public static int TabAt(IReadOnlyList<int> widths, int areaWidth, int offset, int x)
     {

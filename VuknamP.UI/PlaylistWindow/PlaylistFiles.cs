@@ -13,17 +13,17 @@ namespace VuknamP.UI.PlaylistWindow;
 internal sealed class PlaylistFiles
 {
     private const string MessageCaption = "VuknamP";
-    private const string OpenTitle = "Učitaj plejlistu";
-    private const string SaveTitle = "Sačuvaj plejlistu";
-    private const string FileFilter = "M3U plejliste|*.m3u;*.m3u8|Svi fajlovi|*.*";
+    private const string OpenTitle = "Load playlist";
+    private const string SaveTitle = "Save playlist";
+    private const string FileFilter = "M3U playlists|*.m3u;*.m3u8|All files|*.*";
     private const string DefaultExtension = "m3u8";
     private const string InvalidFileNameChars = "\\/:*?\"<>|";
     private const char ReplacementChar = '_';
 
-    private static readonly CompositeFormat ReadErrorFormat = CompositeFormat.Parse("Plejlista '{0}' ne može da se pročita: {1}");
-    private static readonly CompositeFormat WriteErrorFormat = CompositeFormat.Parse("Plejlista ne može da se sačuva: {0}");
+    private static readonly CompositeFormat ReadErrorFormat = CompositeFormat.Parse("The playlist '{0}' cannot be read: {1}");
+    private static readonly CompositeFormat WriteErrorFormat = CompositeFormat.Parse("The playlist cannot be saved: {0}");
     private static readonly CompositeFormat SkippedFormat =
-        CompositeFormat.Parse("Plejlista '{0}': {1} redova nije prepoznato i preskočeno je.");
+        CompositeFormat.Parse("Playlist '{0}': {1} lines were not recognized and were skipped.");
 
     private readonly M3uReader _reader = new(M3uLocationCodecs.CreateDefault());
     private readonly M3uWriter _writer = new(M3uLocationCodecs.CreateDefault());

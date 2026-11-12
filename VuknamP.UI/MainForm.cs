@@ -4,12 +4,13 @@ using System.Drawing.Text;
 using System.Globalization;
 using System.Text;
 using VuknamP.Core.Settings;
-using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
-using VuknamP.Playback.Settings;
+using VuknamP.Sources.Metadata;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
+using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
+using VuknamP.UI.Windows;
 
 namespace VuknamP.UI;
 
@@ -25,29 +26,23 @@ namespace VuknamP.UI;
 /// <para>
 /// Miš: dugmad reaguju kad se pusti taster iznad njih (kao u Winampu); glasnoća i balans se menjaju dok se vuku;
 /// traka pozicije premotava tek kad se taster pusti, a dok se vuče, LCD i natpis pokazuju cilj. Klik na vreme
-/// prebacuje proteklo i preostalo vreme. Pozadina i naslovna traka pomeraju prozor; desni klik otvara meni.
-/// Tastatura: Z, X, C, V, B (Prev, Play, Pause, Stop, Next), L (Dodaj), strelice levo i desno (premotavanje za
-/// podešen korak), gore i dole (glasnoća), Ctrl+D (dvostruka veličina).
+/// prebacuje proteklo i preostalo vreme. Pozadina i naslovna traka pomeraju prozor; desni klik otvara meni. Prevučeni
+/// fajlovi se puštaju odmah. Prozor plejliste se lepi za glavni (snap), a zalepljen se kreće sa njim i ostaje zalepljen
+/// i posle Ctrl+D. Tastatura: <see cref="ShortcutCatalog"/>.
 /// </para>
 /// </remarks>
 internal sealed class MainForm : Form
 {
     private const string ProductTitle = "VuknamP";
     private const string WindowTitleSeparator = " - ";
-    private const string AddMenuText = "Dodaj fajlove ili folder…";
-    private const string AddShortcutText = "L";
-    private const string ClearMenuText = "Obriši sve";
-    private const string PlaylistMenuText = "Prozor plejliste";
-    private const string PlaylistShortcutText = "Alt+E";
-    private const string DoubleSizeMenuText = "Dvostruka veličina";
-    private const string DoubleSizeShortcutText = "Ctrl+D";
-    private const string ExitMenuText = "Izlaz";
+    private const string MenuKeySeparator = "\t";
     private const string MessageCaption = "VuknamP";
-    private const string BalanceCenterText = "Balans: centar";
+    private const string BalanceCenterText = "Balance: center";
 
-    // Osvežavanje oko 30 puta u sekundi, kao snimak plejera; treptanje vremena u pauzi.
+    // Osvežavanje oko 30 puta u sekundi, kao snimak plejera; treptanje vremena u pauzi; trajanje obaveštenja u natpisu.
     private const int RefreshIntervalMilliseconds = 33;
     private const int BlinkIntervalMilliseconds = 500;
+    private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(2.5);
 
     // Uvećanje: ceo broj piksela ekrana po pikselu skina, po 96 DPI.
     private const int DpiPerZoomStep = 96;
@@ -66,12 +61,12 @@ internal sealed class MainForm : Form
     private const int HighWordShift = 16;
 
     private static readonly CompositeFormat DurationTitleFormat = CompositeFormat.Parse("{0} ({1})");
-    private static readonly CompositeFormat VolumeFormat = CompositeFormat.Parse("Glasnoća: {0}%");
-    private static readonly CompositeFormat BalanceLeftFormat = CompositeFormat.Parse("Balans: {0}% levo");
-    private static readonly CompositeFormat BalanceRightFormat = CompositeFormat.Parse("Balans: {0}% desno");
-    private static readonly CompositeFormat SeekFormat = CompositeFormat.Parse("Premotavanje: {0} / {1} ({2}%)");
+    private static readonly CompositeFormat VolumeFormat = CompositeFormat.Parse("Volume: {0}%");
+    private static readonly CompositeFormat BalanceLeftFormat = CompositeFormat.Parse("Balance: {0}% left");
+    private static readonly CompositeFormat BalanceRightFormat = CompositeFormat.Parse("Balance: {0}% right");
+    private static readonly CompositeFormat SeekFormat = CompositeFormat.Parse("Seek to: {0} / {1} ({2}%)");
     private static readonly CompositeFormat FailuresFormat =
-        CompositeFormat.Parse("Plejer je pauziran: {0} pesama zaredom nije moglo da se pusti. Proveri fajlove, pa pritisni Play.");
+        CompositeFormat.Parse("Playback paused: {0} tracks in a row could not be played. Check the files, then press Play.");
 
     private readonly IPlayer _player;
     private readonly ISettings _settings;
@@ -92,6 +87,7 @@ internal sealed class MainForm : Form
     private bool _isActive = true;
     private MainWindowState? _drawn;
     private LcdTimeMode _timeMode = LcdTimeMode.Elapsed;
+    private Rectangle _lastBounds;
 
     // Dugme pritisnuto mišem i da li je miš još iznad njega.
     private MainWindowPart _pressed;
@@ -101,16 +97,19 @@ internal sealed class MainForm : Form
     private MainWindowPart _dragging;
     private double _dragFraction;
 
-    // Pokretni natpis: tekst, kad je prikazan i njegova širina.
+    // Pokretni natpis: tekst, kad je prikazan i njegova širina; kratko obaveštenje (npr. dodato u queue).
     private string _title = string.Empty;
     private TimeSpan _titleShownAt;
     private float _titleWidth;
+    private string? _notice;
+    private TimeSpan _noticeUntil;
 
-    public MainForm(IPlayer player, ISettings settings, ISkin skin)
+    public MainForm(IPlayer player, ISettings settings, ISkin skin, TrackMetadataLoader metadata)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(skin);
+        ArgumentNullException.ThrowIfNull(metadata);
 
         _player = player;
         _settings = settings;
@@ -121,29 +120,36 @@ internal sealed class MainForm : Form
         Text = ProductTitle;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
+        AllowDrop = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
-        _adder = new TrackAdder(player, () => _playlistForm?.TargetPlaylistId);
-        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom);
+        _adder = new TrackAdder(player, metadata, () => _playlistForm?.TargetPlaylistId);
+        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action));
         _playlistForm.VisibleChanged += (_, _) => RefreshView();
         ApplyZoom();
 
-        var add = new ToolStripMenuItem(AddMenuText) { ShortcutKeyDisplayString = AddShortcutText };
-        add.Click += (_, _) => AddTracks();
-        var clear = new ToolStripMenuItem(ClearMenuText);
+        var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
+        add.Click += (_, _) => _adder.Add(this);
+        var clear = new ToolStripMenuItem("Clear all");
         clear.Click += (_, _) => _player.ClearAll();
-        _playlistItem = new ToolStripMenuItem(PlaylistMenuText) { ShortcutKeyDisplayString = PlaylistShortcutText };
+        _playlistItem = new ToolStripMenuItem(WithKey("Playlist editor", ShortcutAction.TogglePlaylistEditor));
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
-        _doubleSizeItem = new ToolStripMenuItem(DoubleSizeMenuText) { ShortcutKeyDisplayString = DoubleSizeShortcutText };
+        _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
-        var exit = new ToolStripMenuItem(ExitMenuText);
+        var shortcuts = new ToolStripMenuItem(WithKey("Keyboard shortcuts…", ShortcutAction.ShowShortcuts));
+        shortcuts.Click += (_, _) => ShortcutsDialog.Show(this);
+        var exit = new ToolStripMenuItem("Exit");
         exit.Click += (_, _) => Close();
 
         _menu = new ContextMenuStrip();
-        _menu.Items.AddRange([add, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), exit]);
+        _menu.Items.AddRange(
+        [
+            add, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), shortcuts,
+            new ToolStripSeparator(), exit,
+        ]);
 
         _refreshTimer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMilliseconds };
         _refreshTimer.Tick += (_, _) => RefreshView();
@@ -161,6 +167,49 @@ internal sealed class MainForm : Form
             var parameters = base.CreateParams;
             parameters.Style |= WsMinimizeBox | WsSysMenu;
             return parameters;
+        }
+    }
+
+    /// <summary>Kratko obaveštenje u natpisu (npr. pesma dodata u queue koji se ne vidi).</summary>
+    public void ShowNotice(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        _notice = text;
+        _noticeUntil = _clock.Elapsed + NoticeDuration;
+        RefreshView();
+    }
+
+    /// <summary>Izvršava prečicu; prozor plejliste ovde šalje one koje ne obrađuje sam. Vraća da li je izvršena.</summary>
+    public bool ExecuteShortcut(ShortcutAction action)
+    {
+        if (PlayerShortcuts.TryExecute(_player, _settings, action))
+        {
+            return true;
+        }
+
+        switch (action)
+        {
+            case ShortcutAction.VolumeUp:
+                ChangeVolume(VolumeStep);
+                return true;
+            case ShortcutAction.VolumeDown:
+                ChangeVolume(-VolumeStep);
+                return true;
+            case ShortcutAction.AddFiles:
+                _adder.Add(this);
+                return true;
+            case ShortcutAction.TogglePlaylistEditor:
+                TogglePlaylistWindow();
+                return true;
+            case ShortcutAction.ToggleDoubleSize:
+                ToggleDoubleSize();
+                return true;
+            case ShortcutAction.ShowShortcuts:
+                ShortcutsDialog.Show(this);
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -199,9 +248,23 @@ internal sealed class MainForm : Form
                 // Svoj meni i na naslovnoj traci; sa tastature (Shift+F10) stiže −1, pa meni ide u ugao prozora.
                 ShowMenu(m.LParam == new IntPtr(-1) ? PointToScreen(Point.Empty) : ToScreenPoint(m.LParam));
                 return;
+
+            case MovingRect.WmMoving:
+                // Lepljenje za ivice ekrana, i za prozor plejliste kad nije već zalepljen (tada se kreće zajedno).
+                var moving = MovingRect.Read(m.LParam);
+                var playlist = _playlistForm.Bounds;
+                Rectangle[] targets = _playlistForm.Visible && WindowSnap.GetDockSide(Bounds, playlist) == DockSide.None ? [playlist] : [];
+                MovingRect.Write(m.LParam, WindowSnap.Snap(moving, targets, Screen.FromRectangle(moving).WorkingArea));
+                break;
         }
 
         base.WndProc(ref m);
+    }
+
+    protected override void OnMove(EventArgs e)
+    {
+        base.OnMove(e);
+        FollowWithPlaylist(_lastBounds, _playlistForm.Bounds);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -233,6 +296,25 @@ internal sealed class MainForm : Form
         base.OnDeactivate(e);
         _isActive = false;
         RefreshView();
+    }
+
+    protected override void OnDragOver(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragOver(drgevent);
+        drgevent.Effect = DroppedFiles.HasFiles(drgevent.Data) ? DragDropEffects.Copy : DragDropEffects.None;
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragDrop(drgevent);
+
+        var paths = DroppedFiles.GetPaths(drgevent.Data);
+        if (paths.Count > 0)
+        {
+            _adder.PlayPaths(this, paths);
+        }
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -343,41 +425,19 @@ internal sealed class MainForm : Form
         ChangeVolume(Math.Sign(e.Delta) * VolumeStep);
     }
 
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-    {
-        if (TransportKeys.TryHandle(_player, _settings, keyData))
-        {
-            return true;
-        }
-
-        switch (keyData)
-        {
-            case Keys.L:
-                AddTracks();
-                break;
-            case Keys.Up:
-                ChangeVolume(VolumeStep);
-                break;
-            case Keys.Down:
-                ChangeVolume(-VolumeStep);
-                break;
-            case Keys.Control | Keys.D:
-                ToggleDoubleSize();
-                break;
-            case Keys.Alt | Keys.E:
-                TogglePlaylistWindow();
-                break;
-            default:
-                return base.ProcessCmdKey(ref msg, keyData);
-        }
-
-        return true;
-    }
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) =>
+        ExecuteShortcut(ShortcutCatalog.Find(keyData, ShortcutScope.MainWindow)) || base.ProcessCmdKey(ref msg, keyData);
 
     private static Point ToScreenPoint(IntPtr lParam)
     {
         var value = lParam.ToInt64();
         return new Point(unchecked((short)(value & LowWordMask)), unchecked((short)((value >> HighWordShift) & LowWordMask)));
+    }
+
+    private static string WithKey(string text, ShortcutAction action)
+    {
+        var key = ShortcutCatalog.GetKeyText(action);
+        return key.Length == 0 ? text : text + MenuKeySeparator + key;
     }
 
     private static string GetTrackTitle(PlayerSnapshot snapshot)
@@ -388,9 +448,9 @@ internal sealed class MainForm : Form
         }
 
         var name = TrackRowText.GetName(track);
-
-        return snapshot.Duration is { } duration && duration > TimeSpan.Zero
-            ? string.Format(CultureInfo.CurrentCulture, DurationTitleFormat, name, LcdTime.FormatDuration(duration))
+        var duration = snapshot.Duration ?? track.Duration;
+        return duration is { } known && known > TimeSpan.Zero
+            ? string.Format(CultureInfo.CurrentCulture, DurationTitleFormat, name, LcdTime.FormatDuration(known))
             : name;
     }
 
@@ -408,12 +468,29 @@ internal sealed class MainForm : Form
     private bool IsMoveArea(Point client) =>
         MainWindowLayout.HitTest(ToSkinPoint(client)) is MainWindowPart.None or MainWindowPart.TitleBar;
 
+    // Promena veličine (Ctrl+D) menja oba prozora; zalepljen prozor plejliste ostaje zalepljen na istoj strani.
     private void ApplyZoom()
     {
+        var oldMain = Bounds;
+        var oldPlaylist = _playlistForm.Bounds;
+
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
         ClientSize = new Size(MainWindowLayout.Size.Width * _zoom, MainWindowLayout.Size.Height * _zoom);
         _playlistForm.Zoom = _zoom;
+
+        FollowWithPlaylist(oldMain, oldPlaylist);
         Invalidate();
+    }
+
+    // Prozor plejliste koji je bio zalepljen uz stari položaj glavnog prozora prati njegov novi položaj i veličinu.
+    private void FollowWithPlaylist(Rectangle oldMain, Rectangle oldPlaylist)
+    {
+        var side = oldMain.IsEmpty ? DockSide.None : WindowSnap.GetDockSide(oldMain, oldPlaylist);
+        _lastBounds = Bounds;
+        if (side != DockSide.None)
+        {
+            _playlistForm.Location = WindowSnap.Reattach(side, oldMain, oldPlaylist, Bounds, _playlistForm.Size);
+        }
     }
 
     private void ToggleDoubleSize()
@@ -490,7 +567,7 @@ internal sealed class MainForm : Form
                 _player.Play();
                 break;
             case MainWindowPart.Pause:
-                TogglePause();
+                PlayerShortcuts.TogglePause(_player);
                 break;
             case MainWindowPart.Stop:
                 _player.Stop();
@@ -499,7 +576,7 @@ internal sealed class MainForm : Form
                 _player.Next();
                 break;
             case MainWindowPart.Eject:
-                AddTracks();
+                _adder.Add(this);
                 break;
             case MainWindowPart.Shuffle:
                 _player.SetShuffle(!_player.Snapshot.Modes.Shuffle);
@@ -513,12 +590,8 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void TogglePause() => TransportKeys.TogglePause(_player);
-
     private void ChangeVolume(float delta) =>
         _player.SetVolume(Math.Clamp(_player.Snapshot.Volume + delta, 0f, 1f));
-
-    private void AddTracks() => _adder.Add(this);
 
     private void OnPlayerStateChanged(object? sender, EventArgs e) => RefreshView();
 
@@ -546,7 +619,7 @@ internal sealed class MainForm : Form
 
         var snapshot = _player.Snapshot;
 
-        var windowTitle = snapshot.Track is { } track ? track.DisplayTitle + WindowTitleSeparator + ProductTitle : ProductTitle;
+        var windowTitle = snapshot.Track is { } track ? TrackRowText.GetName(track) + WindowTitleSeparator + ProductTitle : ProductTitle;
         if (!string.Equals(Text, windowTitle, StringComparison.Ordinal))
         {
             Text = windowTitle;
@@ -563,8 +636,12 @@ internal sealed class MainForm : Form
     private MainWindowState BuildState(PlayerSnapshot snapshot)
     {
         var now = _clock.Elapsed;
+        if (_notice is not null && now >= _noticeUntil)
+        {
+            _notice = null;
+        }
 
-        var title = GetDragTitle(snapshot) ?? GetTrackTitle(snapshot);
+        var title = GetDragTitle(snapshot) ?? _notice ?? GetTrackTitle(snapshot);
         if (!string.Equals(title, _title, StringComparison.Ordinal))
         {
             _title = title;
@@ -572,8 +649,8 @@ internal sealed class MainForm : Form
             _titleWidth = _skin.MeasureTitle(_measureGraphics, title);
         }
 
-        // Vrednost slajdera koji se vuče stoji mirno, ne klizi.
-        var titleOffset = _dragging == MainWindowPart.None
+        // Vrednost slajdera koji se vuče i obaveštenje stoje mirno, ne klize.
+        var titleOffset = _dragging == MainWindowPart.None && _notice is null
             ? Marquee.GetOffset(_titleWidth, MainWindowLayout.TitleText.Width, now - _titleShownAt)
             : 0;
 

@@ -109,6 +109,12 @@ public interface IPlayer
     /// <summary>Premešta plejlistu tako da posle izmene bude na poziciji <paramref name="toIndex"/> (redosled tranzicije).</summary>
     void MovePlaylist(PlaylistId playlistId, int toIndex);
 
+    /// <summary>
+    /// Novi podaci pesama sa istim Id-jem (metapodaci učitani u pozadini: naslov, izvođač, trajanje). Menjaju se u svim
+    /// plejlistama i u queue-u; izbor pesama i ono što svira se ne menjaju.
+    /// </summary>
+    void UpdateTracks(IReadOnlyList<Track> tracks);
+
     /// <summary>Briše sve pesme iz plejliste; pesma koja svira se završava, pa plejer staje ako nema drugih.</summary>
     void ClearPlaylist(PlaylistId playlistId);
 

@@ -78,6 +78,29 @@ public sealed class TabStripLayoutTests
     public void TabAt_FindsTab(int x, int expected) =>
         Assert.Equal(expected, TabStripLayout.TabAt([80, 80, 80], 1000, 0, x));
 
+    [Theory]
+    [InlineData(0, 5, 0)]
+    [InlineData(0, 100, 0)]
+    [InlineData(0, 130, 1)]
+    [InlineData(0, 300, 2)]
+    [InlineData(2, 5, 0)]
+    [InlineData(2, 100, 1)]
+    [InlineData(2, 230, 2)]
+    [InlineData(1, 200, 1)]
+    public void DropIndexAt_CountsOtherTabsLeftOfPoint(int dragIndex, int x, int expected) =>
+        Assert.Equal(expected, TabStripLayout.DropIndexAt([80, 80, 80], 0, x, dragIndex));
+
+    [Fact]
+    public void GetDropMarkerX_IsAtBoundaryBetweenOtherTabs()
+    {
+        int[] widths = [80, 80, 80];
+
+        Assert.Equal(0, TabStripLayout.GetDropMarkerX(widths, 0, 2, 0));
+        Assert.Equal(80, TabStripLayout.GetDropMarkerX(widths, 0, 2, 1));
+        Assert.Equal(161, TabStripLayout.GetDropMarkerX(widths, 0, 0, 1));
+        Assert.Equal(161 - 30, TabStripLayout.GetDropMarkerX(widths, 30, 0, 1));
+    }
+
     [Fact]
     public void TabAt_UsesOffset_AndIgnoresAddButtonArea()
     {

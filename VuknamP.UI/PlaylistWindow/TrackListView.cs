@@ -28,6 +28,8 @@ public sealed class TrackListView : Control
 
     private ImmutableArray<Track> _items = ImmutableArray<Track>.Empty;
     private TrackId? _currentId;
+    private IReadOnlyDictionary<TrackId, int> _queuePositions = new Dictionary<TrackId, int>();
+    private bool _isFileDragOver;
     private string _emptyText = string.Empty;
     private int _zoom = 1;
 
@@ -48,6 +50,7 @@ public sealed class TrackListView : Control
             ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable | ControlStyles.ResizeRedraw,
             true);
         TabStop = true;
+        AllowDrop = true;
     }
 
     /// <summary>Dvoklik ili Enter na pesmi.</summary>
@@ -63,6 +66,9 @@ public sealed class TrackListView : Control
     public event EventHandler<ContextMenuRequestedEventArgs>? ContextMenuRequested;
 
     public event EventHandler? SelectionChanged;
+
+    /// <summary>Fajlovi ili folderi prevučeni iz Explorera, sa mestom umetanja.</summary>
+    public event EventHandler<FilesDroppedEventArgs>? FilesDropped;
 
     /// <summary>Uvećanje: broj piksela ekrana po pikselu skina.</summary>
     [System.ComponentModel.Browsable(false)]
@@ -134,6 +140,18 @@ public sealed class TrackListView : Control
     }
 
     /// <summary>Pesma koja svira se crta isticanjem.</summary>
+    /// <summary>Mesta pesama u queue-u (od 1), za oznaku "[n]" iza naziva, kao u Winampu.</summary>
+    public void SetQueuePositions(IReadOnlyDictionary<TrackId, int> positions)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+
+        if (!ReferenceEquals(positions, _queuePositions))
+        {
+            _queuePositions = positions;
+            Invalidate();
+        }
+    }
+
     public void SetCurrent(TrackId? id)
     {
         if (_currentId != id)
@@ -192,7 +210,7 @@ public sealed class TrackListView : Control
 
         DrawRows(graphics, style, content);
 
-        if (_isDragging)
+        if (_isDragging || _isFileDragOver)
         {
             DrawDropMarker(graphics, style, content);
         }
@@ -478,7 +496,13 @@ public sealed class TrackListView : Control
                 Math.Max(0, row.Width - DurationColumnWidth - (2 * TextInset) - NumberColumnPadding),
                 row.Height);
 
-            _skin.DrawListText(graphics, TrackRowText.GetLabel(i, track), labelArea, color, ListTextAlignment.Left);
+            var label = TrackRowText.GetLabel(i, track);
+            if (_queuePositions.TryGetValue(track.Id, out var queuePosition))
+            {
+                label = TrackRowText.AppendQueuePosition(label, queuePosition);
+            }
+
+            _skin.DrawListText(graphics, label, labelArea, color, ListTextAlignment.Left);
             _skin.DrawListText(graphics, TrackRowText.GetDuration(track), durationArea, color, ListTextAlignment.Right);
 
             if (i == _selection.CaretIndex && Focused)
@@ -487,6 +511,59 @@ public sealed class TrackListView : Control
                 pen.DashPattern = [CaretDashLength, CaretDashLength];
                 graphics.DrawRectangle(pen, row.X, row.Y, row.Width - 1, row.Height - 1);
             }
+        }
+    }
+
+    protected override void OnDragOver(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragOver(drgevent);
+
+        if (!DroppedFiles.HasFiles(drgevent.Data))
+        {
+            drgevent.Effect = DragDropEffects.None;
+            return;
+        }
+
+        drgevent.Effect = DragDropEffects.Copy;
+        var y = ToSkinPoint(PointToClient(new Point(drgevent.X, drgevent.Y))).Y - PlaylistWindowLayout.FrameThickness;
+        if (y < PlaylistWindowLayout.RowHeight / 2)
+        {
+            _viewport.ScrollBy(-1);
+        }
+        else if (y >= _viewport.ViewportHeight - (PlaylistWindowLayout.RowHeight / 2))
+        {
+            _viewport.ScrollBy(1);
+        }
+
+        var dropIndex = _viewport.InsertIndexAt(y);
+        if (!_isFileDragOver || dropIndex != _dropIndex)
+        {
+            _isFileDragOver = true;
+            _dropIndex = dropIndex;
+            Invalidate();
+        }
+    }
+
+    protected override void OnDragLeave(EventArgs e)
+    {
+        base.OnDragLeave(e);
+        _isFileDragOver = false;
+        Invalidate();
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragDrop(drgevent);
+
+        _isFileDragOver = false;
+        Invalidate();
+
+        var paths = DroppedFiles.GetPaths(drgevent.Data);
+        if (paths.Count > 0)
+        {
+            FilesDropped?.Invoke(this, new FilesDroppedEventArgs(paths, _dropIndex));
         }
     }
 

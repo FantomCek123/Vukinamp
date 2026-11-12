@@ -70,7 +70,7 @@ public abstract class SettingDefinition<T> : ISettingDefinition<T>
         value is T typed
             ? Validate(typed)
             : SettingValidation.Invalid(
-                string.Create(CultureInfo.InvariantCulture, $"Vrednost mora biti tipa {typeof(T).Name}."));
+                string.Create(CultureInfo.InvariantCulture, $"The value must be of type {typeof(T).Name}."));
 
     bool ISettingDefinition.TryReadJson(JsonElement element, out object? value)
     {

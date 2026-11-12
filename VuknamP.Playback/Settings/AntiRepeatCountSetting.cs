@@ -10,13 +10,13 @@ public sealed class AntiRepeatCountSetting : IntegerSetting
         : base(
             key: "shuffle.antiRepeatCount",
             group: SettingGroups.RepeatAndErrors,
-            displayName: "Zaštita od ponavljanja",
+            displayName: "Anti-repeat",
             defaultValue: TrackOrderOptions.DefaultAntiRepeatCount,
             min: TrackOrderOptions.MinAntiRepeatCount,
             max: TrackOrderOptions.MaxAntiRepeatCount,
-            description: "Poslednjih toliko odsviranih pesama ne može odmah na početak novog ciklusa. 0 isključuje pravilo.",
+            description: "The last this many played tracks cannot start a new shuffle cycle right away. 0 turns the rule off.",
             order: 10,
-            unit: "pesama")
+            unit: "tracks")
     {
     }
 

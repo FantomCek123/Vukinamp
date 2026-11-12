@@ -1,0 +1,24 @@
+namespace VuknamP.UI.Shortcuts;
+
+/// <summary>Radnja koju prečica pokreće. <see cref="None"/> je opis koji prozor obrađuje sam (miš, kretanje kroz listu).</summary>
+public enum ShortcutAction
+{
+    None,
+    Previous,
+    Play,
+    Pause,
+    Stop,
+    Next,
+    SeekBackward,
+    SeekForward,
+    VolumeUp,
+    VolumeDown,
+    AddFiles,
+    TogglePlaylistEditor,
+    ToggleDoubleSize,
+    ShowShortcuts,
+    Enqueue,
+    PlayNext,
+    NextPlaylist,
+    PreviousPlaylist,
+}

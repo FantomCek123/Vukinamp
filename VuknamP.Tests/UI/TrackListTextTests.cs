@@ -34,29 +34,44 @@ public sealed class TrackListTextTests
     }
 
     [Fact]
-    public void Summary_NoSelection_ShowsCountAndTotal()
-    {
-        Track[] tracks = [Song("a") with { Duration = TimeSpan.FromMinutes(3) }, Song("b") with { Duration = TimeSpan.FromMinutes(4) }];
+    public void AppendQueuePosition_AddsNumberInBrackets() => Assert.Equal("3. pesma [1]", TrackRowText.AppendQueuePosition("3. pesma", 1));
 
-        Assert.Equal("Pesama: 2, 7:00", PlaylistSummary.Format(tracks, []));
+    [Fact]
+    public void Progress_NothingPlaying_IsZeroOfTotal()
+    {
+        Track[] tracks = [Song("a") with { Duration = TimeSpan.FromMinutes(30) }, Song("b") with { Duration = TimeSpan.FromMinutes(30) }];
+
+        Assert.Equal("00:00:00/01:00:00", PlaylistSummary.FormatProgress(tracks, -1, TimeSpan.FromMinutes(5)));
     }
 
     [Fact]
-    public void Summary_WithSelection_ShowsSelectedAndTotal()
+    public void Progress_SecondTrack_AddsEarlierTracksAndPosition()
     {
-        Track[] tracks = [Song("a") with { Duration = TimeSpan.FromMinutes(3) }, Song("b") with { Duration = TimeSpan.FromMinutes(4) }];
+        Track[] tracks =
+        [
+            Song("a") with { Duration = TimeSpan.FromSeconds(200) },
+            Song("b") with { Duration = TimeSpan.FromSeconds(300) },
+            Song("c") with { Duration = TimeSpan.FromSeconds(100) },
+        ];
 
-        Assert.Equal("Izabrano: 1 od 2, 4:00 / 7:00", PlaylistSummary.Format(tracks, [tracks[1]]));
+        Assert.Equal("00:03:35/00:10:00", PlaylistSummary.FormatProgress(tracks, 1, TimeSpan.FromSeconds(15.9)));
     }
 
     [Fact]
-    public void Summary_UnknownDuration_AddsPlus()
+    public void Progress_PositionPastDuration_IsClamped_AndUnknownDurationCountsZero()
     {
-        Track[] tracks = [Song("a") with { Duration = TimeSpan.FromMinutes(3) }, Song("b")];
+        Track[] tracks = [Song("a") with { Duration = TimeSpan.FromSeconds(60) }, Song("b")];
 
-        Assert.Equal("Pesama: 2, 3:00+", PlaylistSummary.Format(tracks, []));
+        Assert.Equal("00:01:00/00:01:00", PlaylistSummary.FormatProgress(tracks, 0, TimeSpan.FromSeconds(90)));
+        Assert.Equal("00:01:30/00:01:00", PlaylistSummary.FormatProgress(tracks, 1, TimeSpan.FromSeconds(30)));
     }
 
     [Fact]
-    public void Summary_Empty_IsZero() => Assert.Equal("Pesama: 0, 0:00", PlaylistSummary.Format([], []));
+    public void FormatClock_AlwaysHoursMinutesSeconds()
+    {
+        Assert.Equal("00:00:00", PlaylistSummary.FormatClock(TimeSpan.Zero));
+        Assert.Equal("00:00:00", PlaylistSummary.FormatClock(TimeSpan.FromSeconds(-3)));
+        Assert.Equal("01:02:03", PlaylistSummary.FormatClock(new TimeSpan(1, 2, 3)));
+        Assert.Equal("123:00:59", PlaylistSummary.FormatClock(TimeSpan.FromHours(123) + TimeSpan.FromSeconds(59.99)));
+    }
 }

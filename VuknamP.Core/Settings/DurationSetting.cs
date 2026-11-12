@@ -42,7 +42,7 @@ public abstract class DurationSetting : SettingDefinition<TimeSpan>, IDurationSe
             : SettingValidation.Invalid(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Vrednost mora biti između {Min.ToString(DisplayFormat, CultureInfo.InvariantCulture)} i {Max.ToString(DisplayFormat, CultureInfo.InvariantCulture)}."));
+                    $"The value must be between {Min.ToString(DisplayFormat, CultureInfo.InvariantCulture)} and {Max.ToString(DisplayFormat, CultureInfo.InvariantCulture)}."));
 
     public override bool TryReadJson(JsonElement element, out TimeSpan value)
     {

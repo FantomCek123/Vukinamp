@@ -1,0 +1,59 @@
+using System.Windows.Forms;
+using VuknamP.UI.Shortcuts;
+
+namespace VuknamP.Tests.UI;
+
+public sealed class ShortcutCatalogTests
+{
+    [Fact]
+    public void EveryEntry_HasTextNameAndDescription()
+    {
+        foreach (var shortcut in ShortcutCatalog.All)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(shortcut.KeyText));
+            Assert.False(string.IsNullOrWhiteSpace(shortcut.Name));
+            Assert.False(string.IsNullOrWhiteSpace(shortcut.Description));
+        }
+    }
+
+    [Fact]
+    public void KeysWithActions_AreUniqueWithinEachWindow()
+    {
+        foreach (var scope in new[] { ShortcutScope.MainWindow, ShortcutScope.PlaylistEditor })
+        {
+            var keys = ShortcutCatalog.All
+                .Where(shortcut => shortcut.Action != ShortcutAction.None)
+                .Where(shortcut => shortcut.Scope == ShortcutScope.Everywhere || shortcut.Scope == scope)
+                .Select(shortcut => shortcut.Keys)
+                .ToList();
+
+            Assert.Equal(keys.Count, keys.Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void EveryAction_HasAShortcut()
+    {
+        foreach (var action in Enum.GetValues<ShortcutAction>().Where(action => action != ShortcutAction.None))
+        {
+            Assert.NotEqual(string.Empty, ShortcutCatalog.GetKeyText(action));
+        }
+    }
+
+    [Theory]
+    [InlineData(Keys.X, ShortcutScope.MainWindow, ShortcutAction.Play)]
+    [InlineData(Keys.X, ShortcutScope.PlaylistEditor, ShortcutAction.Play)]
+    [InlineData(Keys.Up, ShortcutScope.MainWindow, ShortcutAction.VolumeUp)]
+    [InlineData(Keys.Up, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
+    [InlineData(Keys.Q, ShortcutScope.PlaylistEditor, ShortcutAction.Enqueue)]
+    [InlineData(Keys.Q, ShortcutScope.MainWindow, ShortcutAction.None)]
+    [InlineData(Keys.Alt | Keys.E, ShortcutScope.PlaylistEditor, ShortcutAction.TogglePlaylistEditor)]
+    [InlineData(Keys.Control | Keys.D, ShortcutScope.PlaylistEditor, ShortcutAction.ToggleDoubleSize)]
+    [InlineData(Keys.None, ShortcutScope.MainWindow, ShortcutAction.None)]
+    [InlineData(Keys.Delete, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
+    public void Find_UsesScope(Keys keys, ShortcutScope scope, ShortcutAction expected) =>
+        Assert.Equal(expected, ShortcutCatalog.Find(keys, scope));
+
+    [Fact]
+    public void GetKeyText_IsShownText() => Assert.Equal("Ctrl+D", ShortcutCatalog.GetKeyText(ShortcutAction.ToggleDoubleSize));
+}

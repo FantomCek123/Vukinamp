@@ -41,7 +41,7 @@ public abstract class IntegerSetting : SettingDefinition<int>, IIntegerSetting
         value >= Min && value <= Max
             ? SettingValidation.Valid
             : SettingValidation.Invalid(
-                string.Create(CultureInfo.InvariantCulture, $"Vrednost mora biti između {Min} i {Max}."));
+                string.Create(CultureInfo.InvariantCulture, $"The value must be between {Min} and {Max}."));
 
     public override bool TryReadJson(JsonElement element, out int value)
     {

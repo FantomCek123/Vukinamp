@@ -59,15 +59,75 @@ public sealed class NextTrackSelector
                 state with { History = state.History.MoveForward() });
         }
 
+        // Izbor određen pre dodavanja pesama u queue ima prednost, ako pesma još nije odsvirana u svojoj plejlisti.
+        if (TryUsePlan(request) is { } planned)
+        {
+            return planned;
+        }
+
         var auto = _autoSelector.SelectNext(
             new AutoTrackRequest(request.Playlists, request.Weights, state.Cycles, state.Credits, request.Modes),
             options);
 
-        var afterAuto = state with { Cycles = auto.Cycles, Credits = auto.Credits };
+        var afterAuto = state with { Cycles = auto.Cycles, Credits = auto.Credits, Planned = null };
 
-        return auto.Track is { } track
-            ? TrackSelection.NewTrack(track, TrackSelectionSource.Auto, afterAuto)
+        return auto is { Track: { } track, PlaylistId: { } playlistId }
+            ? TrackSelection.NewTrack(track, TrackSelectionSource.Auto, afterAuto, new PlannedTrack(track.Id, playlistId, auto.Credits))
             : TrackSelection.Nothing(afterAuto);
+    }
+
+    /// <summary>
+    /// Pamti automatski izbor koji bi sada došao (ako ga stanje već nema), da ostane sledeći posle pesama koje korisnik
+    /// dodaje u queue. Kontroler ovo zove kad queue dobije prvu pesmu. Bez istorije unapred i bez izbora ne menja ništa.
+    /// </summary>
+    /// <param name="request">Trenutni zahtev; queue u njemu se ne gleda.</param>
+    /// <param name="options">Opcije redosleda.</param>
+    /// <param name="known">Izbor već napravljen unapred (pesma učitana pre kraja trenutne), ako postoji; tada se ne bira ponovo.</param>
+    public TrackSelectionState Plan(NextTrackRequest request, TrackOrderOptions options, PlannedTrack? known = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(options);
+        Validate(request);
+
+        var state = request.State;
+        if (state.Planned is not null || state.History.CanGoForward)
+        {
+            return state;
+        }
+
+        if (known is not null)
+        {
+            return state with { Planned = known };
+        }
+
+        var auto = _autoSelector.SelectNext(
+            new AutoTrackRequest(request.Playlists, request.Weights, state.Cycles, state.Credits, request.Modes),
+            options);
+
+        return auto is { Track: { } track, PlaylistId: { } playlistId }
+            ? state with { Planned = new PlannedTrack(track.Id, playlistId, auto.Credits) }
+            : state;
+    }
+
+    private static TrackSelection? TryUsePlan(NextTrackRequest request)
+    {
+        var state = request.State;
+        if (state.Planned is not { } plan ||
+            !request.Playlists.TryGet(plan.PlaylistId, out var playlist) ||
+            !playlist.TryGetTrack(plan.TrackId, out var track) ||
+            state.Cycles.GetCycle(plan.PlaylistId).IsPlayed(plan.TrackId))
+        {
+            return null;
+        }
+
+        var consumed = state with
+        {
+            Cycles = state.Cycles.MarkPlayed(track.Id, request.Playlists, pickedFrom: plan.PlaylistId),
+            Credits = plan.CreditsAfter,
+            Planned = null,
+        };
+
+        return TrackSelection.NewTrack(track, TrackSelectionSource.Auto, consumed, plan);
     }
 
     /// <summary>
@@ -109,10 +169,12 @@ public sealed class NextTrackSelector
                 $"Plejlista {sourceId} nije u skupu ili ne sadrži pesmu {track.Id}.", nameof(fromPlaylist));
         }
 
+        // Ručni izbor menja tok puštanja, pa se plan iz vremena pre queue-a zaboravlja.
         var consumed = state with
         {
             Queue = state.Queue.Remove(track.Id),
             Cycles = state.Cycles.MarkPlayed(track.Id, playlists, fromPlaylist),
+            Planned = null,
         };
 
         return TrackSelection.NewTrack(track, TrackSelectionSource.Manual, consumed);

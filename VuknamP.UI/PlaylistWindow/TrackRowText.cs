@@ -9,6 +9,8 @@ public static class TrackRowText
 {
     private const string ArtistSeparator = " - ";
     private const string LabelSeparator = ". ";
+    private const string QueueOpen = " [";
+    private const string QueueClose = "]";
 
     /// <summary>Naziv pesme: izvođač i naslov kad su oba poznata, inače naslov za prikaz.</summary>
     public static string GetName(Track track)
@@ -23,6 +25,10 @@ public static class TrackRowText
     /// <summary>Red u listi: redni broj (od 1) i naziv.</summary>
     public static string GetLabel(int index, Track track) =>
         (index + 1).ToString(CultureInfo.CurrentCulture) + LabelSeparator + GetName(track);
+
+    /// <summary>Oznaka mesta u queue-u iza naziva, kao u Winampu: "3. Naziv [1]".</summary>
+    public static string AppendQueuePosition(string label, int position) =>
+        label + QueueOpen + position.ToString(CultureInfo.CurrentCulture) + QueueClose;
 
     /// <summary>Trajanje za desnu kolonu; prazno kad nije poznato.</summary>
     public static string GetDuration(Track track)

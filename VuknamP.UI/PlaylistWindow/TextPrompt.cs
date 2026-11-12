@@ -3,8 +3,8 @@ namespace VuknamP.UI.PlaylistWindow;
 /// <summary>Mali dijalog za unos jednog reda teksta (ime plejliste).</summary>
 internal static class TextPrompt
 {
-    private const string OkText = "U redu";
-    private const string CancelText = "Otkaži";
+    private const string OkText = "OK";
+    private const string CancelText = "Cancel";
     private const int ClientWidth = 340;
     private const int Margin = 12;
     private const int ButtonWidth = 80;

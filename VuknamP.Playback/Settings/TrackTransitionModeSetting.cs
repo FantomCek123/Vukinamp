@@ -10,14 +10,14 @@ public sealed class TrackTransitionModeSetting : ChoiceSetting<TrackTransitionMo
         : base(
             key: "sound.trackTransition",
             group: SettingGroups.Sound,
-            displayName: "Prelaz između pesama",
+            displayName: "Track transition",
             defaultValue: TrackTransitionOptions.DefaultMode,
             choices:
             [
-                SettingChoice.Of(TrackTransitionMode.Crossfade, "Crossfade (pretapanje)"),
-                SettingChoice.Of(TrackTransitionMode.Gapless, "Gapless (bez pauze)"),
+                SettingChoice.Of(TrackTransitionMode.Crossfade, "Crossfade"),
+                SettingChoice.Of(TrackTransitionMode.Gapless, "Gapless"),
             ],
-            description: "Crossfade stapa kraj pesme sa početkom sledeće; gapless ih nastavlja bez preklapanja i bez pauze.",
+            description: "Crossfade blends the end of a track into the start of the next; gapless joins them with no overlap and no silence.",
             order: 40)
     {
     }

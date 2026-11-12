@@ -121,7 +121,8 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - `Playlist` i `PlaylistSet` su nepromenljivi: izmena vraća novu instancu, pa UI i kontroler mogu bezbedno da dele referencu.
 
 **Queue i istorija:**
-- Queue je uvek vidljiv i može se ručno menjati (dodavanje, uklanjanje, premeštanje).
+- Queue se može ručno menjati (dodavanje, uklanjanje, premeštanje). U prozoru plejliste se podrazumevano ne prikazuje (podešavanje `playlist.showQueue` i stavka "Show queue" u meniju plejliste); i kad se ne vidi, pesme u queue-u u listi plejliste imaju oznaku mesta "[1]", "[2]"… (kao u Winampu), a dodavanje u queue se kratko javlja u natpisu glavnog prozora ("Queued: …").
+- Kad se queue isprazni, nastavlja se tačno ono što je bilo predodređeno pre dodavanja u queue: automatski izbor koji je tada već bio napravljen (učitan unapred) ili bi tada došao (`PlannedTrack`, vidi Implementaciju koraka 18, dopuna). Pesma puštena iz queue-a računa se kao odsvirana u svojoj plejlisti, pa se ne ponavlja dok ne prođu sve pesme.
 - Ručno dodata pesma ima prednost nad automatskim izborom i računa se kao odsvirana u svojoj plejlisti.
 - Istorija odsviranih pesama služi za Prev. Next posle Prev prvo ide unapred kroz istoriju, pa tek onda bira novu pesmu.
 - **Implementacija** (`VuknamP.Playback.Queueing`, `History` i `Selection`):
@@ -162,7 +163,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - Shuffle i Repeat su dugmad u glavnom prozoru i pamte se kao stanje.
 - Novo podešavanje je nova klasa definicije. UI ga prikazuje automatski.
 - **Implementacija** (`VuknamP.Core.Settings`, `VuknamP.Infrastructure.Settings`, `Paths` i `Files`; definicije u projektu funkcije):
-  - `ISettingDefinition` / `ISettingDefinition<T>`: ključ, grupa (`SettingGroup`; poznate su u `SettingGroups`), naziv i opis (srpski), redosled u grupi, vrsta (`SettingValueKind`), podrazumevana vrednost, `Validate`, i JSON oblik (`TryReadJson`, `WriteJson`), pa nova vrsta ne menja store. `IsEnabled(valueOf)` kaže da li podešavanje ima uticaja uz vrednosti drugih (podrazumevano da; dužina crossfade-a uz Gapless nema); UI tada gasi kontrolu, a dijalog može da prosledi i neprimenjene vrednosti. Skraćenica `settings.IsEnabled(definicija)` čita trenutne vrednosti. Gotove apstraktne vrste: `BooleanSetting`, `IntegerSetting` (opseg, korak, jedinica), `DurationSetting` (opseg, korak; u JSON-u broj sekundi), `ChoiceSetting<TEnum>` (ponuđene vrednosti; u JSON-u ime). UI za opseg, korak i izbore čita `IIntegerSetting`, `IDurationSetting`, `IChoiceSetting`. Konkretno podešavanje je `sealed` klasa sa statičkim `Instance`; konstruktor proverava da je podrazumevana vrednost ispravna.
+  - `ISettingDefinition` / `ISettingDefinition<T>`: ključ, grupa (`SettingGroup`; poznate su u `SettingGroups`), naziv i opis (na engleskom, kao sav tekst koji korisnik vidi; odluka posle koraka 18), redosled u grupi, vrsta (`SettingValueKind`), podrazumevana vrednost, `Validate`, i JSON oblik (`TryReadJson`, `WriteJson`), pa nova vrsta ne menja store. `IsEnabled(valueOf)` kaže da li podešavanje ima uticaja uz vrednosti drugih (podrazumevano da; dužina crossfade-a uz Gapless nema); UI tada gasi kontrolu, a dijalog može da prosledi i neprimenjene vrednosti. Skraćenica `settings.IsEnabled(definicija)` čita trenutne vrednosti. Gotove apstraktne vrste: `BooleanSetting`, `IntegerSetting` (opseg, korak, jedinica), `DurationSetting` (opseg, korak; u JSON-u broj sekundi), `ChoiceSetting<TEnum>` (ponuđene vrednosti; u JSON-u ime). UI za opseg, korak i izbore čita `IIntegerSetting`, `IDurationSetting`, `IChoiceSetting`. Konkretno podešavanje je `sealed` klasa sa statičkim `Instance`; konstruktor proverava da je podrazumevana vrednost ispravna.
   - Ključ je stabilan (`transition.duration`): segmenti od slova i cifara, počinju malim slovom, odvojeni tačkom. Njegova promena bi korisniku izgubila vrednost.
   - `SettingsCatalog` je skup svih definicija (jedinstveni ključevi, grupa opisana svuda isto), poređan po grupi, redosledu i ključu. Composition root ga sastavlja iz `PlaybackSettings.All` i listi ostalih projekata; UI iz njega gradi dijalog.
   - `ISettings` (Core): `GetValue<T>`, `GetValueObject`, `Apply` i `Changed`. Skraćenice `Set`, `Reset`, `ResetAll` su ekstenzije. `Apply` je sve ili ništa: ako je bar jedna vrednost neispravna, ne primenjuje se nijedna, a `SettingsApplyResult.Errors` navodi koje i zašto (neispravna vrednost nije izuzetak). Vrednost jednaka trenutnoj nije promena. Jedna primena daje jedno obaveštenje `SettingsChangedEventArgs` sa stvarnim promenama (staro i novo).
@@ -174,7 +175,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 
 **Integracija sa Windowsom:**
 - Multimedijalni tasteri (Play/Pause, Next, Prev, Stop) i tasteri na slušalicama rade i kad prozor nije u fokusu. Windows medijske kontrole (System Media Transport Controls) i overlay glasnoće prikazuju naslov i izvođača.
-- Prevlačenje fajlova i foldera: u glavni prozor (pušta odmah) ili u playlist prozor (dodaje u plejlistu).
+- Prevlačenje fajlova i foldera: u glavni prozor (dodaje u izabranu plejlistu i odmah pušta prvu), u listu plejliste (umeće na mesto gde je pušteno), na karticu plejliste (dodaje na kraj te plejliste) ili u queue (dodaje u queue). Urađeno u dopuni koraka 18, ranije od koraka 27.
 - "Open with": dvoklik na podržan fajl otvara ga u plejeru (povezivanje tipova fajlova se uključuje u podešavanjima). Putanje stižu kao argumenti komandne linije.
 - Samo jedna instanca programa: drugo pokretanje šalje putanje postojećem prozoru i izdiže ga.
 - Tray ikona sa menijem (Play/Pause, Next, Prev, Izlaz). Minimizovanje u tray, a zatvaranje prozora može (podešavanje) da ostavi plejer da svira.
@@ -206,7 +207,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - Prenosivi režim: ako pored programa postoji fajl `VuknamP.portable`, podešavanja, sesija, keš, alati i logovi su u folderu programa (radi i sa USB-a). Inače su u `%LOCALAPPDATA%\VuknamP`.
 - Dugme "Sačuvaj log" izvozi dijagnostiku u jedan fajl.
 
-**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi odeljak 11), vizuelizacija, editovanje tagova, Last.fm, video. Arhitektura ne sme da ih blokira.
+**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi odeljak 11), vizuelizacija, editovanje tagova, Last.fm. Video (slika iz MP4) je dodat u plan kao koraci 33–34 (zahtev korisnika posle koraka 18). Arhitektura ne sme da ih blokira.
 
 ## 3. Izgled
 - **Klasičan Winamp:** mali glavni prozor sa LCD prikazom, playlist prozor, dugmad Prev/Play/Pause/Stop/Next/Eject, Shuffle i Repeat, slajderi za glasnoću i balans.
@@ -231,7 +232,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | UI | WinForms, custom-drawn kontrole | Klasičan izgled, mali overhead |
 | Audio jezgro | NAudio 2.x (`NAudio.Core`, `NAudio.Wasapi`, sada 2.4.0) | WASAPI izlaz, Media Foundation dekoderi |
 | Formati | Media Foundation (MP3, WAV, AAC/M4A, audio iz MP4, FLAC na Windows 10/11) | Bez dodatnih paketa. Test FLAC-a prolazi (korak 11), pa `NAudio.Flac` nije potreban |
-| Metapodaci | TagLibSharp (LGPL-2.1) | Naslov i izvođač za LCD i plejlistu |
+| Metapodaci | TagLibSharp 2.3.0 (LGPL-2.1, nepromenjena biblioteka) | Naslov, izvođač i trajanje za LCD i plejlistu (od dopune koraka 18) |
 | YouTube | `yt-dlp` + Deno kao spoljni procesi | yt-dlp od novembra 2025. za YouTube traži JavaScript runtime |
 | Plejliste | Sopstveni M3U čitač/pisač | Standardan format, bez zavisnosti |
 | Podešavanja | JSON, typed definicije | Lako dodavanje |
@@ -387,7 +388,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Test projekat sada referencira UI (`UseWindowsForms`, bez WinForms globalnih using-a): testovi rasporeda (sve unutar prozora, kontrole se ne preklapaju, `HitTest`), `LcdTime`, `SliderGeometry`, `Marquee` i crtanja ugrađenim skinom u sliku (svi delovi i stanja, upaljeni i prazni LCD segmenti, minus, traka bez klizača).
 - Ručno proveriti: pomeranje prozora, minimizovanje i vraćanje preko trake zadataka, meni desnim klikom, sve tastere, vučenje slajdera i trake pozicije, izgled na 100 % i 150 % DPI.
 
-**Implementacija do sada (korak 18, prozor plejliste):**
+**Implementacija do sada (korak 18, prozor plejliste; izgled, queue i tekstovi su izmenjeni u dopuni ispod):**
 - `IPlayer` je dobio komande za uređivanje, koje idu preko reda komandi kontrolera (zato ne gaze jedna drugu, za razliku od `SetPlaylists` sa starim snimkom): `RemoveTracks`, `MoveTracks(plejlista, pesme, insertIndex)`, `MoveTracksInQueue`, `AddPlaylist`, `RemovePlaylist`, `RenamePlaylist`, `MovePlaylist` (redosled plejlisti je redosled tranzicije). `insertIndex` je mesto u listi pre izmene: pesme idu ispred pesme koja je bila na tom mestu (dužina liste znači na kraj), a njihov međusobni redosled ostaje onaj iz liste, ne redosled izbora. Pesma koja se uklanja iz plejliste a svira, svira do kraja. Nepoznata plejlista se ignoriše (log), a neispravan argument baca izuzetak odmah. Nova podrška: `UniqueTrackList.RemoveRange` i `MoveRange` (isto u `Playlist` i `PlayQueue`).
 - `PlaylistForm` (`VuknamP.UI.PlaylistWindow`): prozor bez okvira u istom sloju skina i uvećanju kao glavni; menja se samo desna i donja ivica. Sadrži kartice plejlisti (`PlaylistTabStrip`: "1 Ime", redosled kartica = redosled tranzicije, "+" pravi novu, dvoklik preimenuje, desni klik meni, točkić pomera traku kad kartice ne staju), listu pesama izabrane plejliste, queue (uvek vidljiv, 4 reda, dugme "Očisti") i dugmad Dodaj…, Ukloni, U red i meni "Lista ▾" (nova, preimenuj, ukloni, pomeri ulevo i udesno, učitaj iz M3U, sačuvaj kao M3U, isprazni). Zbirni red: "Pesama: N, trajanje", a uz izbor "Izabrano: n od N, trajanje / ukupno" ("+" iza trajanja kad neka pesma nema poznato trajanje).
 - `TrackListView` je virtuelna lista (crta samo vidljive redove; plejlista od 10.000 pesama otvara se odmah), zajednička za plejlistu i queue. Izbor mišem (Ctrl, Shift) i tastaturom (strelice, PgUp/PgDn, Home/End, Shift za raspon, Ctrl+A), dvoklik ili Enter pušta (`PlayTrack`; iz plejliste sa njenim Id-jem), Delete uklanja, prevlačenje izabranih menja mesto (isto Alt+gore i dole za jedno mesto), traka za pomeranje, točkić. Lista ništa ne menja sama: javlja događaje (`ItemActivated`, `DeleteRequested`, `MoveRequested`, `ContextMenuRequested`), a prozor ih pretvara u komande plejeru. Izbor se pamti po `TrackId` (`ListSelection`), pa preživi izmene liste; kad se izabrane pesme uklone, bira se red na mestu kursora, da uzastopno brisanje radi. Geometrija (prvi red, red ispod tačke, mesto umetanja, klizač) je u čistoj klasi `ListViewport`, raspored prozora u `PlaylistWindowLayout` (minimum 275×148, podrazumevano 275×232; lista upija promenu visine, queue ima stalnu), a kartice u `TabStripLayout`.
@@ -398,6 +399,18 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Odluke: prozor je običan prozor u vlasništvu glavnog (kreće se i minimizuje sa njim), ali nije zalepljen za njega (pamćenje položaja i veličine je korak 29). Sortiranje, pretraga i filter ostaju za korak 31. Poslednju plejlistu je nemoguće ukloniti iz menija (glavni prozor i "Dodaj…" traže bar jednu). Prevlačenje fajlova iz Explorera je korak 27.
 - Testovi: komande kontrolera (uklanjanje, premeštanje, redosled uz `AddTracks`, queue, plejliste, nepoznata plejlista, neispravni argumenti), `RemoveRange` i `MoveRange`, izbor (`ListSelection`), `ListViewport`, raspored i pogodak prozora, kartice, tekst reda i zbirni red, crtanje novih delova skina u sliku (i PL dugme u glavnom prozoru).
 - Ručno proveriti: otvaranje i zatvaranje prozora (PL dugme, Alt+E), prevlačenje izabranih pesama i Alt+strelice, desni klik meniji, rad sa više plejlisti i redosled kartica, uvećanje (Ctrl+D) i promenu veličine prozora plejliste, učitavanje i čuvanje M3U, izgled na 100 % i 150 % DPI, lista od više hiljada pesama.
+
+**Implementacija do sada (korak 18, dopuna posle probe):**
+- Queue i plan: `PlannedTrack` (Id pesme, Id plejliste, krediti posle tog izbora) je `TrackSelectionState.Planned` (ne čuva se u sesiji). Kad queue dobije prvu pesmu, kontroler pamti sledeći automatski izbor: onaj već učitan unapred (`StartRequest.Plan`, isti kao `TrackSelection.Plan`), a ako ga nema, `NextTrackSelector.Plan` ga izračuna (isti izbor kao da queue-a nema). Posle queue-a i istorije unapred, `SelectNext` pušta planiranu pesmu ako je još neodsvirana u svojoj plejlisti (sidro i krediti kao da je tada izabrana); inače bira normalno. Plan se zaboravlja posle ručnog izbora, promene Shuffle/Repeat, reseta, skoka i postavljanja tranzicije, "Clear all", i kad pesma ili plejlista nestane (`Reconcile`). Bez shuffle-a je redosled bio tačan i ranije; plan ispravlja shuffle, gde se posle queue-a birala nova nasumična pesma.
+- Metapodaci (deo koraka 21 urađen ranije): `TrackMetadata` i `ITrackMetadataReader` (Core, `VuknamP.Core.Metadata`); `TagLibMetadataReader` (Sources: naslov, izvođač ili izvođač albuma, trajanje iz zaglavlja); `TrackMetadataLoader` (Sources) čita dodate lokalne pesme u pozadini, jednu po jednu, i šalje izmene u grupama do 100 (`IPlayer.UpdateTracks`). Pesme se odmah pojave sa imenom fajla, a naslov i trajanje stignu kasnije; ista pesma se ne čita dvaput dok čeka. `UpdateTracks` menja pesme u plejlistama i queue-u (`UniqueTrackList.UpdateRange`) i ne dira izbor ni pripremljenu pesmu; prikaz trenutne pesme uzima najnovije podatke iz plejliste ili queue-a.
+- Uvoz putanja: `PathTrackImporter` (Sources) za prevučene fajlove i foldere i za dijalog "Add": podržani fajlovi i folderi (bez podfoldera), prirodan redosled, nepodržano se preskače, nečitljiv folder se prijavljuje. `TrackAdder` (UI) dodaje u plejlistu (na mesto prevlačenja: `AddTracks` pa `MoveTracks`), u queue, ili dodaje i pušta (glavni prozor), i šalje pesme na čitanje metapodataka.
+- Prozor plejliste: dugmad sa simbolima (`SkinGlyph`: +, −, u queue, meni, × za pražnjenje queue-a; `ISkin.DrawGlyphButton`, umesto `DrawTextButton`) i tooltip sa nazivom i prečicom; kartice se prevlače mišem (`PlaylistTabStrip.MoveRequested` → `MovePlaylist`; `TabStripLayout.DropIndexAt`, `GetDropMarkerX`); pozadina trake kartica se crta (`ISkin.DrawWindowBackground`; ranije je ostajala bela). Queue je opcion (`ShowQueueSetting`, `UiSettings.All` u katalogu; `PlaylistWindowLayout.Compute(size, showQueue)`, bez queue-a lista ide do dugmadi). Meni plejliste ima i "Remove from queue" za izabrane pesme i "Keyboard shortcuts…".
+- Vreme plejliste kao u Winampu (`PlaylistSummary.FormatProgress`): `HH:MM:SS/HH:MM:SS`, proteklo je zbir trajanja pesama pre trenutne i položaj u njoj (samo kad trenutna pesma pripada prikazanoj plejlisti); nepoznato trajanje se računa kao 0 (ranije "+" na kraju, što je zbunjivalo). Osvežava se tajmerom (250 ms), a crta kad se tekst promeni.
+- Lepljenje prozora (`VuknamP.UI.Windows`): `WindowSnap.Snap` (ivice drugih prozora spolja i poravnate, ivice radne površine iznutra, na 10 px; preko `WM_MOVING`), `GetDockSide` (prozori se dodiruju) i `Reattach` (zalepljen prozor prati glavni pri pomeranju i pri Ctrl+D; pomak duž ivice se menja srazmerno). Razdvojeni prozori se ponovo lepe kad se prinesu jedan drugom.
+- Prečice: `ShortcutCatalog` (UI, `VuknamP.UI.Shortcuts`) je jedini spisak tastera i radnji mišem (naziv, objašnjenje, gde radi); prozori iz njega biraju radnju (`Find`), meniji prikazuju taster (`GetKeyText`), a dijalog "Keyboard shortcuts" (F1 i meni) pravi spisak po prozorima. Zajedničke radnje plejera su u `PlayerShortcuts` (ranije `TransportKeys`). Prozor plejliste šalje glavnom radnje koje ne obrađuje sam (npr. Ctrl+D). U koraku 19 spisak prečica ide i u dijalog podešavanja kao posebna strana.
+- Glavni prozor: minimizuj je odmah pored X (254,3); meni na engleskom (Add files or folder…, Clear all, Playlist editor, Double size, Keyboard shortcuts…, Exit); prevučeni fajlovi se puštaju odmah; kratka obaveštenja u natpisu (`ShowNotice`, 2,5 s).
+- Testovi: plan posle queue-a (bez shuffle-a, uz shuffle sa učitanom i bez učitane sledeće pesme, ručni izbor), `UpdateTracks`, `UpdateRange`, `PathTrackImporter`, metapodaci (TagLib na WAV-u, loader sa lažnim čitačem: grupe, bez dupliranja), `WindowSnap`, `ShortcutCatalog`, raspored sa i bez queue-a, prevlačenje kartica, vreme plejliste, simboli dugmadi, minimizuj pored X.
+- Ručno proveriti: queue uz shuffle (posle queue-a ide pesma koja je bila na redu), prevlačenje fajlova i foldera u oba prozora i na karticu, lepljenje i odvajanje prozora, Ctrl+D sa zalepljenim prozorom (ispod i desno), prevlačenje kartica, vreme plejliste dok svira, prikaz i skrivanje queue-a, F1, učitavanje naslova i trajanja za veliki folder.
 
 ## 7. YouTube preko yt-dlp
 
@@ -412,6 +425,8 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 ## 8. Konvencije
 - Identifikatori, nazivi klasa i metoda: **engleski**.
+- Sav tekst koji korisnik vidi (meniji, dugmad, opisi, poruke, nazivi i opisi podešavanja, greške validacije podešavanja): **engleski**, standardni izrazi klasičnih plejera (Add, Remove, Queue, Playlist editor, Double size…), da se ne zbune ljudi navikli na Winamp. Logovi i izuzeci za programera ostaju na srpskom.
+- Dugmad u prozorima su sa simbolima (skin ih crta vektorski), ne sa slovima; naziv i prečica su u opisu koji iskače (tooltip) i u meniju.
 - Komentari: kratki, na **srpskom**, samo gde pomažu razumevanju (zašto, ne šta).
 - Nullable reference types uključeni. Prazna kolekcija umesto `null`.
 - Async za I/O (yt-dlp, čitanje foldera, keš). Audio nit bez alokacija i bez blokiranja.
@@ -460,7 +475,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 20. Vraćanje i čuvanje sesije.
 
 **Faza 4: izvori**
-21. Uvoz foldera i metapodaci (uvoz foldera bez podfoldera već postoji, iz dopune koraka 14; ovde se dodaju metapodaci i `ITrackImporter`).
+21. `ITrackImporter` (uvoz foldera bez podfoldera postoji od dopune koraka 14, uvoz putanja i čitanje metapodataka od dopune koraka 18); ovde ostaju zajednički interfejs uvoza, čitanje metapodataka pri vraćanju sesije i eventualni keš metapodataka.
 22. yt-dlp: tool manager, process runner, greške. Testovi.
 23. YouTube uvoz, resolver i keš.
 24. Učvršćivanje: logovanje u fajl, poruke o greškama.
@@ -468,12 +483,16 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 **Faza 5: dodatne funkcije**
 25. Upravljanje tranzicijom u UI-ju: dugme sa stanjem, prozor "Svojstva tranzicije" (trajanje, naglost, tip krive, grafikon, Resetuj, Pauziraj, Preskoči, slajder vremena).
 26. Multimedijalni tasteri i Windows medijske kontrole (SMTC).
-27. Prevlačenje fajlova, "Open with", samo jedna instanca.
+27. "Open with" i samo jedna instanca (prevlačenje fajlova je urađeno u dopuni koraka 18).
 28. Izbor audio uređaja i povratak na podrazumevani.
 29. Zapamćeno stanje: glasnoća, balans, prozor, pozicija u poslednjoj pesmi.
 30. Tray, minimizovanje, uvek na vrhu, mute, sleep timer, sprečavanje spavanja, naslov i dugmad na traci zadataka.
 31. Pretraga, filter i sortiranje u plejlisti, virtuelna lista za velike plejliste.
 32. Distribucija: self-contained izdanje, prenosivi režim, dugme "Sačuvaj log".
+
+**Faza 6: video (zahtev posle koraka 18)**
+33. Video iz MP4: dekodovanje slike preko Media Foundation (hardversko dekodovanje gde postoji), sinhronizacija po poziciji zvuka (zvuk ostaje glavni sat, pa crossfade, normalizacija i seek rade kao do sada), prikaz okvira u video prozoru. Testovi sinhronizacije na sintetičkom videu.
+34. Video prozor: lepi se uz ostale prozore, menja veličinu, ceo ekran (dvoklik, Esc), pri crossfade-u se slika pretapa; podešavanja (prikazuj video, uvek na vrhu). Posle ovoga se ponovi izdanje iz koraka 32.
 
 ## 11. Kasnije (nije blokirajuće)
 - Odsecanje enkoderskog delay-a za pravi gapless.

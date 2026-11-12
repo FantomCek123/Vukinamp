@@ -47,7 +47,7 @@ public abstract class ChoiceSetting<T> : SettingDefinition<T>, IChoiceSetting
     public override SettingValidation Validate(T value) =>
         Choices.Any(choice => value.Equals(choice.Value))
             ? SettingValidation.Valid
-            : SettingValidation.Invalid("Vrednost nije među ponuđenim.");
+            : SettingValidation.Invalid("The value is not one of the offered choices.");
 
     public override bool TryReadJson(JsonElement element, out T value)
     {

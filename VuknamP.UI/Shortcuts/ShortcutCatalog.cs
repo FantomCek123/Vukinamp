@@ -1,0 +1,70 @@
+namespace VuknamP.UI.Shortcuts;
+
+/// <summary>
+/// Sve prečice i radnje mišem na jednom mestu: prozori iz njega biraju radnju za taster, a dijalog "Keyboard
+/// shortcuts" iz njega pravi spisak, pa spisak uvek odgovara stvarnom ponašanju. Tasteri su kao u Winampu.
+/// </summary>
+public static class ShortcutCatalog
+{
+    public static IReadOnlyList<ShortcutInfo> All { get; } =
+    [
+        new(Keys.Z, "Z", "Previous", "Plays the previous track from the history.", ShortcutScope.Everywhere, ShortcutAction.Previous),
+        new(Keys.X, "X", "Play", "Plays, or resumes a paused track.", ShortcutScope.Everywhere, ShortcutAction.Play),
+        new(Keys.C, "C", "Pause", "Pauses the playing track; pressed again, resumes it.", ShortcutScope.Everywhere, ShortcutAction.Pause),
+        new(Keys.V, "V", "Stop", "Stops playback; Play starts the same track from the beginning.", ShortcutScope.Everywhere, ShortcutAction.Stop),
+        new(Keys.B, "B", "Next", "Plays the next track: queue first, then the playlists.", ShortcutScope.Everywhere, ShortcutAction.Next),
+        new(Keys.Left, "Left", "Seek backward", "Seeks back by the seek step (Settings, default 5 seconds).", ShortcutScope.Everywhere, ShortcutAction.SeekBackward),
+        new(Keys.Right, "Right", "Seek forward", "Seeks forward by the seek step.", ShortcutScope.Everywhere, ShortcutAction.SeekForward),
+        new(Keys.L, "L", "Add files", "Opens the Add dialog: pick files, or open a folder and click Open.", ShortcutScope.Everywhere, ShortcutAction.AddFiles),
+        new(Keys.Alt | Keys.E, "Alt+E", "Playlist editor", "Shows or hides the playlist editor.", ShortcutScope.Everywhere, ShortcutAction.TogglePlaylistEditor),
+        new(Keys.Control | Keys.D, "Ctrl+D", "Double size", "Switches both windows between normal and double size.", ShortcutScope.Everywhere, ShortcutAction.ToggleDoubleSize),
+        new(Keys.F1, "F1", "Keyboard shortcuts", "Shows this list.", ShortcutScope.Everywhere, ShortcutAction.ShowShortcuts),
+
+        new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
+        new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeDown),
+        new(Keys.None, "Mouse wheel", "Volume", "Changes the volume by 5% per step.", ShortcutScope.MainWindow, ShortcutAction.None),
+        new(Keys.None, "Click the time", "Elapsed / remaining", "Switches the display between elapsed and remaining time.", ShortcutScope.MainWindow, ShortcutAction.None),
+        new(Keys.None, "Drop files", "Play files", "Files or folders dropped on the main window are added to the playlist and played at once.", ShortcutScope.MainWindow, ShortcutAction.None),
+        new(Keys.None, "Drag a window", "Snap and dock", "Windows snap to each other and to the screen edges; docked windows move together.", ShortcutScope.MainWindow, ShortcutAction.None),
+
+        new(Keys.None, "Enter / Double-click", "Play track", "Plays the selected track.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Delete", "Remove", "Removes the selected tracks from the playlist (in the queue: from the queue).", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.Q, "Q", "Add to queue", "Adds the selected tracks to the end of the queue.", ShortcutScope.PlaylistEditor, ShortcutAction.Enqueue),
+        new(Keys.Shift | Keys.Q, "Shift+Q", "Play next", "Puts the selected tracks at the front of the queue.", ShortcutScope.PlaylistEditor, ShortcutAction.PlayNext),
+        new(Keys.None, "Up / Down / PgUp / PgDn / Home / End", "Move selection", "Moves the selection; with Shift, extends it.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Ctrl+Click / Shift+Click", "Select tracks", "Adds one track to the selection, or selects a range.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Ctrl+A", "Select all", "Selects every track in the list.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Alt+Up / Alt+Down", "Move tracks", "Moves the selected tracks one place up or down.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Drag tracks", "Reorder tracks", "Drag selected tracks to a new place in the list.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Drop files", "Add files", "Files or folders dropped on the list are inserted where they are dropped.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.Control | Keys.Tab, "Ctrl+Tab", "Next playlist", "Shows the next playlist tab.", ShortcutScope.PlaylistEditor, ShortcutAction.NextPlaylist),
+        new(Keys.Control | Keys.Shift | Keys.Tab, "Ctrl+Shift+Tab", "Previous playlist", "Shows the previous playlist tab.", ShortcutScope.PlaylistEditor, ShortcutAction.PreviousPlaylist),
+        new(Keys.None, "Drag a tab", "Reorder playlists", "Changes the playlist order, which is the order of the transition.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Double-click a tab", "Rename playlist", "Renames the playlist.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Right-click", "Menu", "Opens the menu for the tracks or the playlist under the mouse.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+    ];
+
+    /// <summary>Radnja za taster u prozoru <paramref name="scope"/>; <see cref="ShortcutAction.None"/> kad taster nije prečica.</summary>
+    public static ShortcutAction Find(Keys keyData, ShortcutScope scope)
+    {
+        if (keyData == Keys.None)
+        {
+            return ShortcutAction.None;
+        }
+
+        foreach (var shortcut in All)
+        {
+            if (shortcut.Keys == keyData && shortcut.Action != ShortcutAction.None
+                && (shortcut.Scope == ShortcutScope.Everywhere || shortcut.Scope == scope))
+            {
+                return shortcut.Action;
+            }
+        }
+
+        return ShortcutAction.None;
+    }
+
+    /// <summary>Tekst tastera za meni (npr. "Ctrl+D"); prazno kad radnja nema taster.</summary>
+    public static string GetKeyText(ShortcutAction action) =>
+        All.FirstOrDefault(shortcut => shortcut.Action == action && shortcut.Keys != Keys.None)?.KeyText ?? string.Empty;
+}

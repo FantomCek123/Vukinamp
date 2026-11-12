@@ -1,53 +1,58 @@
 using System.Globalization;
-using System.Text;
 using VuknamP.Core.Tracks;
-using VuknamP.UI.MainWindow;
 
 namespace VuknamP.UI.PlaylistWindow;
 
-/// <summary>Zbirni red ispod liste: broj pesama i ukupno trajanje, a uz izbor i broj i trajanje izabranih.</summary>
+/// <summary>
+/// Vreme plejliste ispod liste, kao u Winampu: koliko je plejliste odslušano do trenutnog mesta i koliko traje cela,
+/// npr. <c>00:12:34/01:00:00</c>. Pesme čije trajanje još nije poznato (metapodaci se čitaju u pozadini) računaju se kao 0.
+/// </summary>
 public static class PlaylistSummary
 {
-    private const char UnknownMarker = '+';
-    private static readonly CompositeFormat AllFormat = CompositeFormat.Parse("Pesama: {0}, {1}");
-    private static readonly CompositeFormat SelectedFormat = CompositeFormat.Parse("Izabrano: {0} od {1}, {2} / {3}");
+    private const string Separator = "/";
+    private const int SecondsPerMinute = 60;
+    private const int MinutesPerHour = 60;
+    private const string TwoDigits = "00";
 
-    public static string Format(IReadOnlyList<Track> tracks, IReadOnlyList<Track> selected)
-    {
-        ArgumentNullException.ThrowIfNull(tracks);
-        ArgumentNullException.ThrowIfNull(selected);
-
-        var total = FormatDuration(tracks);
-        return selected.Count == 0
-            ? string.Format(CultureInfo.CurrentCulture, AllFormat, tracks.Count, total)
-            : string.Format(CultureInfo.CurrentCulture, SelectedFormat, selected.Count, tracks.Count, FormatDuration(selected), total);
-    }
-
-    /// <summary>Zbir poznatih trajanja; "+" na kraju kad bar jedna pesma nema poznato trajanje.</summary>
-    public static string FormatDuration(IEnumerable<Track> tracks)
+    /// <summary>
+    /// "proteklo/ukupno": proteklo je zbir trajanja pesama pre trenutne i položaj u njoj; kad trenutna pesma nije u
+    /// ovoj plejlisti (<paramref name="currentIndex"/> &lt; 0), proteklo je 0.
+    /// </summary>
+    public static string FormatProgress(IReadOnlyList<Track> tracks, int currentIndex, TimeSpan position)
     {
         ArgumentNullException.ThrowIfNull(tracks);
 
         var total = TimeSpan.Zero;
-        var hasUnknown = false;
-        foreach (var track in tracks)
+        var elapsed = TimeSpan.Zero;
+        for (var i = 0; i < tracks.Count; i++)
         {
-            if (track.Duration is { } duration)
+            var duration = tracks[i].Duration ?? TimeSpan.Zero;
+            total += duration;
+
+            if (i < currentIndex)
             {
-                total += duration;
+                elapsed += duration;
             }
-            else
+            else if (i == currentIndex)
             {
-                hasUnknown = true;
+                var clamped = position < TimeSpan.Zero ? TimeSpan.Zero : position;
+                elapsed += tracks[i].Duration is { } known && clamped > known ? known : clamped;
             }
         }
 
-        var text = new StringBuilder(LcdTime.FormatDuration(total));
-        if (hasUnknown)
-        {
-            text.Append(UnknownMarker);
-        }
+        return FormatClock(elapsed) + Separator + FormatClock(total);
+    }
 
-        return text.ToString();
+    /// <summary>Uvek sati, minuti i sekunde (HH:MM:SS); sati mogu biti i više od 99. Delovi sekunde se seku.</summary>
+    public static string FormatClock(TimeSpan value)
+    {
+        var seconds = Math.Max(0, (long)Math.Floor(value.TotalSeconds));
+        var hours = seconds / (SecondsPerMinute * MinutesPerHour);
+        var minutes = seconds / SecondsPerMinute % MinutesPerHour;
+        return string.Join(
+            ':',
+            hours.ToString(TwoDigits, CultureInfo.InvariantCulture),
+            minutes.ToString(TwoDigits, CultureInfo.InvariantCulture),
+            (seconds % SecondsPerMinute).ToString(TwoDigits, CultureInfo.InvariantCulture));
     }
 }

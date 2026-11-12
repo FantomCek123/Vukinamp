@@ -58,8 +58,11 @@ public interface ISkin : IDisposable
     /// <summary>Naslovna traka sa naslovom prozora.</summary>
     void DrawWindowTitleBar(Graphics graphics, Rectangle bounds, string caption, bool isActive);
 
-    /// <summary>Dugme sa tekstom (Dodaj, Ukloni, "+" za novu plejlistu...).</summary>
-    void DrawTextButton(Graphics graphics, Rectangle bounds, string text, bool isPressed);
+    /// <summary>Boja pozadine prozora bez okvira (prostor oko kontrola, npr. iza kartica).</summary>
+    void DrawWindowBackground(Graphics graphics, Rectangle bounds);
+
+    /// <summary>Malo dugme sa simbolom (dodaj, ukloni, queue, meni, isprazni).</summary>
+    void DrawGlyphButton(Graphics graphics, Rectangle bounds, SkinGlyph glyph, bool isPressed);
 
     /// <summary>Kartica plejliste; izabrana se spaja sa listom ispod sebe.</summary>
     void DrawTab(Graphics graphics, Rectangle bounds, string text, bool isSelected);

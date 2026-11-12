@@ -12,11 +12,11 @@ public sealed class NormalizationMaxBoostSetting : IntegerSetting
         : base(
             key: "sound.normalizationMaxBoost",
             group: SettingGroups.Sound,
-            displayName: "Najveće pojačanje",
+            displayName: "Maximum boost",
             defaultValue: NormalizationOptions.DefaultMaxBoost,
             min: NormalizationOptions.LowestMaxBoost,
             max: NormalizationOptions.HighestMaxBoost,
-            description: "Koliko najviše se tiha pesma pojačava. Pojačanje nikad ne podiže vrh pesme iznad −1 dBFS.",
+            description: "How much a quiet track can be boosted at most. The boost never lifts the track's peak above −1 dBFS.",
             order: 30,
             unit: DecibelUnit)
     {
