@@ -177,6 +177,71 @@ public sealed class PlayerControllerTests
     }
 
     [Fact]
+    public async Task AfterQueuedTrackOutsidePlaylists_PlaylistContinues()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3), resolver: new AnyLocationResolver());
+        await fixture.PlayAsync();
+        fixture.Controller.PlayNext(YouTubeSong);
+        await fixture.SettleAsync();
+
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle == YouTubeFileName);
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle != YouTubeFileName || fixture.Controller.Snapshot.Status == PlayerStatus.Stopped);
+
+        Assert.Equal("p2", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task AfterQueuedTrackOutsidePlaylists_WithPreloads_PlaylistContinues()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3), resolver: new AnyLocationResolver());
+        await fixture.PlayAsync();
+        fixture.Controller.PlayNext(YouTubeSong);
+        await fixture.SettleAsync();
+        await fixture.PreloadAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle == YouTubeFileName);
+
+        await fixture.PreloadAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle != YouTubeFileName || fixture.Controller.Snapshot.Status == PlayerStatus.Stopped);
+
+        Assert.Equal("p2", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task AfterTrackOutsidePlaylistsPlayedFromStop_PlaylistStarts()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3), resolver: new AnyLocationResolver());
+
+        fixture.Controller.PlayTrack(YouTubeSong);
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle == YouTubeFileName);
+        await fixture.PreloadAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle != YouTubeFileName || fixture.Controller.Snapshot.Status == PlayerStatus.Stopped);
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task AfterTrackOutsidePlaylists_WhenPlaylistWasPlayedThrough_Stops()
+    {
+        // Bez Repeat-a plejer staje kad su sve pesme plejliste već odsvirane u ovom prolazu (pravilo iz odeljka 2).
+        await using var fixture = new Fixture(PlaylistOf("p", 2), resolver: new AnyLocationResolver());
+        await fixture.PlayAsync();
+        await fixture.EndCurrentAsync();
+        fixture.Controller.PlayNext(YouTubeSong);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle == YouTubeFileName);
+
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
     public async Task PlayNext_OutsidePlaylists_AfterPreload_PlaysAfterCurrentTrack()
     {
         await using var fixture = new Fixture(PlaylistOf("p", 3), resolver: new AnyLocationResolver());
