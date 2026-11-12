@@ -17,10 +17,12 @@ public sealed class PlaylistTabStrip : Control
     private const int WheelDeltaUnit = 120;
     private const int DragThresholdPixels = 4;
     private const int DropMarkerWidth = 2;
+    private const string TabToolTip = "Click to show, drag to reorder (transition order), double-click to rename, right-click for menu";
 
     private readonly ISkin _skin;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
+    private readonly HoverToolTip _toolTip;
 
     private IReadOnlyList<PlaylistTab> _tabs = [];
     private List<int> _widths = [];
@@ -42,6 +44,7 @@ public sealed class PlaylistTabStrip : Control
         _skin = skin;
         _measureGraphics = Graphics.FromImage(_measureBitmap);
         _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        _toolTip = new HoverToolTip(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = false;
         AllowDrop = true;
@@ -109,6 +112,7 @@ public sealed class PlaylistTabStrip : Control
         {
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
+            _toolTip.Dispose();
         }
 
         base.Dispose(disposing);
@@ -164,6 +168,7 @@ public sealed class PlaylistTabStrip : Control
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseDown(e);
+        _toolTip.Hide();
 
         var point = ToSkinPoint(e.Location);
         if (TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(point))
@@ -207,6 +212,15 @@ public sealed class PlaylistTabStrip : Control
 
         if (_pressedTab < 0 || _pressedTab >= _tabs.Count)
         {
+            if (!_isAddPressed)
+            {
+                var point = ToSkinPoint(e.Location);
+                var text = TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(point)
+                    ? WindowToolTips.NewPlaylist
+                    : TabStripLayout.TabAt(_widths, TabsAreaWidth, _offset, point.X) >= 0 ? TabToolTip : null;
+                _toolTip.Update(text, e.Location);
+            }
+
             return;
         }
 
@@ -258,6 +272,12 @@ public sealed class PlaylistTabStrip : Control
             _isAddPressed = false;
             CancelDrag();
         }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _toolTip.Hide();
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)

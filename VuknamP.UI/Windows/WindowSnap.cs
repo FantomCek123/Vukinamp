@@ -39,19 +39,33 @@ public static class WindowSnap
 
         foreach (var target in windows)
         {
-            // Vodoravno lepljenje ima smisla samo kad se prozori preklapaju (ili skoro dodiruju) po visini, i obrnuto.
-            if (moving.Top <= target.Bottom + distance && moving.Bottom >= target.Top - distance)
+            var overlapsVertically = moving.Top < target.Bottom && moving.Bottom > target.Top;
+            var overlapsHorizontally = moving.Left < target.Right && moving.Right > target.Left;
+            var nearVertically = Math.Abs(moving.Top - target.Bottom) <= distance || Math.Abs(moving.Bottom - target.Top) <= distance;
+            var nearHorizontally = Math.Abs(moving.Left - target.Right) <= distance || Math.Abs(moving.Right - target.Left) <= distance;
+
+            // Jedan pored drugog (levo ili desno), kad se preklapaju po visini; poravnanje leve ili desne ivice samo kad je
+            // prozor iznad ili ispod drugog, ne kad leži preko njega.
+            if (overlapsVertically)
             {
                 ConsiderX(target.Right - moving.Left);
                 ConsiderX(target.Left - moving.Right);
+            }
+
+            if (nearVertically && (overlapsHorizontally || nearHorizontally))
+            {
                 ConsiderX(target.Left - moving.Left);
                 ConsiderX(target.Right - moving.Right);
             }
 
-            if (moving.Left <= target.Right + distance && moving.Right >= target.Left - distance)
+            if (overlapsHorizontally)
             {
                 ConsiderY(target.Bottom - moving.Top);
                 ConsiderY(target.Top - moving.Bottom);
+            }
+
+            if (nearHorizontally && (overlapsVertically || nearVertically))
+            {
                 ConsiderY(target.Top - moving.Top);
                 ConsiderY(target.Bottom - moving.Bottom);
             }
@@ -64,6 +78,14 @@ public static class WindowSnap
 
         moving.Offset(bestX ?? 0, bestY ?? 0);
         return moving;
+    }
+
+    /// <summary>Razmak između dva prozora: veći od vodoravnog i uspravnog razmaka; 0 kad se dodiruju ili preklapaju.</summary>
+    public static int Gap(Rectangle first, Rectangle second)
+    {
+        var horizontal = Math.Max(0, Math.Max(first.Left - second.Right, second.Left - first.Right));
+        var vertical = Math.Max(0, Math.Max(first.Top - second.Bottom, second.Top - first.Bottom));
+        return Math.Max(horizontal, vertical);
     }
 
     /// <summary>Strana na kojoj <paramref name="other"/> dodiruje <paramref name="main"/> (ivica uz ivicu, sa preklapanjem).</summary>

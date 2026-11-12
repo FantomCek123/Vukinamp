@@ -132,14 +132,29 @@ public sealed class TrackListView : Control
     /// <summary>Prikazuje drugu listu: izbor i pomak kreću ispočetka.</summary>
     public void ShowNewList(ImmutableArray<Track> items)
     {
+        // Uvek ispočetka, i kad je nova lista prazna (prazna lista je ista kao ImmutableArray.Empty, pa SetItems ne bi
+        // ništa uradio i ostao bi prikaz prethodne plejliste).
         _selection.Reset();
+        _items = items;
+        _selection.SetItems(items);
         _viewport.ScrollTo(0);
-        _items = ImmutableArray<Track>.Empty;
-        SetItems(items);
+        UpdateViewport();
+        Invalidate();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Pesma koja svira se crta isticanjem.</summary>
+    /// <summary>Pomera listu tako da red bude prvi vidljiv (koliko dozvoljava kraj liste), npr. pesma koja je počela.</summary>
+    public void ScrollToTop(int index)
+    {
+        if (index < 0 || index >= _items.Length)
+        {
+            return;
+        }
+
+        _viewport.ScrollTo(index);
+        Invalidate();
+    }
+
     /// <summary>Mesta pesama u queue-u (od 1), za oznaku "[n]" iza naziva, kao u Winampu.</summary>
     public void SetQueuePositions(IReadOnlyDictionary<TrackId, int> positions)
     {
@@ -152,6 +167,7 @@ public sealed class TrackListView : Control
         }
     }
 
+    /// <summary>Pesma koja svira se crta isticanjem.</summary>
     public void SetCurrent(TrackId? id)
     {
         if (_currentId != id)

@@ -78,6 +78,7 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _playlistItem;
     private readonly TrackAdder _adder;
     private readonly PlaylistForm _playlistForm;
+    private readonly HoverToolTip _toolTip;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
     private readonly int _baseZoom;
@@ -123,6 +124,7 @@ internal sealed class MainForm : Form
         AllowDrop = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
+        _toolTip = new HoverToolTip(this);
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
@@ -221,6 +223,7 @@ internal sealed class MainForm : Form
             _player.PausedAfterFailures -= OnPausedAfterFailures;
             _refreshTimer.Dispose();
             _menu.Dispose();
+            _toolTip.Dispose();
             _playlistForm.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
@@ -321,6 +324,7 @@ internal sealed class MainForm : Form
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseDown(e);
+        _toolTip.Hide();
 
         if (e.Button != MouseButtons.Left)
         {
@@ -364,6 +368,9 @@ internal sealed class MainForm : Form
         base.OnMouseMove(e);
 
         var point = ToSkinPoint(e.Location);
+        var isIdle = _dragging == MainWindowPart.None && _pressed == MainWindowPart.None;
+        _toolTip.Update(isIdle ? WindowToolTips.Get(MainWindowLayout.HitTest(point)) : null, e.Location);
+
         if (_dragging != MainWindowPart.None)
         {
             UpdateDrag(point.X);
@@ -403,6 +410,12 @@ internal sealed class MainForm : Form
         }
 
         RefreshView();
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _toolTip.Hide();
     }
 
     protected override void OnMouseCaptureChanged(EventArgs e)

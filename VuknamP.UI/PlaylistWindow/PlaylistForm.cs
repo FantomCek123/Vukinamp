@@ -27,12 +27,12 @@ namespace VuknamP.UI.PlaylistWindow;
 internal sealed class PlaylistForm : Form
 {
     private const string Caption = "PLAYLIST";
-    private const string ProductTitle = "VuknamP";
     private const string EmptyListText = "Playlist is empty. Click + or drop files here.";
     private const string EmptyQueueText = "Queue is empty. Select tracks and press Q.";
     private const string DefaultPlaylistName = "Playlist";
     private const string RenameTitle = "Rename playlist";
     private const string RenameLabel = "Playlist name:";
+    private const string NewPlaylistTitle = "New playlist";
     private const string MenuKeySeparator = "\t";
 
     private static readonly CompositeFormat QueueHeaderFormat = CompositeFormat.Parse("QUEUE ({0})");
@@ -40,8 +40,6 @@ internal sealed class PlaylistForm : Form
     private static readonly CompositeFormat NewNameFormat = CompositeFormat.Parse("{0} {1}");
     private static readonly CompositeFormat QueuedOneFormat = CompositeFormat.Parse("Queued: {0}");
     private static readonly CompositeFormat QueuedManyFormat = CompositeFormat.Parse("Queued: {0} tracks");
-    private static readonly CompositeFormat RemoveConfirmFormat =
-        CompositeFormat.Parse("Remove the playlist '{0}' with its {1} tracks? Files on disk are not deleted.");
 
     // Osvežavanje vremena plejliste; crta se samo kad se tekst promeni (jednom u sekundi).
     private const int ProgressIntervalMilliseconds = 250;
@@ -56,6 +54,7 @@ internal sealed class PlaylistForm : Form
     private const int LowWordMask = 0xFFFF;
     private const int HighWordShift = 16;
     private const int ResizeBorderSkinPixels = 4;
+    private const int WmEnterSizeMove = 0x0231;
 
     private readonly IPlayer _player;
     private readonly ISettings _settings;
@@ -76,7 +75,7 @@ internal sealed class PlaylistForm : Form
     private readonly ToolStripMenuItem _moveRightItem;
     private readonly ToolStripMenuItem _showQueueItem;
     private readonly ToolStripMenuItem _dequeueItem;
-    private readonly ToolTip _toolTip = new();
+    private readonly HoverToolTip _toolTip;
     private readonly System.Windows.Forms.Timer _progressTimer;
 
     private int _zoom;
@@ -84,7 +83,11 @@ internal sealed class PlaylistForm : Form
     private bool _showQueue;
     private PlaylistWindowPart _pressed;
     private bool _isPressedOver;
-    private PlaylistWindowPart _hovered;
+    private TrackId? _lastCurrentId;
+
+    // Prozor je bio zalepljen kad je vučenje počelo: lepljenje za glavni prozor se ne primenjuje dok se ne odmakne,
+    // pa se prozori razdvajaju bez otpora, a pri približavanju se lepe kao magnet.
+    private bool _isReleasingDock;
     private PlaylistId? _displayedId;
     private PlaylistId? _pendingSelect;
     private int _lastIndex;
@@ -136,6 +139,7 @@ internal sealed class PlaylistForm : Form
         _moveRightItem = new ToolStripMenuItem("Move right (later in transition)");
         _showQueueItem = new ToolStripMenuItem("Show queue");
         _dequeueItem = new ToolStripMenuItem("Remove from queue");
+        _toolTip = new HoverToolTip(this);
         BuildMenus();
 
         _tabs.TabSelected += (_, id) => SelectPlaylist(id);
@@ -305,6 +309,7 @@ internal sealed class PlaylistForm : Form
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseDown(e);
 
+        _toolTip.Hide();
         if (e.Button != MouseButtons.Left)
         {
             return;
@@ -328,17 +333,19 @@ internal sealed class PlaylistForm : Form
         base.OnMouseMove(e);
 
         var part = HitTest(e.Location);
-        if (part != _hovered)
-        {
-            _hovered = part;
-            _toolTip.SetToolTip(this, GetToolTip(part));
-        }
+        _toolTip.Update(_pressed == PlaylistWindowPart.None ? WindowToolTips.Get(part) : null, e.Location);
 
         if (_pressed != PlaylistWindowPart.None)
         {
             _isPressedOver = part == _pressed;
             Invalidate();
         }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _toolTip.Hide();
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -401,10 +408,20 @@ internal sealed class PlaylistForm : Form
 
                 return;
 
+            case WmEnterSizeMove:
+                _isReleasingDock = Owner is { } main && WindowSnap.GetDockSide(main.Bounds, Bounds) != DockSide.None;
+                break;
+
             case MovingRect.WmMoving:
-                // Lepljenje za glavni prozor i ivice ekrana dok se prozor vuče.
+                // Lepljenje za glavni prozor i ivice ekrana dok se prozor vuče; zalepljen prozor se prvo slobodno odvaja.
                 var moving = MovingRect.Read(m.LParam);
-                Rectangle[] targets = Owner is { Visible: true } owner ? [owner.Bounds] : [];
+                var snapToMain = Owner is { Visible: true } && !_isReleasingDock;
+                if (_isReleasingDock && Owner is { } owner && WindowSnap.Gap(moving, owner.Bounds) > WindowSnap.DefaultDistance)
+                {
+                    _isReleasingDock = false;
+                }
+
+                Rectangle[] targets = snapToMain && Owner is { } target ? [target.Bounds] : [];
                 MovingRect.Write(m.LParam, WindowSnap.Snap(moving, targets, Screen.FromRectangle(moving).WorkingArea));
                 break;
         }
@@ -457,17 +474,6 @@ internal sealed class PlaylistForm : Form
         var value = lParam.ToInt64();
         return new Point(unchecked((short)(value & LowWordMask)), unchecked((short)((value >> HighWordShift) & LowWordMask)));
     }
-
-    private static string GetToolTip(PlaylistWindowPart part) => part switch
-    {
-        PlaylistWindowPart.AddButton => "Add files or folder (L)",
-        PlaylistWindowPart.RemoveButton => "Remove selected tracks (Del)",
-        PlaylistWindowPart.EnqueueButton => "Add selected tracks to queue (Q)",
-        PlaylistWindowPart.ListMenuButton => "Playlist menu",
-        PlaylistWindowPart.ClearQueueButton => "Clear queue",
-        PlaylistWindowPart.CloseButton => "Close (Alt+E)",
-        _ => string.Empty,
-    };
 
     private static string WithKey(string text, ShortcutAction action)
     {
@@ -704,6 +710,10 @@ internal sealed class PlaylistForm : Form
             {
                 _displayedId = id;
                 _list.ShowNewList(playlist.Tracks);
+                if (snapshot.Track is { } playing)
+                {
+                    _list.ScrollToTop(playlist.IndexOf(playing.Id));
+                }
             }
             else
             {
@@ -726,6 +736,17 @@ internal sealed class PlaylistForm : Form
         var currentId = snapshot.Track?.Id;
         _list.SetCurrent(currentId);
         _queue.SetCurrent(currentId);
+
+        // Pesma koja je upravo počela (bilo kako izabrana) postaje prvi vidljiv red, ako je u prikazanoj plejlisti.
+        if (currentId != _lastCurrentId)
+        {
+            _lastCurrentId = currentId;
+            if (currentId is { } playing && SelectedPlaylist is { } shown)
+            {
+                _list.ScrollToTop(shown.IndexOf(playing));
+            }
+        }
+
         UpdateTexts();
     }
 
@@ -864,9 +885,16 @@ internal sealed class PlaylistForm : Form
         }
     }
 
+    // Nova plejlista odmah traži ime; odustajanje je ne pravi.
     private void NewPlaylist()
     {
-        var playlist = Playlist.Create(string.Format(CultureInfo.CurrentCulture, NewNameFormat, DefaultPlaylistName, _playlists.Count + 1));
+        var suggested = string.Format(CultureInfo.CurrentCulture, NewNameFormat, DefaultPlaylistName, _playlists.Count + 1);
+        if (TextPrompt.Ask(this, NewPlaylistTitle, RenameLabel, suggested) is not { } name)
+        {
+            return;
+        }
+
+        var playlist = Playlist.Create(name);
         _pendingSelect = playlist.Id;
         _player.AddPlaylist(playlist);
     }
@@ -894,16 +922,7 @@ internal sealed class PlaylistForm : Form
             return;
         }
 
-        // Plejlista sa pesmama se uklanja tek posle potvrde; prazna odmah.
-        if (!playlist.IsEmpty)
-        {
-            var message = string.Format(CultureInfo.CurrentCulture, RemoveConfirmFormat, playlist.Name, playlist.Count);
-            if (MessageBox.Show(this, message, ProductTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-            {
-                return;
-            }
-        }
-
+        // Bez pitanja: fajlovi na disku se ne diraju, uklanja se samo plejlista iz programa.
         _player.RemovePlaylist(playlist.Id);
     }
 

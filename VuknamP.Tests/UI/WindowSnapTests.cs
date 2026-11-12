@@ -107,4 +107,22 @@ public sealed class WindowSnapTests
 
         Assert.Equal(other.Location, WindowSnap.Reattach(DockSide.None, Main, other, Main, other.Size));
     }
+
+    [Fact]
+    public void Snap_WindowLyingOverMain_IsNotAlignedToItsEdges()
+    {
+        // Prozor preko glavnog (preklapaju se u obe ose): leva ivica blizu leve ivice glavnog ne privlači.
+        var moving = new Rectangle(Main.Left + 6, Main.Top + 50, 275, 100);
+
+        Assert.Equal(moving.Location, WindowSnap.Snap(moving, [Main], Screen).Location);
+    }
+
+    [Theory]
+    [InlineData(500, 532, 0)]
+    [InlineData(500, 540, 8)]
+    [InlineData(1060, 300, 10)]
+    [InlineData(600, 350, 0)]
+    [InlineData(1070, 552, 20)]
+    public void Gap_IsLargestDistanceBetweenEdges(int x, int y, int expected) =>
+        Assert.Equal(expected, WindowSnap.Gap(Main, new Rectangle(x, y, 275, 232)));
 }
