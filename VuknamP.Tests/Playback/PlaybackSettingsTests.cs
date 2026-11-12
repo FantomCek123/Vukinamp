@@ -80,6 +80,19 @@ public sealed class PlaybackSettingsTests
         Assert.True(service.GetNormalizationOptions().IsEnabled);
         Assert.Equal(-18, service.GetNormalizationOptions().TargetLoudness);
         Assert.Equal(12, service.GetNormalizationOptions().MaxBoost);
+        Assert.Equal(TimeSpan.FromSeconds(5), service.GetSeekStep());
+    }
+
+    [Fact]
+    public async Task SeekStep_IsInPlayerGroupAndLimited()
+    {
+        await using var service = CreateService();
+
+        Assert.Equal(SettingGroups.Player, SeekStepSetting.Instance.Group);
+        Assert.True(service.Set(SeekStepSetting.Instance, TimeSpan.FromSeconds(10)).Succeeded);
+        Assert.Equal(TimeSpan.FromSeconds(10), service.GetSeekStep());
+        Assert.False(service.Set(SeekStepSetting.Instance, TimeSpan.Zero).Succeeded);
+        Assert.False(service.Set(SeekStepSetting.Instance, SeekStepSetting.MaxStep + TimeSpan.FromSeconds(1)).Succeeded);
     }
 
     [Fact]

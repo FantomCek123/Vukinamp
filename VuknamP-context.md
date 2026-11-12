@@ -206,7 +206,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - Prenosivi režim: ako pored programa postoji fajl `VuknamP.portable`, podešavanja, sesija, keš, alati i logovi su u folderu programa (radi i sa USB-a). Inače su u `%LOCALAPPDATA%\VuknamP`.
 - Dugme "Sačuvaj log" izvozi dijagnostiku u jedan fajl.
 
-**Van opsega (sada):** ekvilajzer, skinovi, vizuelizacija, editovanje tagova, Last.fm, video. Arhitektura ne sme da ih blokira.
+**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi odeljak 11), vizuelizacija, editovanje tagova, Last.fm, video. Arhitektura ne sme da ih blokira.
 
 ## 3. Izgled
 - **Klasičan Winamp:** mali glavni prozor sa LCD prikazom, playlist prozor, dugmad Prev/Play/Pause/Stop/Next/Eject, Shuffle i Repeat, slajderi za glasnoću i balans.
@@ -220,7 +220,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - pokazuje stanje (npr. "A 60% / B 40%, 23 od 60 min");
   - otvara prozor **Svojstva tranzicije**: trajanje, naglost prelaza, tip krive, grafikon težina plejlisti u vremenu sa oznakom trenutne pozicije, i dugmad Resetuj, Pauziraj/Nastavi, Preskoči na sledeću plejlistu, plus slajder za postavljanje vremena.
   - Trajanje, naglost i tip krive su ista podešavanja kao u dijalogu Podešavanja (grupa "Tranzicija"). Menjaju se na oba mesta i važe odmah, bez restarta.
-- Bez skinova, tamna tema u duhu originala.
+- Ugrađen tamni izgled u duhu originala. Glavni prozor koristi klasičan Winamp raspored (275×116 piksela, sa uvećanjem) i crta se kroz sloj skina (`ISkin`), pa kasnije mogu da se učitaju klasični Winamp skinovi (`.wsz`) bez prepravke UI-ja. Moderni Winamp skinovi (`.wal`, XML i MAKI skripte) se ne podržavaju: preveliki posao za malo korisnika.
 - Tehnologija prozora: **WinForms sa custom-drawn kontrolama**.
 
 ## 4. Tehnološki stek
@@ -376,6 +376,17 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Testovi: merač na sintetičkim signalima (EBU Tech 3341 slučajevi 1–5, 44,1/96/22,05 kHz, jedan kanal, K-filter na 20 Hz, 100 Hz i 10 kHz, tišina, kraće od bloka, deljenje na komade); analizator na WAV fajlovima (stereo, mono, tišina, 5.1, nepostojeći fajl, prekid); pravilo pojačanja; mikser (pojačanje sa fade-om, bez alokacija tokom rampe) i engine (pre puštanja od prvog uzorka, rampa bez skoka, zakazana pesma bez rampe kod gapless prelaza, posle seek-a, u pauzi); kontroler sa lažnim merenjem (keš, kasniji rezultat, učitavanje unapred, promena podešavanja, prekid merenja, greška); keš (jedno merenje, deljenje i prekid, izmenjen fajl, neuspeh, upis i čitanje, granica, oštećen fajl); integracioni test sa pravim engine-om, merenjem i kešom.
 - Ručno proveriti: normalizaciju na pravim pesmama (MP3, FLAC, `.m4a`) različite glasnoće, brzinu merenja na slabom računaru i da merenje ne izaziva underrun, glatku promenu pri kliku na neizmerenu pesmu.
 
+**Implementacija do sada (korak 17, glavni prozor):**
+- `MainWindowLayout` (`VuknamP.UI.MainWindow`): klasičan Winamp raspored 275×116 u pikselima skina (naslovna traka sa dugmadima meni, minimizuj, zatvori; displej sa znakom stanja i LCD vremenom; natpis; glasnoća i balans; traka pozicije; Prev, Play, Pause, Stop, Next, Eject; Shuffle i Repeat) i `HitTest`. Prozor se crta uvećan celim brojem: osnova je 1 na 96 DPI (2 na 192 DPI…), a "Dvostruka veličina" (Ctrl+D, podrazumevano uključena) je duplo; pamćenje veličine i položaja je korak 29.
+- Sloj skina (`VuknamP.UI.Skins`): `ISkin` crta delove (pozadina, naslovna traka, dugme, dugme sa stanjem, znak stanja, znak LCD vremena, tekst natpisa, slajder, traka pozicije) na mestima iz rasporeda; delovi odgovaraju sličicama klasičnog `.wsz` skina. `DefaultSkin` je ugrađen, vektorski i tamni (segmentne LCD cifre, sva slova u natpisu). `MainWindowRenderer` prevodi `MainWindowState` (nepromenljiv record) u pozive skina.
+- `MainForm`: prozor bez sistemskog okvira (ostaju sistemski meni i minimizovanje preko trake zadataka); pozadina i naslovna traka pomeraju prozor (`WM_NCHITTEST` → naslov), desni klik bilo gde otvara meni (Dodaj fajlove ili folder…, Obriši sve, Dvostruka veličina, Izlaz). Osvežava se na ~30 Hz i na promenu stanja plejera, a crta samo kad se `MainWindowState` promeni.
+- Ponašanje: dugmad reaguju kad se taster pusti iznad njih; Pause pauzira, a pauziranu pesmu nastavlja; Eject je "Dodaj…" (`TrackPicker`, isti dijalog kao ranije). Glasnoća i balans važe dok se vuku (balans se zaključava na sredinu u ±8 %), a natpis za to vreme pokazuje vrednost. Traka pozicije premotava tek kad se taster pusti; dok se vuče, LCD i natpis pokazuju cilj. Bez mogućnosti premotavanja traka nema klizač. Klik na vreme prebacuje proteklo i preostalo (sa minusom; bez poznatog trajanja proteklo). LCD je prazan kad ništa ne svira, a u pauzi vreme trepće. Natpis je "Izvođač - Naslov (trajanje)" i klizi kad ne staje (`Marquee`). Točkić miša i strelice gore i dole menjaju glasnoću za 5 %.
+- Tastatura kao u Winampu: Z, X, C, V, B (Prev, Play, Pause, Stop, Next), L (Dodaj), strelice levo i desno premotavaju za `player.seekStep` (`SeekStepSetting`, 1–60 s, podrazumevano 5 s; `GetSeekStep()`).
+- `LcdTime`: do 99:59 minuti i sekunde, od 100 minuta sati i minuti (najviše 99 h); sekunde se seku.
+- EQ i PL dugmad iz Winampa nisu nacrtana (ekvilajzer je van opsega, prozor plejliste je korak 18); vizuelizacija, kbps/kHz i mono/stereo takođe nisu (van opsega, odnosno metapodaci u koraku 21).
+- Test projekat sada referencira UI (`UseWindowsForms`, bez WinForms globalnih using-a): testovi rasporeda (sve unutar prozora, kontrole se ne preklapaju, `HitTest`), `LcdTime`, `SliderGeometry`, `Marquee` i crtanja ugrađenim skinom u sliku (svi delovi i stanja, upaljeni i prazni LCD segmenti, minus, traka bez klizača).
+- Ručno proveriti: pomeranje prozora, minimizovanje i vraćanje preko trake zadataka, meni desnim klikom, sve tastere, vučenje slajdera i trake pozicije, izgled na 100 % i 150 % DPI.
+
 ## 7. YouTube preko yt-dlp
 
 - **Tool manager** obezbeđuje `yt-dlp.exe` i Deno u `%LOCALAPPDATA%\VuknamP\tools`, sa proverom verzije.
@@ -431,7 +442,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 16. Merenje glasnoće i gain po deck-u. Testovi na sintetičkim signalima.
 
 **Faza 3: UI**
-17. Glavni prozor, uključujući LCD sa vremenom i traku pozicije za premotavanje.
+17. Glavni prozor, uključujući LCD sa vremenom i traku pozicije za premotavanje. Klasičan Winamp raspored (275×116) i crtanje kroz sloj skina (`ISkin`, ugrađeni tamni skin), kao priprema za klasične skinove.
 18. Prozor plejliste.
 19. Dijalog podešavanja koji se sam generiše (uključuje grupu "Tranzicija").
 20. Vraćanje i čuvanje sesije.
@@ -457,6 +468,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Odsecanje tišine na kraju pesme pre crossfade-a.
 - Čitanje postojećih ReplayGain tagova.
 - Ručno zadate ključne tačke krive tranzicije (povlačenjem u grafikonu).
+- Klasični Winamp skinovi (`.wsz`, ZIP sa BMP slikama: `main.bmp`, `cbuttons.bmp`, `numbers.bmp`, `text.bmp`, `posbar.bmp`, `volume.bmp`, `pledit.bmp`, `pledit.txt`, `region.txt`...), posle koraka 32. Procena: 2–3 koraka (učitavanje i zamena za fajlove koji nedostaju, crtanje iz sličica po poznatim koordinatama, bitmap font, plejlista po skinu, nepravougaoni prozori). Naše funkcije koje Winamp nema (tranzicija, queue) crtaju se same, pa mogu da odudaraju od skina. Originalni Winamp skin se ne isporučuje (autorsko delo); korisnik učitava svoje skinove.
 - Jezik interfejsa, omot albuma, brzina reprodukcije, istorija slušanja.
 
 ## 12. Otvorene stavke

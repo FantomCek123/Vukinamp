@@ -28,6 +28,7 @@ public static class PlaybackSettings
         AntiRepeatCountSetting.Instance,
         PauseAfterFailuresSetting.Instance,
         SessionSaveIntervalSetting.Instance,
+        SeekStepSetting.Instance,
     ];
 
     /// <summary>Kriva, trajanje i naglost prelaza.</summary>
@@ -78,6 +79,13 @@ public static class PlaybackSettings
     {
         ArgumentNullException.ThrowIfNull(settings);
         return new TrackFailureOptions { PauseAfterConsecutiveFailures = settings.GetValue(PauseAfterFailuresSetting.Instance) };
+    }
+
+    /// <summary>Za koliko strelice levo i desno premotavaju pesmu.</summary>
+    public static TimeSpan GetSeekStep(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.GetValue(SeekStepSetting.Instance);
     }
 
     public static SessionSaveOptions GetSessionSaveOptions(this ISettings settings)

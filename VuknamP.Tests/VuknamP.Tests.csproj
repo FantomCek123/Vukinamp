@@ -4,6 +4,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- Testovi logike glavnog prozora (raspored, vreme, slajderi, crtanje skina) koriste WinForms tipove iz UI projekta. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <!-- CA1707: imena testova koriste donju crtu (Method_Scenario_Expected) -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
@@ -17,6 +19,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- WinForms globalni using-i bi se sudarali sa imenima u testovima (Timer, Path...); uključuju se po fajlu. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,6 +30,7 @@
     <ProjectReference Include="..\VuknamP.Audio\VuknamP.Audio.csproj" />
     <ProjectReference Include="..\VuknamP.Sources\VuknamP.Sources.csproj" />
     <ProjectReference Include="..\VuknamP.Infrastructure\VuknamP.Infrastructure.csproj" />
+    <ProjectReference Include="..\VuknamP.UI\VuknamP.UI.csproj" />
   </ItemGroup>
 
 </Project>

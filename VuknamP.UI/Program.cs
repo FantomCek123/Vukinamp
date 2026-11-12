@@ -12,6 +12,7 @@ using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
 using VuknamP.Sources.Resolving;
+using VuknamP.UI.Skins;
 
 namespace VuknamP.UI;
 
@@ -53,9 +54,11 @@ internal static class Program
             uiContext,
             loudness: loudness);
 
+        using var skin = new DefaultSkin();
         try
         {
-            Application.Run(new MainForm(player));
+            using var mainForm = new MainForm(player, settings, skin);
+            Application.Run(mainForm);
         }
         finally
         {

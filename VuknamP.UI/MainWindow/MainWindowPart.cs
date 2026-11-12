@@ -1,0 +1,26 @@
+namespace VuknamP.UI.MainWindow;
+
+/// <summary>Deo glavnog prozora ispod miša.</summary>
+public enum MainWindowPart
+{
+    /// <summary>Pozadina: vučenjem se pomera prozor.</summary>
+    None,
+    TitleBar,
+    MenuButton,
+    MinimizeButton,
+    CloseButton,
+
+    /// <summary>LCD vreme: klik prebacuje proteklo i preostalo vreme.</summary>
+    Time,
+    Volume,
+    Balance,
+    PositionBar,
+    Previous,
+    Play,
+    Pause,
+    Stop,
+    Next,
+    Eject,
+    Shuffle,
+    Repeat,
+}

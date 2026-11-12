@@ -1,0 +1,105 @@
+using System.Drawing;
+using VuknamP.UI.MainWindow;
+
+namespace VuknamP.Tests.UI;
+
+public sealed class MainWindowLayoutTests
+{
+    private static readonly MainWindowPart[] Controls =
+    [
+        MainWindowPart.MenuButton,
+        MainWindowPart.MinimizeButton,
+        MainWindowPart.CloseButton,
+        MainWindowPart.Time,
+        MainWindowPart.Volume,
+        MainWindowPart.Balance,
+        MainWindowPart.PositionBar,
+        MainWindowPart.Previous,
+        MainWindowPart.Play,
+        MainWindowPart.Pause,
+        MainWindowPart.Stop,
+        MainWindowPart.Next,
+        MainWindowPart.Eject,
+        MainWindowPart.Shuffle,
+        MainWindowPart.Repeat,
+    ];
+
+    [Fact]
+    public void Size_IsClassicMainWindow() => Assert.Equal(new Size(275, 116), MainWindowLayout.Size);
+
+    [Fact]
+    public void AllParts_AreInsideWindow()
+    {
+        var window = new Rectangle(Point.Empty, MainWindowLayout.Size);
+
+        foreach (var part in Controls.Append(MainWindowPart.TitleBar))
+        {
+            Assert.True(window.Contains(MainWindowLayout.GetBounds(part)), part.ToString());
+        }
+
+        Assert.True(window.Contains(MainWindowLayout.Display));
+        Assert.True(window.Contains(MainWindowLayout.TitleDisplay));
+    }
+
+    [Fact]
+    public void Controls_DoNotOverlap()
+    {
+        for (var i = 0; i < Controls.Length; i++)
+        {
+            for (var j = i + 1; j < Controls.Length; j++)
+            {
+                var first = MainWindowLayout.GetBounds(Controls[i]);
+                var second = MainWindowLayout.GetBounds(Controls[j]);
+                Assert.False(first.IntersectsWith(second), $"{Controls[i]} i {Controls[j]} se preklapaju.");
+            }
+        }
+    }
+
+    [Fact]
+    public void HitTest_CenterOfEachControl_IsThatControl()
+    {
+        foreach (var part in Controls)
+        {
+            var bounds = MainWindowLayout.GetBounds(part);
+            var center = new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+
+            Assert.Equal(part, MainWindowLayout.HitTest(center));
+        }
+    }
+
+    [Fact]
+    public void HitTest_TitleBarOutsideButtons_IsTitleBar()
+    {
+        Assert.Equal(MainWindowPart.TitleBar, MainWindowLayout.HitTest(new Point(130, 5)));
+        Assert.Equal(MainWindowPart.TitleBar, MainWindowLayout.HitTest(new Point(1, 1)));
+    }
+
+    [Theory]
+    [InlineData(5, 50)]
+    [InlineData(150, 45)]
+    [InlineData(270, 110)]
+    public void HitTest_Background_IsNone(int x, int y) =>
+        Assert.Equal(MainWindowPart.None, MainWindowLayout.HitTest(new Point(x, y)));
+
+    [Fact]
+    public void TimeGlyphs_AreInsideTimeArea()
+    {
+        Assert.True(MainWindowLayout.Time.Contains(MainWindowLayout.TimeMinus));
+        Assert.True(MainWindowLayout.Time.Contains(MainWindowLayout.TimeColon));
+        Assert.Equal(4, MainWindowLayout.TimeDigits.Count);
+        Assert.All(MainWindowLayout.TimeDigits, digit => Assert.True(MainWindowLayout.Time.Contains(digit)));
+        Assert.True(MainWindowLayout.TitleDisplay.Contains(MainWindowLayout.TitleText));
+        Assert.True(MainWindowLayout.Display.Contains(MainWindowLayout.Time));
+        Assert.True(MainWindowLayout.Display.Contains(MainWindowLayout.StatusIndicator));
+    }
+
+    [Fact]
+    public void Thumbs_FitTheirTracks()
+    {
+        Assert.True(MainWindowLayout.VolumeThumb.Width < MainWindowLayout.Volume.Width);
+        Assert.True(MainWindowLayout.VolumeThumb.Height <= MainWindowLayout.Volume.Height);
+        Assert.True(MainWindowLayout.BalanceThumb.Width < MainWindowLayout.Balance.Width);
+        Assert.True(MainWindowLayout.PositionThumb.Width < MainWindowLayout.PositionBar.Width);
+        Assert.True(MainWindowLayout.PositionThumb.Height <= MainWindowLayout.PositionBar.Height);
+    }
+}
