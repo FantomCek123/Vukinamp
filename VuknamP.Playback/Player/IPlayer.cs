@@ -87,6 +87,12 @@ public interface IPlayer
     void ClearPlaylist(PlaylistId playlistId);
 
     /// <summary>
+    /// "Obriši sve": zaustavlja reprodukciju i prazni sve plejliste, queue i istoriju, pa plejer ne prikazuje nijednu
+    /// pesmu. Plejliste (kao grupe pesama) ostaju, prazne.
+    /// </summary>
+    void ClearAll();
+
+    /// <summary>
     /// Novi skup plejlisti posle izmene (dodata, uklonjena, izmenjena plejlista). <paramref name="files"/> su M3U fajlovi
     /// za sesiju; null zadržava postojeće za plejliste koje su ostale.
     /// </summary>

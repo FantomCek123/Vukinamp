@@ -5,8 +5,9 @@ namespace VuknamP.Playback.Ordering;
 
 /// <summary>
 /// Shuffle uključen: pesma se bira nasumično među neodsviranim pesmama plejliste.
-/// Iscrpljena plejlista odmah kreće nov ciklus (samo ona), pa je svaka neprazna plejlista uvek dostupna
-/// i težine iz tranzicije ostaju tačne i kad je jedna plejlista kraća. Plejer zato nikad ne staje sam.
+/// Iscrpljena plejlista odmah kreće nov ciklus (samo ona), pa je svaka neprazna plejlista dostupna i težine iz
+/// tranzicije ostaju tačne i kad je jedna plejlista kraća. To važi uz Repeat; bez njega
+/// <see cref="Selection.AutoTrackSelector"/> iscrpljenu plejlistu ne nudi, pa plejer staje kad sve odsvira.
 /// </summary>
 /// <remarks>
 /// <para>

@@ -10,13 +10,14 @@ namespace VuknamP.Playback.Selection;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Politika određuje i dostupnost plejliste: uz shuffle je dostupna svaka neprazna plejlista (iscrpljena kreće
-/// nov ciklus), a bez shuffle-a samo ona koja ima neodsviranih pesama. Kad su plejliste sa težinom iscrpljene,
-/// picker uzima sledeću po redu koja ima pesme.
+/// Repeat važi i sa shuffle-om i bez njega. Bez Repeat-a je dostupna samo plejlista koja ima neodsviranih pesama:
+/// kad su plejliste sa težinom iscrpljene, picker uzima sledeću po redu koja ima pesme, a kad su sve pesme odsvirane,
+/// izbora nema i plejer staje.
 /// </para>
 /// <para>
-/// Bez shuffle-a, kad su sve pesme odsvirane: uz Repeat svi ciklusi kreću ispočetka, a bez njega izbora nema
-/// i plejer staje.
+/// Uz Repeat i shuffle dostupna je svaka neprazna plejlista: iscrpljena odmah kreće nov ciklus (samo ona, sa novim
+/// nasumičnim redosledom), pa težine iz tranzicije ostaju tačne i kad je jedna plejlista kraća. Uz Repeat bez shuffle-a,
+/// kad su sve pesme odsvirane, svi ciklusi kreću ispočetka.
 /// </para>
 /// <para>
 /// Izabrana pesma se odmah označava kao odsvirana (u svim plejlistama u kojima je). Neuspela pesma se zato
@@ -71,7 +72,10 @@ public sealed class AutoTrackSelector
         for (var i = 0; i < playlists.Count; i++)
         {
             var playlist = playlists[i];
-            var available = policy.CanPick(playlist, cycles.GetCycle(playlist.Id));
+            var cycle = cycles.GetCycle(playlist.Id);
+
+            // Bez Repeat-a ni shuffle ne kreće nov ciklus: iscrpljena plejlista nije dostupna.
+            var available = policy.CanPick(playlist, cycle) && (request.Modes.Repeat || cycle.HasUnplayed(playlist));
             candidates[i] = new PlaylistCandidate(playlist.Id, request.Weights[i], available);
         }
 
@@ -98,7 +102,8 @@ public sealed class AutoTrackSelector
         return AutoTrackSelection.Selected(track, selected.Id, pick.Kind, restartedAll, cycles, pick.Credits);
     }
 
-    // Repeat važi samo bez shuffle-a (shuffle ionako nikad ne staje), i samo ako ima šta da se pusti.
+    // Uz shuffle iscrpljena plejlista sama kreće nov ciklus, pa je restart svih potreban samo bez njega,
+    // i samo ako ima šta da se pusti.
     private static bool ShouldRestartAll(AutoTrackRequest request) =>
         !request.Modes.Shuffle &&
         request.Modes.Repeat &&

@@ -9,6 +9,7 @@ using VuknamP.Core.Playlists;
 using VuknamP.Core.Settings;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Failures;
+using VuknamP.Playback.History;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Selection;
@@ -295,6 +296,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     public void ClearPlaylist(PlaylistId playlistId) =>
         Post(nameof(ClearPlaylist), () => EditPlaylist(playlistId, playlist => playlist.Clear(), keepShufflePick: false));
 
+    public void ClearAll() => Post(nameof(ClearAll), ClearAllCore);
+
     public void SetPlaylists(PlaylistSet playlists, IReadOnlyList<SessionPlaylist>? files = null)
     {
         ArgumentNullException.ThrowIfNull(playlists);
@@ -471,6 +474,12 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         else
         {
             var selection = SelectNext(_selection);
+            if (!selection.HasTrack)
+            {
+                // Sve je odsvirano (bez Repeat-a plejer je stao): Play kreće nov prolaz, uz shuffle sa novim redosledom.
+                selection = SelectNext(_selection with { Cycles = _selection.Cycles.RestartAll() });
+            }
+
             if (selection.HasTrack)
             {
                 BeginStart(CreateRequest(selection, StartDirection.Forward, playWhenReady: true));
@@ -481,6 +490,24 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             }
         }
 
+        Publish();
+    }
+
+    private void ClearAllCore()
+    {
+        CancelNext();
+        _engine.Stop();
+        _current = null;
+        _isPaused = false;
+        _resumePosition = TimeSpan.Zero;
+        _playCurrentOnStart = false;
+        _clock.SetPlaybackActive(false);
+
+        ApplyPlaylists(new PlaylistSet(_playlists.Playlists.Select(playlist => playlist.Clear())));
+
+        // Bez istorije nema ni "poslednje pesme" za prikaz, ni Prev ka obrisanim pesmama.
+        _selection = _selection with { Queue = PlayQueue.Empty, History = PlaybackHistory.Empty };
+        ChangeSelectionInputs();
         Publish();
     }
 

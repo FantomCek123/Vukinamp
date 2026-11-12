@@ -833,6 +833,7 @@ public sealed class PlayerControllerTests
     {
         await using var fixture = new Fixture(PlaylistOf("p", 6), shuffleRandom: new Random(11));
         fixture.Controller.SetShuffle(true);
+        fixture.Controller.SetRepeat(true);
         await fixture.PlayAsync();
 
         var passes = new List<List<string>>();
@@ -843,6 +844,73 @@ public sealed class PlayerControllerTests
 
         Assert.All(passes, pass => Assert.Equal(6, pass.Distinct().Count()));
         Assert.True(passes.Skip(1).Count(pass => !pass.SequenceEqual(passes[0])) >= 2);
+    }
+
+    [Fact]
+    public async Task Shuffle_RepeatOff_StopsAfterEveryTrackPlayedOnce()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 5), shuffleRandom: new Random(2));
+        fixture.Controller.SetShuffle(true);
+        await fixture.PlayAsync();
+
+        var played = await fixture.PlayThroughAsync(5);
+
+        Assert.Equal(5, played.Distinct().Count());
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+        Assert.Equal(5, fixture.Engine.Played.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Play_AfterListEnded_StartsNewPass(bool shuffle)
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 4), shuffleRandom: new Random(4));
+        fixture.Controller.SetShuffle(shuffle);
+        await fixture.PlayAsync();
+        var firstPass = await fixture.PlayThroughAsync(4);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        var secondPass = await fixture.PlayThroughAsync(4);
+
+        Assert.Equal(firstPass.Order(), secondPass.Order());
+        if (!shuffle)
+        {
+            Assert.Equal(firstPass, secondPass);
+        }
+
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task ClearAll_StopsAndShowsNothing()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        fixture.Controller.Enqueue(Song("q"));
+        await fixture.PlayAsync();
+
+        fixture.Controller.ClearAll();
+        await fixture.SettleAsync();
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(PlayerStatus.Stopped, snapshot.Status);
+        Assert.Null(snapshot.Track);
+        Assert.False(snapshot.CanSeek);
+        Assert.Empty(snapshot.Queue.Tracks);
+        Assert.Single(snapshot.Playlists.Playlists);
+        Assert.Empty(fixture.FirstPlaylist.Tracks);
+        Assert.Empty(fixture.HistoryTitles);
+        Assert.Equal(1, fixture.Engine.StopCount);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        Assert.Null(fixture.Controller.Snapshot.Track);
+
+        fixture.Controller.AddTracks(fixture.FirstPlaylist.Id, Songs("n", 2));
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        Assert.Equal("n1", fixture.PlayingTitle);
     }
 
     [Fact]

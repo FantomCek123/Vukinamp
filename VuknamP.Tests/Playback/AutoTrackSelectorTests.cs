@@ -12,7 +12,9 @@ public sealed class AutoTrackSelectorTests
 {
     private const int Seed = 42;
 
-    private static readonly PlaybackModes ShuffleOn = new(Shuffle: true, Repeat: false);
+    // Shuffle ide u krug samo uz Repeat; bez njega staje kad sve odsvira.
+    private static readonly PlaybackModes ShuffleOn = new(Shuffle: true, Repeat: true);
+    private static readonly PlaybackModes ShuffleOnce = new(Shuffle: true, Repeat: false);
     private static readonly PlaybackModes SequentialOnce = new(Shuffle: false, Repeat: false);
     private static readonly PlaybackModes SequentialRepeat = new(Shuffle: false, Repeat: true);
 
@@ -105,7 +107,35 @@ public sealed class AutoTrackSelectorTests
     }
 
     [Fact]
-    public void Shuffle_NeverStops()
+    public void Shuffle_RepeatOff_PlaysEveryTrackOnceThenStops()
+    {
+        var a = PlaylistOf("A", 3);
+        var b = PlaylistOf("B", 4);
+        var session = new Session(new PlaylistSet([a, b]), [0.5, 0.5], ShuffleOnce);
+        var selector = CreateSelector();
+
+        var titles = session.RunToEnd(selector);
+
+        Assert.Equal(7, titles.Count);
+        Assert.Equal(7, titles.Distinct().Count());
+        Assert.False(session.Next(selector).HasTrack);
+    }
+
+    [Fact]
+    public void Shuffle_RepeatOff_ExhaustedPlaylistIsSkipped_OthersContinue()
+    {
+        var shortList = PlaylistOf("S", 1);
+        var longList = PlaylistOf("L", 5);
+        var session = new Session(new PlaylistSet([shortList, longList]), [0.9, 0.1], ShuffleOnce);
+
+        var selections = session.Run(CreateSelector(), 6);
+
+        Assert.Single(selections, selection => selection.PlaylistId == shortList.Id);
+        Assert.Equal(5, selections.Count(selection => selection.PlaylistId == longList.Id));
+    }
+
+    [Fact]
+    public void Shuffle_RepeatOn_NeverStops()
     {
         var session = new Session(new PlaylistSet([PlaylistOf("A", 1), PlaylistOf("B", 2)]), [0.5, 0.5], ShuffleOn);
 
