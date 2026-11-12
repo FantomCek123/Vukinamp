@@ -7,7 +7,7 @@ namespace VuknamP.Playback.Session;
 
 /// <summary>
 /// Celo stanje sesije koje se pamti između pokretanja: otvorene plejliste, sat tranzicije, Shuffle i Repeat,
-/// stanje izbora (queue, istorija, ciklusi, krediti) i pozicija u poslednjoj pesmi.
+/// stanje izbora (queue, istorija, ciklusi, krediti), pozicija u poslednjoj pesmi, glasnoća, balans i raspored prozora.
 /// Nepromenljivo je, pa kontroler može da ga preda drugoj niti (periodično čuvanje) bez zaključavanja.
 /// </summary>
 /// <remarks>
@@ -16,6 +16,16 @@ namespace VuknamP.Playback.Session;
 /// </remarks>
 public sealed record PlaybackSessionState
 {
+    public const float MinVolume = 0f;
+    public const float MaxVolume = 1f;
+
+    /// <summary>Glasnoća pri prvom pokretanju: slajder do kraja (kao engine).</summary>
+    public const float DefaultVolume = MaxVolume;
+
+    public const float MinBalance = -1f;
+    public const float MaxBalance = 1f;
+    public const float DefaultBalance = 0f;
+
     /// <summary>Stanje pri prvom pokretanju: bez plejlisti, tranzicija na početku, sve prazno.</summary>
     public static PlaybackSessionState Initial { get; } = new();
 
@@ -78,6 +88,51 @@ public sealed record PlaybackSessionState
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
             field = value;
+        }
+    }
+
+    /// <summary>Položaj slajdera glasnoće (0–1).</summary>
+    public float Volume
+    {
+        get;
+        init
+        {
+            ThrowIfOutOfRange(value, MinVolume, MaxVolume);
+            field = value;
+        }
+    } = DefaultVolume;
+
+    /// <summary>Balans (−1 samo levi, 0 sredina, 1 samo desni).</summary>
+    public float Balance
+    {
+        get;
+        init
+        {
+            ThrowIfOutOfRange(value, MinBalance, MaxBalance);
+            field = value;
+        }
+    } = DefaultBalance;
+
+    /// <summary>Raspored prozora (pripada UI-ju; kontroler ga ne menja).</summary>
+    public WindowLayout Windows
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = WindowLayout.Default;
+
+    /// <summary>Da li je vrednost konačan broj u opsegu (za tolerantno čitanje sesije).</summary>
+    public static bool IsInRange(float value, float minimum, float maximum) =>
+        float.IsFinite(value) && value >= minimum && value <= maximum;
+
+    private static void ThrowIfOutOfRange(float value, float minimum, float maximum)
+    {
+        if (!IsInRange(value, minimum, maximum))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, $"Vrednost mora biti između {minimum} i {maximum}.");
         }
     }
 }

@@ -18,4 +18,10 @@ internal sealed record SessionDocument
     public SelectionDocument? Selection { get; init; }
 
     public TimeSpan ResumePosition { get; init; }
+
+    public float? Volume { get; init; }
+
+    public float? Balance { get; init; }
+
+    public WindowsDocument? Windows { get; init; }
 }

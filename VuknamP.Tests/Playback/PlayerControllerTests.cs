@@ -984,6 +984,55 @@ public sealed class PlayerControllerTests
     }
 
     [Fact]
+    public async Task Startup_RestoresVolumeAndBalanceToEngineAndSnapshot()
+    {
+        var session = PlaybackSessionState.Initial with { Volume = 0.4f, Balance = 0.25f };
+        await using var fixture = new Fixture(PlaylistOf("p", 3), session);
+
+        Assert.Equal(0.4f, fixture.Engine.Volume);
+        Assert.Equal(0.25f, fixture.Engine.Balance);
+        Assert.Equal(0.4f, fixture.Controller.Snapshot.Volume);
+        Assert.Equal(0.25f, fixture.Controller.Snapshot.Balance);
+    }
+
+    [Fact]
+    public async Task GetSessionState_HasCurrentVolumeAndBalance()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        fixture.Controller.SetVolume(0.3f);
+        fixture.Controller.SetBalance(-0.6f);
+        await fixture.SettleAsync();
+
+        var state = fixture.Controller.GetSessionState();
+        Assert.Equal(0.3f, state.Volume);
+        Assert.Equal(-0.6f, state.Balance);
+    }
+
+    [Fact]
+    public async Task Startup_WithLastTrack_CanSeekWhileStopped()
+    {
+        var playlist = PlaylistOf("p", 3);
+        var session = PlaybackSessionState.Initial with
+        {
+            Selection = TrackSelectionState.Empty with { History = PlaybackHistory.Empty.Record(playlist.Tracks[0]) },
+            ResumePosition = TimeSpan.FromSeconds(38),
+        };
+        await using var fixture = new Fixture(playlist, session);
+
+        Assert.True(fixture.Controller.Snapshot.CanSeek);
+        Assert.Equal(TimeSpan.FromSeconds(38), fixture.Controller.Snapshot.Position);
+
+        fixture.Controller.Seek(TimeSpan.FromSeconds(50));
+        await fixture.SettleAsync();
+        Assert.Equal(TimeSpan.FromSeconds(50), fixture.Controller.Snapshot.Position);
+
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        Assert.Equal(TimeSpan.FromSeconds(50), fixture.Engine.Prepared[^1].StartPosition);
+    }
+
+    [Fact]
     public void FromSession_WithoutPlaylists_CreatesOneEmptyPlaylist()
     {
         var session = new SessionSnapshot(PlaylistSet.Empty, PlaybackSessionState.Initial with { ResumePosition = TimeSpan.FromSeconds(5) });

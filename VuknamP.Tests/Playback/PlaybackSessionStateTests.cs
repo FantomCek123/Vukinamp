@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using VuknamP.Core.Playlists;
+using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Transitions;
@@ -20,6 +21,46 @@ public sealed class PlaybackSessionStateTests
         Assert.Same(TrackSelectionState.Empty, state.Selection);
         Assert.Equal(default, state.Modes);
         Assert.Equal(TimeSpan.Zero, state.ResumePosition);
+    }
+
+    [Theory]
+    [InlineData(-0.01f)]
+    [InlineData(1.01f)]
+    [InlineData(float.NaN)]
+    public void Volume_OutOfRange_Throws(float volume)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlaybackSessionState.Initial with { Volume = volume });
+    }
+
+    [Theory]
+    [InlineData(-1.01f)]
+    [InlineData(1.01f)]
+    [InlineData(float.PositiveInfinity)]
+    public void Balance_OutOfRange_Throws(float balance)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlaybackSessionState.Initial with { Balance = balance });
+    }
+
+    [Fact]
+    public void Initial_HasFullVolumeCenteredBalanceAndClosedPlaylistWindow()
+    {
+        Assert.Equal(1f, PlaybackSessionState.Initial.Volume);
+        Assert.Equal(0f, PlaybackSessionState.Initial.Balance);
+        Assert.False(PlaybackSessionState.Initial.Windows.PlaylistVisible);
+    }
+
+    [Fact]
+    public void WithWindows_ReplacesOnlyWindowLayout()
+    {
+        var snapshot = new SessionSnapshot(PlaylistSet.Empty, PlaybackSessionState.Initial with { Volume = 0.5f });
+        var windows = new WindowLayout { PlaylistVisible = true };
+
+        var changed = snapshot.WithWindows(windows);
+
+        Assert.Same(snapshot.Playlists, changed.Playlists);
+        Assert.Equal(windows, changed.State.Windows);
+        Assert.Equal(0.5f, changed.State.Volume);
+        Assert.Same(snapshot, snapshot.WithWindows(WindowLayout.Default));
     }
 
     [Fact]

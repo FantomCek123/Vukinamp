@@ -149,8 +149,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _clock = new TransitionClock(timeProvider, startup.Session.Transition);
         _resumePosition = startup.Session.ResumePosition;
         _playCurrentOnStart = true;
-        _volume = engine.Volume;
-        _balance = engine.Balance;
+        _volume = startup.Session.Volume;
+        _balance = startup.Session.Balance;
+        engine.Volume = _volume;
+        engine.Balance = _balance;
         _published = BuildPublishedState();
 
         _engine.CrossfadeDuration = settings.GetTrackTransitionOptions().Overlap;
@@ -180,7 +182,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
                 Track = state.Track,
                 Position = engineTrack?.Position ?? state.Position,
                 Duration = state.Track?.Duration ?? (engineTrack is { Duration: var duration } && duration > TimeSpan.Zero ? duration : null),
-                CanSeek = engineTrack is not null,
+                CanSeek = engineTrack is not null || (state.Status == PlayerStatus.Stopped && state.Track is not null),
                 IsSeeking = engineTrack?.IsSeeking ?? false,
                 Volume = state.Volume,
                 Balance = state.Balance,
@@ -1384,6 +1386,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             Modes = state.Modes,
             Selection = state.Selection,
             ResumePosition = state.EngineTrack?.Position ?? state.ResumePosition,
+            Volume = state.Volume,
+            Balance = state.Balance,
         };
 
     private PublishedState BuildPublishedState()

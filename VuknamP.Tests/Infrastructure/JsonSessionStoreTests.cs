@@ -486,6 +486,53 @@ public sealed class JsonSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveThenLoad_RestoresVolumeBalanceAndWindows()
+    {
+        var state = RichState().State with
+        {
+            Volume = 0.35f,
+            Balance = -0.5f,
+            Windows = new WindowLayout { PlaylistVisible = true },
+        };
+        using var store = CreateStore();
+        await store.SaveAsync(state);
+
+        var result = await CreateStore().LoadAsync();
+
+        Assert.Equal(0.35f, result.State.Volume);
+        Assert.Equal(-0.5f, result.State.Balance);
+        Assert.True(result.State.Windows.PlaylistVisible);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task Load_OlderFileWithoutVolume_UsesDefaultsWithoutIssues()
+    {
+        await WriteRawAsync("{ 'version': 1, 'resumePosition': '00:00:10' }".Replace('\'', '"'));
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+
+        Assert.Equal(PlaybackSessionState.DefaultVolume, result.State.Volume);
+        Assert.Equal(PlaybackSessionState.DefaultBalance, result.State.Balance);
+        Assert.Equal(WindowLayout.Default, result.State.Windows);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task Load_VolumeOrBalanceOutOfRange_UsesDefaultAndReportsIt()
+    {
+        await WriteRawAsync("{ 'version': 1, 'volume': 3.5, 'balance': -2 }".Replace('\'', '"'));
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+
+        Assert.Equal(PlaybackSessionState.DefaultVolume, result.State.Volume);
+        Assert.Equal(PlaybackSessionState.DefaultBalance, result.State.Balance);
+        Assert.Equal(2, result.Issues.Length);
+    }
+
+    [Fact]
     public void Constructor_RelativePath_Throws()
     {
         Assert.Throws<ArgumentException>(() => new JsonSessionStore(SessionFileName, SessionLocationCodecs.CreateDefault()));

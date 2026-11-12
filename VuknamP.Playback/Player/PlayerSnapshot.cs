@@ -22,7 +22,10 @@ public sealed record PlayerSnapshot
     /// <summary>Trajanje iz metapodataka ili od dekodera; null ako nije poznato.</summary>
     public TimeSpan? Duration { get; init; }
 
-    /// <summary>Da li traka pozicije može da premotava (pesma svira ili je pauzirana).</summary>
+    /// <summary>
+    /// Da li traka pozicije može da premotava: pesma svira ili je pauzirana, ili je zaustavljena a zna se poslednja pesma
+    /// (npr. posle pokretanja); tada premotavanje menja poziciju od koje kreće sledeći Play.
+    /// </summary>
     public bool CanSeek { get; init; }
 
     public bool IsSeeking { get; init; }

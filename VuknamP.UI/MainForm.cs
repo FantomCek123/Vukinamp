@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
+using VuknamP.Playback.Session;
 using VuknamP.Sources.Metadata;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
@@ -92,6 +93,10 @@ internal sealed class MainForm : Form
     private LcdTimeMode _timeMode = LcdTimeMode.Elapsed;
     private Rectangle _lastBounds;
 
+    // Raspored prozora za sesiju; čita ga nit periodičnog čuvanja, pa se samo zamenjuje.
+    private volatile WindowLayout _windowLayout;
+    private bool _isClosing;
+
     // Dugme pritisnuto mišem i da li je miš još iznad njega.
     private MainWindowPart _pressed;
     private bool _isPressedOver;
@@ -107,12 +112,16 @@ internal sealed class MainForm : Form
     private string? _notice;
     private TimeSpan _noticeUntil;
 
-    public MainForm(IPlayer player, ISettings settings, ISkin skin, TrackMetadataLoader metadata)
+    /// <param name="windows">Zapamćen raspored prozora (npr. otvoren prozor plejliste).</param>
+    public MainForm(IPlayer player, ISettings settings, ISkin skin, TrackMetadataLoader metadata, WindowLayout windows)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(skin);
         ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(windows);
+
+        _windowLayout = windows;
 
         _player = player;
         _settings = settings;
@@ -132,7 +141,7 @@ internal sealed class MainForm : Form
 
         _adder = new TrackAdder(player, metadata, () => _playlistForm?.TargetPlaylistId);
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action));
-        _playlistForm.VisibleChanged += (_, _) => RefreshView();
+        _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);
         ApplyZoom();
 
@@ -271,6 +280,26 @@ internal sealed class MainForm : Form
         }
 
         base.WndProc(ref m);
+    }
+
+    /// <summary>Trenutni raspored prozora za čuvanje sesije; bezbedno sa bilo koje niti, i posle zatvaranja.</summary>
+    public WindowLayout WindowLayout => _windowLayout;
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+
+        if (_windowLayout.PlaylistVisible)
+        {
+            _playlistForm.ShowBelow(this);
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        // Prozor plejliste se zatvara zajedno sa glavnim; to nije korisnikov izbor i ne sme da uđe u sesiju.
+        _isClosing = true;
+        base.OnFormClosing(e);
     }
 
     protected override void OnMove(EventArgs e)
@@ -513,6 +542,17 @@ internal sealed class MainForm : Form
         {
             _playlistForm.Location = WindowSnap.Reattach(side, oldMain, oldPlaylist, Bounds, _playlistForm.Size);
         }
+    }
+
+    private void OnPlaylistVisibleChanged()
+    {
+        // Minimizovanje i zatvaranje glavnog prozora sakrivaju i prozor plejliste, ali raspored ostaje kakav je bio.
+        if (!_isClosing && WindowState != FormWindowState.Minimized)
+        {
+            _windowLayout = _windowLayout with { PlaylistVisible = _playlistForm.Visible };
+        }
+
+        RefreshView();
     }
 
     private void ToggleDoubleSize()

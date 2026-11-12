@@ -68,7 +68,12 @@ internal static class Program
             loudness: loudness);
 
         // Periodično čuvanje (pad programa ne briše sesiju); interval je podešavanje i menja se odmah.
-        var saver = new PeriodicSessionSaver(sessionStore, player.GetSessionSnapshot, TimeProvider.System, settings.GetSessionSaveOptions());
+        // Raspored prozora zna samo UI, pa se dodaje snimku kontrolera.
+        MainForm? mainForm = null;
+        SessionSnapshot TakeSnapshot() =>
+            player.GetSessionSnapshot().WithWindows(mainForm?.WindowLayout ?? startup.Session.Windows);
+
+        var saver = new PeriodicSessionSaver(sessionStore, TakeSnapshot, TimeProvider.System, settings.GetSessionSaveOptions());
         void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
         {
             if (e.Affects(SessionSaveIntervalSetting.Instance))
@@ -89,8 +94,11 @@ internal static class Program
         using var skin = new DefaultSkin();
         try
         {
-            using var mainForm = new MainForm(player, settings, skin, metadata);
-            Application.Run(mainForm);
+            mainForm = new MainForm(player, settings, skin, metadata, startup.Session.Windows);
+            using (mainForm)
+            {
+                Application.Run(mainForm);
+            }
         }
         finally
         {

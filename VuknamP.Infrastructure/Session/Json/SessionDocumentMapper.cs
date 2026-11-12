@@ -86,6 +86,9 @@ internal sealed class SessionDocumentMapper
                 ],
             },
             ResumePosition = state.ResumePosition,
+            Volume = state.Volume,
+            Balance = state.Balance,
+            Windows = new WindowsDocument { PlaylistVisible = state.Windows.PlaylistVisible },
         };
     }
 
@@ -110,7 +113,29 @@ internal sealed class SessionDocumentMapper
             Modes = new PlaybackModes(document.Modes?.Shuffle ?? false, document.Modes?.Repeat ?? false),
             Selection = ParseSelection(document.Selection, playlistIds, issues),
             ResumePosition = NonNegative(document.ResumePosition, "pozicija u poslednjoj pesmi", issues),
+            Volume = InRange(
+                document.Volume, PlaybackSessionState.MinVolume, PlaybackSessionState.MaxVolume, PlaybackSessionState.DefaultVolume, "glasnoća", issues),
+            Balance = InRange(
+                document.Balance, PlaybackSessionState.MinBalance, PlaybackSessionState.MaxBalance, PlaybackSessionState.DefaultBalance, "balans", issues),
+            Windows = new WindowLayout { PlaylistVisible = document.Windows?.PlaylistVisible ?? false },
         };
+    }
+
+    // Nedostajuća vrednost (stariji fajl) je podrazumevana bez prijave; neispravna se prijavljuje.
+    private static float InRange(float? value, float minimum, float maximum, float fallback, string what, ICollection<string> issues)
+    {
+        if (value is not { } number)
+        {
+            return fallback;
+        }
+
+        if (PlaybackSessionState.IsInRange(number, minimum, maximum))
+        {
+            return number;
+        }
+
+        issues.Add($"Neispravna vrednost ({what}: {number}); koristi se podrazumevana.");
+        return fallback;
     }
 
     private (List<TrackDocument> Tracks, int Position) FormatTracks(

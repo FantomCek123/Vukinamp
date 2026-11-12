@@ -32,4 +32,11 @@ public sealed record SessionSnapshot
     /// fajl plejlisti koja ga nema i izostavlja fajlove plejlisti kojih više nema.
     /// </summary>
     public PlaybackSessionState State { get; }
+
+    /// <summary>Isti snimak sa rasporedom prozora koji zna samo UI (kontroler ga ne prati).</summary>
+    public SessionSnapshot WithWindows(WindowLayout windows)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        return windows == State.Windows ? this : new SessionSnapshot(Playlists, State with { Windows = windows });
+    }
 }
