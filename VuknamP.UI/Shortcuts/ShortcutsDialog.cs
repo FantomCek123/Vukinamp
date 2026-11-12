@@ -4,25 +4,12 @@ namespace VuknamP.UI.Shortcuts;
 internal static class ShortcutsDialog
 {
     private const string Title = "Keyboard shortcuts";
-    private const string KeyColumn = "Shortcut";
-    private const string NameColumn = "Action";
-    private const string DescriptionColumn = "What it does";
     private const string CloseText = "Close";
-    private const int KeyColumnWidth = 190;
-    private const int NameColumnWidth = 140;
-    private const int DescriptionColumnWidth = 440;
     private const int DialogWidth = 820;
     private const int DialogHeight = 560;
     private const int ButtonWidth = 90;
     private const int ButtonHeight = 28;
     private const int Margin = 10;
-
-    private static readonly (ShortcutScope Scope, string Header)[] Groups =
-    [
-        (ShortcutScope.Everywhere, "Everywhere"),
-        (ShortcutScope.MainWindow, "Main window"),
-        (ShortcutScope.PlaylistEditor, "Playlist editor"),
-    ];
 
     public static void Show(IWin32Window owner)
     {
@@ -36,29 +23,10 @@ internal static class ShortcutsDialog
             KeyPreview = true,
         };
 
-        var list = new ListView
-        {
-            View = View.Details,
-            FullRowSelect = true,
-            GridLines = true,
-            HeaderStyle = ColumnHeaderStyle.Nonclickable,
-            Location = new Point(Margin, Margin),
-            Size = new Size(DialogWidth - (2 * Margin), DialogHeight - (3 * Margin) - ButtonHeight),
-            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-        };
-        list.Columns.Add(KeyColumn, KeyColumnWidth);
-        list.Columns.Add(NameColumn, NameColumnWidth);
-        list.Columns.Add(DescriptionColumn, DescriptionColumnWidth);
-
-        foreach (var (scope, header) in Groups)
-        {
-            var group = new ListViewGroup(header);
-            list.Groups.Add(group);
-            foreach (var shortcut in ShortcutCatalog.All.Where(shortcut => shortcut.Scope == scope))
-            {
-                list.Items.Add(new ListViewItem([shortcut.KeyText, shortcut.Name, shortcut.Description], group));
-            }
-        }
+        var list = ShortcutList.Create();
+        list.Location = new Point(Margin, Margin);
+        list.Size = new Size(DialogWidth - (2 * Margin), DialogHeight - (3 * Margin) - ButtonHeight);
+        list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
 
         var close = new Button
         {

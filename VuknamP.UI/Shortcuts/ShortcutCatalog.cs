@@ -18,6 +18,7 @@ public static class ShortcutCatalog
         new(Keys.L, "L", "Add files", "Opens the Add dialog: pick files, or open a folder and click Open.", ShortcutScope.Everywhere, ShortcutAction.AddFiles),
         new(Keys.Alt | Keys.E, "Alt+E", "Playlist editor", "Shows or hides the playlist editor.", ShortcutScope.Everywhere, ShortcutAction.TogglePlaylistEditor),
         new(Keys.Control | Keys.D, "Ctrl+D", "Double size", "Switches both windows between normal and double size.", ShortcutScope.Everywhere, ShortcutAction.ToggleDoubleSize),
+        new(Keys.Control | Keys.P, "Ctrl+P", "Preferences", "Opens the preferences: every setting, page by page, and this list.", ShortcutScope.Everywhere, ShortcutAction.ShowPreferences),
         new(Keys.F1, "F1", "Keyboard shortcuts", "Shows this list.", ShortcutScope.Everywhere, ShortcutAction.ShowShortcuts),
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),

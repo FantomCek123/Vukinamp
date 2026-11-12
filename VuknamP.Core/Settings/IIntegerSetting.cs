@@ -10,6 +10,6 @@ public interface IIntegerSetting : ISettingDefinition
     /// <summary>Korak kontrole u UI-ju; ne proverava se pri upisu.</summary>
     int Increment { get; }
 
-    /// <summary>Oznaka jedinice (npr. "pesama"); može biti <see langword="null"/>.</summary>
+    /// <summary>Oznaka jedinice (npr. "tracks"); može biti <see langword="null"/>.</summary>
     string? Unit { get; }
 }

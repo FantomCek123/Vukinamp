@@ -1,0 +1,84 @@
+using System.Drawing;
+using System.Runtime.ExceptionServices;
+using Microsoft.Extensions.Time.Testing;
+using VuknamP.Core.Settings;
+using VuknamP.Infrastructure.Settings;
+using VuknamP.Playback.Settings;
+using VuknamP.Tests.Settings;
+using VuknamP.UI.Preferences;
+using VuknamP.UI.Settings;
+
+namespace VuknamP.Tests.UI.Preferences;
+
+public sealed class PreferencesFormTests
+{
+    private const string SnapshotsVariable = "VUKNAMP_SNAPSHOTS";
+    private const int OffScreen = -20000;
+
+    [Fact]
+    public void EveryPage_IsBuiltFromTheCatalog()
+    {
+        RunOnSta(() =>
+        {
+            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
+            using var settings = new SettingsServiceScope(catalog);
+            using var form = new PreferencesForm(settings.Service);
+            form.CreateControl();
+
+            // Snimci strana za ručni pregled izgleda: prozor se prikaže van ekrana samo kad je zadat folder.
+            var snapshots = Environment.GetEnvironmentVariable(SnapshotsVariable);
+            if (!string.IsNullOrEmpty(snapshots))
+            {
+                form.Location = new Point(OffScreen, OffScreen);
+                form.Show();
+            }
+
+            foreach (var page in form.Pages)
+            {
+                Assert.True(form.SelectPage(page.Id));
+                var expected = page.Group is { } group ? catalog.GetDefinitions(group).Count : 0;
+                Assert.Equal(expected, form.SettingRowCount);
+
+                if (!string.IsNullOrEmpty(snapshots))
+                {
+                    System.Windows.Forms.Application.DoEvents();
+                    using var bitmap = new Bitmap(form.Width, form.Height);
+                    form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, form.Size));
+                    bitmap.Save(Path.Combine(snapshots, page.Id + ".png"));
+                }
+            }
+
+            Assert.False(form.SelectPage("missing"));
+        });
+    }
+
+    private static void RunOnSta(Action action)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
+    }
+
+    private sealed class SettingsServiceScope : IDisposable
+    {
+        public SettingsServiceScope(SettingsCatalog catalog) =>
+            Service = new SettingsService(catalog, new FakeSettingsStore(), new FakeTimeProvider());
+
+        public SettingsService Service { get; }
+
+        public void Dispose() => Service.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+}

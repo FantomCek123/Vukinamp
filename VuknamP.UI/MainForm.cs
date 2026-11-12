@@ -8,6 +8,7 @@ using VuknamP.Playback.Player;
 using VuknamP.Sources.Metadata;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
+using VuknamP.UI.Preferences;
 using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
 using VuknamP.UI.Windows;
@@ -78,6 +79,7 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _playlistItem;
     private readonly TrackAdder _adder;
     private readonly PlaylistForm _playlistForm;
+    private readonly PreferencesForm _preferencesForm;
     private readonly HoverToolTip _toolTip;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
@@ -131,6 +133,7 @@ internal sealed class MainForm : Form
         _adder = new TrackAdder(player, metadata, () => _playlistForm?.TargetPlaylistId);
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action));
         _playlistForm.VisibleChanged += (_, _) => RefreshView();
+        _preferencesForm = new PreferencesForm(settings);
         ApplyZoom();
 
         var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
@@ -141,6 +144,8 @@ internal sealed class MainForm : Form
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
         _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
+        var preferences = new ToolStripMenuItem(WithKey("Preferences…", ShortcutAction.ShowPreferences));
+        preferences.Click += (_, _) => ShowPreferences();
         var shortcuts = new ToolStripMenuItem(WithKey("Keyboard shortcuts…", ShortcutAction.ShowShortcuts));
         shortcuts.Click += (_, _) => ShortcutsDialog.Show(this);
         var exit = new ToolStripMenuItem("Exit");
@@ -149,8 +154,8 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), shortcuts,
-            new ToolStripSeparator(), exit,
+            add, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), preferences,
+            shortcuts, new ToolStripSeparator(), exit,
         ]);
 
         _refreshTimer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMilliseconds };
@@ -210,6 +215,9 @@ internal sealed class MainForm : Form
             case ShortcutAction.ShowShortcuts:
                 ShortcutsDialog.Show(this);
                 return true;
+            case ShortcutAction.ShowPreferences:
+                ShowPreferences();
+                return true;
             default:
                 return false;
         }
@@ -225,6 +233,7 @@ internal sealed class MainForm : Form
             _menu.Dispose();
             _toolTip.Dispose();
             _playlistForm.Dispose();
+            _preferencesForm.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }
@@ -523,6 +532,8 @@ internal sealed class MainForm : Form
             _playlistForm.ShowBelow(this);
         }
     }
+
+    private void ShowPreferences() => _preferencesForm.Open(this);
 
     private void ShowMenu(Point screen)
     {

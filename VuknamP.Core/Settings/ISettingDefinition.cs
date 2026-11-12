@@ -16,7 +16,7 @@ public interface ISettingDefinition
 
     SettingGroup Group { get; }
 
-    /// <summary>Naziv za dijalog (srpski).</summary>
+    /// <summary>Naziv za dijalog (engleski, kao sav tekst koji korisnik vidi).</summary>
     string DisplayName { get; }
 
     /// <summary>Objašnjenje ispod kontrole; može biti <see langword="null"/>.</summary>

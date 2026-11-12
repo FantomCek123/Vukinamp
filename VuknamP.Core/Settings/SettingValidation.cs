@@ -5,7 +5,7 @@ public readonly record struct SettingValidation
 {
     public static SettingValidation Valid => default;
 
-    /// <summary>Poruka za korisnika (srpski) kad vrednost nije ispravna; inače <see langword="null"/>.</summary>
+    /// <summary>Poruka za korisnika (engleski) kad vrednost nije ispravna; inače <see langword="null"/>.</summary>
     public string? Error { get; private init; }
 
     public bool IsValid => Error is null;

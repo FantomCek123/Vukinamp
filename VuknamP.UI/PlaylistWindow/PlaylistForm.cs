@@ -585,13 +585,15 @@ internal sealed class PlaylistForm : Form
         var clear = new ToolStripMenuItem("Clear playlist");
         clear.Click += (_, _) => ClearSelectedPlaylist();
         _showQueueItem.Click += (_, _) => _settings.Set(ShowQueueSetting.Instance, !_showQueue);
+        var preferences = new ToolStripMenuItem(WithKey("Preferences…", ShortcutAction.ShowPreferences));
+        preferences.Click += (_, _) => _forward(ShortcutAction.ShowPreferences);
         var shortcuts = new ToolStripMenuItem(WithKey("Keyboard shortcuts…", ShortcutAction.ShowShortcuts));
         shortcuts.Click += (_, _) => ShortcutsDialog.Show(this);
 
         _listMenu.Items.AddRange(
         [
             newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
-            new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(), _showQueueItem, shortcuts,
+            new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(), _showQueueItem, preferences, shortcuts,
         ]);
         _listMenu.Opening += (_, _) =>
         {
