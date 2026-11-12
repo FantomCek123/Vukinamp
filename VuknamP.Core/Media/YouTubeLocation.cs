@@ -67,6 +67,14 @@ public sealed class YouTubeLocation : MediaLocation
             ? new YouTubeLocation(videoId)
             : throw new ArgumentException($"'{videoId}' nije ispravan YouTube VideoId.", nameof(videoId));
 
+    /// <summary>Da li je host YouTube-ov (youtube.com i varijante, youtu.be).</summary>
+    public static bool IsYouTubeHost(string host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+
+        return FullHosts.Contains(host) || ShortHosts.Contains(host);
+    }
+
     public static bool IsValidVideoId([NotNullWhen(true)] string? videoId) =>
         videoId is { Length: VideoIdLength } && videoId.All(IsVideoIdChar);
 

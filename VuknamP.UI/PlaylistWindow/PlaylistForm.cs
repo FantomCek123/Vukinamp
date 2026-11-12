@@ -442,6 +442,9 @@ internal sealed class PlaylistForm : Form
             case ShortcutAction.AddFiles:
                 _adder.Add(this);
                 return true;
+            case ShortcutAction.AddUrl:
+                _adder.AddUrl(this);
+                return true;
             case ShortcutAction.ShowShortcuts:
                 ShortcutsDialog.Show(this);
                 return true;
@@ -571,6 +574,8 @@ internal sealed class PlaylistForm : Form
 
     private void BuildMenus()
     {
+        var addUrl = new ToolStripMenuItem(WithKey("Add URL…", ShortcutAction.AddUrl));
+        addUrl.Click += (_, _) => _adder.AddUrl(this);
         var newPlaylist = new ToolStripMenuItem("New playlist");
         newPlaylist.Click += (_, _) => NewPlaylist();
         var rename = new ToolStripMenuItem("Rename…");
@@ -592,7 +597,7 @@ internal sealed class PlaylistForm : Form
 
         _listMenu.Items.AddRange(
         [
-            newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
+            addUrl, new ToolStripSeparator(), newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
             new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(), _showQueueItem, preferences, shortcuts,
         ]);
         _listMenu.Opening += (_, _) =>

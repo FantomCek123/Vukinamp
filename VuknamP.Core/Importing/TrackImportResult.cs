@@ -29,10 +29,10 @@ public sealed class TrackImportResult
 
     public static TrackImportResult FromTracks(IEnumerable<Track> tracks) => new(tracks, []);
 
-    public static TrackImportResult Failed(string source, TrackImportProblem problem)
+    public static TrackImportResult Failed(string source, TrackImportProblem problem, string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        return new TrackImportResult([], [new TrackImportIssue(source, problem)]);
+        return new TrackImportResult([], [new TrackImportIssue(source, problem, detail)]);
     }
 }

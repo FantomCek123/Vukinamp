@@ -15,7 +15,12 @@ using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
 using VuknamP.Sources.Importing;
 using VuknamP.Sources.Metadata;
+using VuknamP.Sources.Processes;
 using VuknamP.Sources.Resolving;
+using VuknamP.Sources.Settings;
+using VuknamP.Sources.Tools;
+using VuknamP.Sources.YouTube;
+using VuknamP.Sources.YtDlp;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Skins;
 
@@ -36,7 +41,7 @@ internal static class Program
         ApplicationConfiguration.Initialize();
 
         var paths = AppPaths.ForCurrentProcess();
-        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
+        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(catalog, new JsonSettingsStore(paths.SettingsFile, catalog));
         var loudness = new LoudnessService(LoudnessAnalyzer.Instance, paths.LoudnessCacheFile);
         using var sessionState = new JsonSessionStore(paths.SessionFile, SessionLocationCodecs.CreateDefault());
@@ -54,7 +59,16 @@ internal static class Program
         var engine = new AudioEngine();
         var selector = new NextTrackSelector(
             new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(), SequentialTrackOrderPolicy.Instance));
-        var resolver = new MediaResolverChain([LocalFileMediaResolver.Instance]);
+
+        // YouTube: yt-dlp i Deno se preuzimaju u folder alata tek kad zatrebaju; pesme se skidaju u keš na disku.
+        var processRunner = new ProcessRunner();
+        using var toolDownloader = new HttpFileDownloader();
+        using var tools = new ExternalToolManager(paths.ToolsDirectory, processRunner, toolDownloader);
+        using var ytDlp = new YtDlpRunner(tools, processRunner);
+        using var youTube = new YouTubeMediaResolver(ytDlp, new YouTubeAudioCache(paths.CacheDirectory), settings.GetYouTubeCacheLimit);
+        youTube.TrimCacheInBackground();
+
+        var resolver = new MediaResolverChain([LocalFileMediaResolver.Instance, youTube]);
 
         // Plejer nastavlja tamo gde je stao: plejliste, queue, istorija, ciklusi, tranzicija, Shuffle i Repeat.
         var startup = PlayerStartup.FromSession(sessionLoad.Result.Snapshot, DefaultPlaylistName);
@@ -81,11 +95,19 @@ internal static class Program
             {
                 saver.UpdateOptions(settings.GetSessionSaveOptions());
             }
+
+            if (e.Affects(YouTubeCacheSizeSetting.Instance))
+            {
+                youTube.TrimCacheInBackground();
+            }
         }
+
+        void OnSignInRequired(object? sender, EventArgs e) => mainForm?.ShowSignInRequired();
 
         void OnSessionEnding(object? sender, SessionEndingEventArgs e) => SaveBeforeSessionEnds(saver);
 
         settings.Changed += OnSettingsChanged;
+        youTube.SignInRequired += OnSignInRequired;
         SystemEvents.SessionEnding += OnSessionEnding;
         saver.Start();
 
@@ -94,8 +116,12 @@ internal static class Program
         var metadata = new TrackMetadataLoader(TagLibMetadataReader.Instance, player.UpdateTracks);
         metadata.EnqueueMissing(startup.GetKnownTracks());
 
-        // Izvori pesama; YouTube (korak 23) je nov član lanca.
-        var importer = new TrackImporterChain([LocalPathTrackImporter.Instance]);
+        // Izvori pesama: lokalne putanje i YouTube linkovi (video ili plejlista).
+        var importer = new TrackImporterChain(
+        [
+            LocalPathTrackImporter.Instance,
+            new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode),
+        ]);
 
         using var skin = new DefaultSkin();
         try
@@ -111,6 +137,7 @@ internal static class Program
             // Gašenje bez UI konteksta: petlja poruka je završena, a nastavci ne smeju da čekaju na nju.
             SynchronizationContext.SetSynchronizationContext(null);
             SystemEvents.SessionEnding -= OnSessionEnding;
+            youTube.SignInRequired -= OnSignInRequired;
             settings.Changed -= OnSettingsChanged;
             metadata.DisposeAsync().AsTask().GetAwaiter().GetResult();
             player.DisposeAsync().AsTask().GetAwaiter().GetResult();

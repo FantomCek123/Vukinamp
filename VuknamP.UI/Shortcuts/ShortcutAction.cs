@@ -14,6 +14,7 @@ public enum ShortcutAction
     VolumeUp,
     VolumeDown,
     AddFiles,
+    AddUrl,
     TogglePlaylistEditor,
     ToggleDoubleSize,
     ShowShortcuts,

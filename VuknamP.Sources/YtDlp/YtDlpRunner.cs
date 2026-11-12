@@ -16,7 +16,7 @@ namespace VuknamP.Sources.YtDlp;
 /// </list>
 /// Svi podaci yt-dlp-a i Deno-a (keš) su u folderu alata, pa prenosivi režim ne piše po profilu korisnika.
 /// </summary>
-public sealed partial class YtDlpRunner : IDisposable
+public sealed partial class YtDlpRunner : IYtDlp, IDisposable
 {
     /// <summary>Fajl sa vremenom poslednje provere ažuriranja, u folderu alata.</summary>
     public const string UpdateStampFileName = "yt-dlp.updated";

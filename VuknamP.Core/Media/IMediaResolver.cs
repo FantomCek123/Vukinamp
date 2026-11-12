@@ -6,6 +6,12 @@ namespace VuknamP.Core.Media;
 /// </summary>
 public interface IMediaResolver
 {
+    /// <summary>
+    /// Koliko ranije od uobičajenog kontroler treba da počne pripremu sledeće pesme, jer priprema traje (YouTube
+    /// pesma se prvo skida). Lokalni fajl ne treba ništa dodatno.
+    /// </summary>
+    TimeSpan PreparationLeadTime => TimeSpan.Zero;
+
     /// <summary>Da li ovaj resolver zna za tu vrstu lokacije.</summary>
     bool CanResolve(MediaLocation location);
 

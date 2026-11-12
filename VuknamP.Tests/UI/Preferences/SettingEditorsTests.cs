@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Windows.Forms;
+using VuknamP.Sources.Settings;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Settings;
 using VuknamP.Playback.TrackTransitions;
@@ -160,7 +161,7 @@ public sealed class SettingEditorsTests
         Assert.Equal("hello", readOnly.Control.Text);
     }
 
-    private static IEnumerable<ISettingDefinition> AllDefinitions() => PlaybackSettings.All.Concat(UiSettings.All);
+    private static IEnumerable<ISettingDefinition> AllDefinitions() => PlaybackSettings.All.Concat(YouTubeSettings.All).Concat(UiSettings.All);
 
     // Vrsta za koju dijalog nema editor.
     private sealed class TextSetting : SettingDefinition<string>

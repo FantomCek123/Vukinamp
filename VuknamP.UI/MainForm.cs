@@ -68,6 +68,10 @@ internal sealed class MainForm : Form
     private static readonly CompositeFormat BalanceLeftFormat = CompositeFormat.Parse("Balance: {0}% left");
     private static readonly CompositeFormat BalanceRightFormat = CompositeFormat.Parse("Balance: {0}% right");
     private static readonly CompositeFormat SeekFormat = CompositeFormat.Parse("Seek to: {0} / {1} ({2}%)");
+    private const string SignInRequiredText =
+        "YouTube is asking to confirm that you are not a bot, so YouTube tracks cannot be played right now. "
+        + "This usually passes on its own: wait a while (or change the network), then try again.";
+
     private static readonly CompositeFormat FailuresFormat =
         CompositeFormat.Parse("Playback paused: {0} tracks in a row could not be played. Check the files, then press Play.");
 
@@ -148,7 +152,7 @@ internal sealed class MainForm : Form
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
-        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId);
+        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, ShowNotice);
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action));
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);
@@ -156,6 +160,8 @@ internal sealed class MainForm : Form
 
         var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
         add.Click += (_, _) => _adder.Add(this);
+        var addUrl = new ToolStripMenuItem(WithKey("Add URL…", ShortcutAction.AddUrl));
+        addUrl.Click += (_, _) => _adder.AddUrl(this);
         var clear = new ToolStripMenuItem("Clear all");
         clear.Click += (_, _) => _player.ClearAll();
         _playlistItem = new ToolStripMenuItem(WithKey("Playlist editor", ShortcutAction.TogglePlaylistEditor));
@@ -172,7 +178,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), preferences,
+            add, addUrl, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), preferences,
             shortcuts, new ToolStripSeparator(), exit,
         ]);
 
@@ -223,6 +229,9 @@ internal sealed class MainForm : Form
                 return true;
             case ShortcutAction.AddFiles:
                 _adder.Add(this);
+                return true;
+            case ShortcutAction.AddUrl:
+                _adder.AddUrl(this);
                 return true;
             case ShortcutAction.TogglePlaylistEditor:
                 TogglePlaylistWindow();
@@ -667,6 +676,26 @@ internal sealed class MainForm : Form
         _player.SetVolume(Math.Clamp(_player.Snapshot.Volume + delta, 0f, 1f));
 
     private void OnPlayerStateChanged(object? sender, EventArgs e) => RefreshView();
+
+    /// <summary>
+    /// YouTube traži potvrdu "nisi bot" (odeljak 7: poruka korisniku). Sme da se pozove sa bilo koje niti; poruka ne
+    /// blokira pozivaoca.
+    /// </summary>
+    public void ShowSignInRequired()
+    {
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
+        BeginInvoke(() =>
+        {
+            if (!IsDisposed)
+            {
+                MessageBox.Show(this, SignInRequiredText, MessageCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        });
+    }
 
     private void OnPausedAfterFailures(object? sender, PausedAfterFailuresEventArgs e)
     {

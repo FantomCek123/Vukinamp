@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Time.Testing;
+using VuknamP.Sources.Settings;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Settings;
@@ -20,7 +21,7 @@ public sealed class PreferencesFormTests
     {
         RunOnSta(() =>
         {
-            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
+            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
             using var settings = new SettingsServiceScope(catalog);
             using var form = new PreferencesForm(settings.Service);
             form.CreateControl();
@@ -58,7 +59,7 @@ public sealed class PreferencesFormTests
     {
         RunOnSta(() =>
         {
-            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
+            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
             using var settings = new SettingsServiceScope(catalog);
             using var form = new PreferencesForm(settings.Service) { Location = new Point(OffScreen, OffScreen) };
             form.Show();

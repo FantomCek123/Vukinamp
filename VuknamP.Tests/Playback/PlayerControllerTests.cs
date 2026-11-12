@@ -131,6 +131,25 @@ public sealed class PlayerControllerTests
     }
 
     [Fact]
+    public async Task Tick_ResolverNeedsLeadTime_PreloadsEarlier()
+    {
+        // 70 s pre kraja: uobičajena priprema (15 s + crossfade) još ne kreće, a sa 60 s za skidanje kreće.
+        var position = TimeSpan.FromMinutes(3) - TimeSpan.FromSeconds(70);
+        await using var plain = new Fixture(PlaylistOf("p", 3));
+        await plain.PlayAsync();
+        plain.Engine.Current!.Position = position;
+        await plain.TickAsync();
+
+        await using var slow = new Fixture(PlaylistOf("p", 3), resolver: new LeadTimeResolver(TimeSpan.FromSeconds(60)));
+        await slow.PlayAsync();
+        slow.Engine.Current!.Position = position;
+        await slow.TickAsync();
+
+        Assert.Single(plain.Engine.Prepared);
+        Assert.Equal(2, slow.Engine.Prepared.Count);
+    }
+
+    [Fact]
     public async Task TrackEnded_PlaysPreloadedTrack()
     {
         await using var fixture = new Fixture(PlaylistOf("p", 3));
@@ -1693,8 +1712,9 @@ public sealed class PlayerControllerTests
             PlaybackSessionState? session = null,
             SynchronizationContext? context = null,
             Random? shuffleRandom = null,
-            FakeLoudnessProvider? loudness = null)
-            : this(new PlaylistSet([playlist]), session, context, shuffleRandom, loudness)
+            FakeLoudnessProvider? loudness = null,
+            IMediaResolver? resolver = null)
+            : this(new PlaylistSet([playlist]), session, context, shuffleRandom, loudness, resolver)
         {
         }
 
@@ -1703,12 +1723,13 @@ public sealed class PlayerControllerTests
             PlaybackSessionState? session = null,
             SynchronizationContext? context = null,
             Random? shuffleRandom = null,
-            FakeLoudnessProvider? loudness = null)
+            FakeLoudnessProvider? loudness = null,
+            IMediaResolver? resolver = null)
         {
             Settings = new SettingsService(new SettingsCatalog(PlaybackSettings.All), new FakeSettingsStore(), Time);
             Controller = new PlayerController(
                 Engine,
-                new MediaResolverChain([LocalFileMediaResolver.Instance]),
+                resolver ?? new MediaResolverChain([LocalFileMediaResolver.Instance]),
                 new NextTrackSelector(new AutoTrackSelector(
                     DeficitPlaylistPicker.Instance,
                     new ShuffleTrackOrderPolicy(shuffleRandom ?? new Random(1)),
@@ -1791,5 +1812,16 @@ public sealed class PlayerControllerTests
             await Controller.DisposeAsync();
             await Settings.DisposeAsync();
         }
+    }
+
+    /// <summary>Lokalni resolver kome priprema traje (kao YouTube): traži dodatno vreme pre kraja pesme.</summary>
+    private sealed class LeadTimeResolver(TimeSpan leadTime) : IMediaResolver
+    {
+        public TimeSpan PreparationLeadTime => leadTime;
+
+        public bool CanResolve(MediaLocation location) => LocalFileMediaResolver.Instance.CanResolve(location);
+
+        public Task<PlayableMedia> ResolveAsync(MediaLocation location, CancellationToken cancellationToken = default) =>
+            LocalFileMediaResolver.Instance.ResolveAsync(location, cancellationToken);
     }
 }

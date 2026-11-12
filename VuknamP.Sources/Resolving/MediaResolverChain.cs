@@ -21,6 +21,9 @@ public sealed class MediaResolverChain : IMediaResolver
         }
     }
 
+    /// <summary>Najveće dodatno vreme pripreme među resolverima (lanac ne zna unapred koja će pesma biti sledeća).</summary>
+    public TimeSpan PreparationLeadTime => _resolvers.Count == 0 ? TimeSpan.Zero : _resolvers.Max(resolver => resolver.PreparationLeadTime);
+
     public bool CanResolve(MediaLocation location) => Find(location) is not null;
 
     /// <exception cref="MediaOpenException">Nijedan resolver ne zna za tu vrstu lokacije, ili resolver nije uspeo.</exception>

@@ -33,8 +33,9 @@ namespace VuknamP.Playback.Player;
 /// komanda. Druge niti vide samo objavljeno nepromenljivo stanje (<see cref="Snapshot"/>, <see cref="GetSessionState"/>).
 /// </para>
 /// <para>
-/// Sledeća pesma se bira i otvara unapred, oko <see cref="PreloadLeadTime"/> pre početka prelaza (kraj trenutne, ili
-/// početak crossfade-a), i odmah se zakazuje u engine-u, koji je pušta sam, na tačnom okviru (gapless ili crossfade)
+/// Sledeća pesma se bira i otvara unapred, oko <see cref="PreloadLeadTime"/> (plus
+/// <see cref="IMediaResolver.PreparationLeadTime"/>, npr. za skidanje sa YouTube-a) pre početka prelaza (kraj
+/// trenutne, ili početak crossfade-a), i odmah se zakazuje u engine-u, koji je pušta sam, na tačnom okviru (gapless ili crossfade)
 /// i javlja kad je krenula. Stanje izbora se upisuje tek kad pesma krene, pa se izbor napravljen unapred bez
 /// posledica odbacuje kad se promeni nešto od čega zavisi (queue, plejliste, Shuffle/Repeat, tranzicija). Ako je
 /// prelaz u engine-u već počeo, pesma se preuzima, a promena važi od sledeće. Next pušta tako pripremljenu pesmu
@@ -936,8 +937,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
 
         // Pesma mora da bude spremna pre početka crossfade-a, ne samo pre kraja. Trajanje nije poznato: sledeća se
-        // priprema odmah, da kraj ne zatekne plejer nespremnog.
-        var lead = PreloadLeadTime + _settings.GetTrackTransitionOptions().Overlap;
+        // priprema odmah, da kraj ne zatekne plejer nespremnog. Resolver kome priprema traje (skidanje sa YouTube-a)
+        // traži dodatno vreme.
+        var lead = PreloadLeadTime + _settings.GetTrackTransitionOptions().Overlap + _resolver.PreparationLeadTime;
         var duration = current.EngineTrack.Duration;
         if (duration > TimeSpan.Zero && duration - current.EngineTrack.Position > lead)
         {
