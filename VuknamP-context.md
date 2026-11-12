@@ -174,7 +174,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - `IAppPaths` (Core) i `AppPaths` (Infrastructure): `RootDirectory`, `SettingsFile` (`settings.json`), `SessionFile` (`session.json`), `LoudnessCacheFile` (`loudness.json`, korak 16), `PlaylistsDirectory` (`playlists`, korak 20), `CacheDirectory` (`cache`), `ToolsDirectory` (`tools`), `LogsDirectory` (`logs`). Prenosivi režim je kad pored programa postoji `VuknamP.portable`: koren je tada sam folder programa; inače `%LOCALAPPDATA%\VuknamP`. `AppPaths` ne pravi foldere; ko piše, prvo napravi folder (store-ovi to rade).
 
 **Integracija sa Windowsom:**
-- Multimedijalni tasteri (Play/Pause, Next, Prev, Stop) i tasteri na slušalicama rade i kad prozor nije u fokusu. Windows medijske kontrole (System Media Transport Controls) i overlay glasnoće prikazuju naslov i izvođača.
+- Multimedijalni tasteri (Play/Pause, Next, Prev, Stop) i tasteri na slušalicama rade i kad prozor nije u fokusu. Windows medijske kontrole (System Media Transport Controls) i overlay glasnoće prikazuju naslov i izvođača. Urađeno u koraku 26 (vidi korak 26 u odeljku 6).
 - Prevlačenje fajlova i foldera: u glavni prozor (dodaje u izabranu plejlistu i odmah pušta prvu), u listu plejliste (umeće na mesto gde je pušteno), na karticu plejliste (dodaje na kraj te plejliste) ili u queue (dodaje u queue). Urađeno u dopuni koraka 18, ranije od koraka 27.
 - "Open with": dvoklik na podržan fajl otvara ga u plejeru (povezivanje tipova fajlova se uključuje u podešavanjima). Putanje stižu kao argumenti komandne linije.
 - Samo jedna instanca programa: drugo pokretanje šalje putanje postojećem prozoru i izdiže ga.
@@ -246,6 +246,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | Podešavanja | JSON, typed definicije | Lako dodavanje |
 | Stanje sesije | JSON fajl | Pamti tranziciju, cikluse, queue, istoriju |
 | Vreme | `TimeProvider` | Testovi sa `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`, samo u testovima) |
+| Windows medijske kontrole | WinRT projekcija iz Windows SDK-a (UI i testovi ciljaju `net10.0-windows10.0.19041.0`, najmanji sistem Windows 10 1809) | SMTC: medijski tasteri i slušalice van fokusa, naslov u prikazu Windowsa (korak 26). Cena: `Microsoft.Windows.SDK.NET.dll` (~25 MB na disku; učitava se samo ono što se koristi), smanjenje trimovanjem u koraku 32 |
 | Logovanje | `Microsoft.Extensions.Logging.Abstractions` + sopstveni fajl logger | Dijagnostika. Svi projekti zavise samo od apstrakcija (poruke preko `[LoggerMessage]`); fajl logger (`FileLoggerFactory`, korak 24) je sopstven, bez paketa `Microsoft.Extensions.Logging` (DI, opcije i filteri plejeru ne trebaju) |
 | Testovi | xUnit | |
 
@@ -257,8 +258,8 @@ VuknamP.Playback        net10.0          plejliste, kriva, izbor, shuffle, queue
 VuknamP.Audio           net10.0-windows  NAudio engine, deck-ovi, mikser, DSP
 VuknamP.Sources         net10.0          lokalni fajlovi, folderi, yt-dlp
 VuknamP.Infrastructure  net10.0          M3U, JSON podešavanja, JSON sesija, keš, logovanje
-VuknamP.UI              net10.0-windows  WinForms; ovde se sve povezuje (composition root)
-VuknamP.Tests           xUnit
+VuknamP.UI              net10.0-windows10.0.19041.0  WinForms i Windows integracija (SMTC); ovde se sve povezuje (composition root)
+VuknamP.Tests           xUnit, isti cilj kao UI (referencira ga)
 ```
 
 Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playback, UI zavisi od svih. Nema kružnih zavisnosti.
@@ -488,6 +489,15 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Testovi: `TransitionText` (težine, zaokruživanje na 100, skraćivanje imena, sat u minutima i satima, posle kraja, stanje, oznake ose), `TransitionChartData` (zbir 1 u svakom uzorku, slaganje sa krivom, vrhovi, ograničenje oznake), raspored (displej između naziva i slajdera, pogodak), crtanje displeja (tekst levo i desno, pauzirana prigušena, dugačak tekst i pritisnut), prečica Ctrl+T u oba prozora, i prozor na STA niti sa lažnim plejerom (`RecordingPlayer`): podešavanja iz kataloga, stanje klizača i grafikona, dugmad šalju komande, Resume posle pauze, Reset i Next playlist ugašeni kad treba, promena podešavanja spolja menja klizač i polje, izmena polja se odmah primenjuje. Uz `VUKNAMP_SNAPSHOTS` test snima prozor (`transition.png`). Program je pokrenut i uredno zatvoren (log bez grešaka).
 - Ručno proveriti: displej dok svira (sat raste, težine se menjaju na granici prelaza), klik na displej i Ctrl+T iz oba prozora, Reset, Pause/Resume (displej prigušen, sat stoji dok pesme sviraju), Next playlist (sledeća pesma iz sledeće plejliste), vučenje klizača i strelice na njemu, promenu trajanja i naglosti u prozoru i u Preferences dok su oba otvorena, izgled na 150 % DPI i pri promeni veličine prozora.
 
+**Implementacija do sada (korak 26, multimedijalni tasteri i Windows medijske kontrole):**
+- Sve ide preko SMTC-a (System Media Transport Controls) vezanih za glavni prozor (`SystemMediaTransportControlsInterop.GetForWindow`, WinRT projekcija): Windows sam šalje medijske tastere tastature i tastere slušalica (i Bluetooth) aktivnoj medijskoj sesiji, pa rade i kad prozor nije u fokusu, bez globalnih prečica i kukica za tastaturu, i bez otimanja tastera drugim programima. Naslov i izvođač se vide u overlay-u glasnoće, u medijskom prikazu Windowsa 11 (sa trakom pozicije) i na zaključanom ekranu.
+- `VuknamP.UI.MediaControls`: `MediaControlsState` (stanje `MediaPlaybackState`: Closed bez pesme, Stopped, Changing dok se pesma otvara, Playing, Paused; naslov, a bez tagova ime fajla; izvođač; dostupna dugmad) i `MediaTimeline` (pozicija, trajanje, da li sme premotavanje; null kad trajanje nije poznato) se prave iz `PlayerSnapshot`. `IMediaControlsDisplay` je prikaz Windowsa iza interfejsa, a `SystemMediaControlsDisplay` prava implementacija. `MediaControlsBridge` povezuje plejer i prikaz: na `IPlayer.StateChanged` šalje samo ono što se promenilo; položaj šalje pri promeni pesme ili stanja i kad pozicija odstupi od očekivane više od 2 s (premotavanje), jer ga Windows dok pesma svira pomera sam. Tasteri postaju komande `IPlayer`-a (Play, Pause, Stop, Next, Previous), a pomeranje trake u prikazu Windowsa `Seek` (samo kad je premotavanje moguće).
+- Play je uvek dostupan (taster na slušalicama pokreće plejer i posle Stop-a), Pause dok svira ili se pesma otvara, Stop kad nije zaustavljen. Kad nema pesme, prikaz je prazan (Closed). Pri izlasku se prikaz briše i kontrole gase, da Windows ne prikazuje pesmu zatvorenog programa.
+- `Program` pravi kontrole posle glavnog prozora (pravi mu ručku) i gasi ih pre kontrolera. Ako ih Windows ne da, upozorenje ide u log i plejer radi bez njih; greška Windowsa pri osvežavanju ide u log i ne ruši plejer.
+- Odluke: SMTC umesto `RegisterHotKey` ili kukice za tastaturu (te bi otimale tastere drugim plejerima i ne pokrivaju slušalice). Prozori ne obrađuju medijske tastere sami (`WM_APPCOMMAND`), da taster pritisnut dok je VuknamP u fokusu ne bi delovao dvaput. UI i test projekat zato ciljaju `net10.0-windows10.0.19041.0` (`SupportedOSPlatformVersion` 10.0.17763.0); izlaz dobija `Microsoft.Windows.SDK.NET.dll` (~25 MB) i `WinRT.Runtime.dll`, što trimovanje u koraku 32 treba da smanji. Bez omota albuma (van opsega) i bez novih podešavanja (spisak podešavanja u odeljku 2 ih za ovo ne predviđa).
+- Testovi: stanje i položaj iz snimka (bez pesme, svira, pauza, zaustavljeno, otvara se, bez tagova, pozicija posle kraja), most sa lažnim prikazom i lažnim plejerom (`RecordingPlayer`, sada zajednički za UI testove): početno stanje, bez ponovnog slanja istog stanja, pozicija koja raste sama se ne šalje, skok se šalje, pauza, nova pesma i "Clear all", svako dugme postaje komanda, premotavanje samo kad je moguće, posle `Dispose` ništa), i prave Windows kontrole za skriven prozor na STA niti (stanje, položaj, prazno; neispravan prozor daje null). Program je pokrenut: Windows menadžer medijskih sesija (`GlobalSystemMediaTransportControlsSessionManager`) prikazuje sesiju `VuknamP.exe` sa naslovom poslednje pesme i stanjem Stopped; program se uredno zatvorio.
+- Ručno proveriti: medijske tastere (Play/Pause, Next, Prev, Stop) dok je u fokusu drugi program i dok je VuknamP u fokusu (jednom, ne dvaput), tastere na žičnim i Bluetooth slušalicama, overlay glasnoće sa naslovom, medijski prikaz Windowsa 11 (dugmad i premotavanje trakom), zaključan ekran, ponašanje kad svira i drugi plejer (pregledač): tasteri idu sesiji koju Windows smatra trenutnom.
+
 ## 7. YouTube preko yt-dlp
 
 - **Tool manager** obezbeđuje `yt-dlp.exe` i Deno u `%LOCALAPPDATA%\VuknamP\tools`, sa proverom verzije.
@@ -583,7 +593,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 
 **Faza 5: dodatne funkcije**
 25. Upravljanje tranzicijom u UI-ju: dugme sa stanjem, prozor "Svojstva tranzicije" (trajanje, naglost, tip krive, grafikon, Resetuj, Pauziraj, Preskoči, slajder vremena). Urađeno (vidi korak 25 u odeljku 6).
-26. Multimedijalni tasteri i Windows medijske kontrole (SMTC).
+26. Multimedijalni tasteri i Windows medijske kontrole (SMTC). Urađeno (vidi korak 26 u odeljku 6).
 27. "Open with" i samo jedna instanca (prevlačenje fajlova je urađeno u dopuni koraka 18).
 28. Izbor audio uređaja i povratak na podrazumevani.
 29. Zapamćeno stanje: položaj i veličina prozora, podešavanje "nastavi poziciju u poslednjoj pesmi pri pokretanju" (glasnoća, balans, otvoren prozor plejliste i sama pozicija se pamte od dopune koraka 20).

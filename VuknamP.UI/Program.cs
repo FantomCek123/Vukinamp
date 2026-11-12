@@ -26,6 +26,7 @@ using VuknamP.Sources.Tools;
 using VuknamP.Sources.YouTube;
 using VuknamP.Sources.YtDlp;
 using VuknamP.UI.Errors;
+using VuknamP.UI.MediaControls;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Skins;
 
@@ -193,6 +194,11 @@ internal static partial class Program
             mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube);
             using (mainForm)
             {
+                // Windows medijske kontrole: medijski tasteri i slušalice rade i kad prozor nije u fokusu, a naslov se
+                // vidi u prikazu Windowsa. Vezane su za glavni prozor, pa mu se ručka pravi ovde.
+                using var mediaDisplay = SystemMediaControlsDisplay.TryCreate(mainForm.Handle, logging.CreateLogger<SystemMediaControlsDisplay>());
+                using var mediaControls = mediaDisplay is null ? null : new MediaControlsBridge(player, mediaDisplay);
+
                 onRunning();
                 Application.Run(mainForm);
             }

@@ -5,19 +5,23 @@ using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Session;
 
-namespace VuknamP.Tests.UI.TransitionWindow;
+namespace VuknamP.Tests.UI;
 
-/// <summary>Plejer za testove prozora: snimak zadaje test, a komande se samo beleže (naziv metode).</summary>
+/// <summary>Plejer za testove UI-ja: snimak zadaje test, a komande se samo beleže (naziv metode, za neke i argument).</summary>
 internal sealed class RecordingPlayer : IPlayer
 {
-    public RecordingPlayer(PlaylistSet playlists, TransitionSnapshot transition) =>
-        Snapshot = new PlayerSnapshot
+    public RecordingPlayer(PlaylistSet playlists, TransitionSnapshot transition)
+        : this(new PlayerSnapshot
         {
             Status = PlayerStatus.Playing,
             Queue = PlayQueue.Empty,
             Playlists = playlists,
             Transition = transition,
-        };
+        })
+    {
+    }
+
+    public RecordingPlayer(PlayerSnapshot snapshot) => Snapshot = snapshot;
 
     public event EventHandler? StateChanged;
 
@@ -31,9 +35,15 @@ internal sealed class RecordingPlayer : IPlayer
 
     public List<string> Commands { get; } = [];
 
-    public void SetTransition(TransitionSnapshot transition)
+    /// <summary>Broj pretplatnika na <see cref="StateChanged"/>.</summary>
+    public int StateChangedSubscribers => StateChanged?.GetInvocationList().Length ?? 0;
+
+    public void SetTransition(TransitionSnapshot transition) => SetSnapshot(Snapshot with { Transition = transition });
+
+    /// <summary>Novo stanje plejera i obaveštenje <see cref="StateChanged"/>.</summary>
+    public void SetSnapshot(PlayerSnapshot snapshot)
     {
-        Snapshot = Snapshot with { Transition = transition };
+        Snapshot = snapshot;
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -59,7 +69,7 @@ internal sealed class RecordingPlayer : IPlayer
 
     public void Previous() => Commands.Add(nameof(Previous));
 
-    public void Seek(TimeSpan position) => Commands.Add(nameof(Seek));
+    public void Seek(TimeSpan position) => Commands.Add(nameof(Seek) + " " + position);
 
     public void SeekBy(TimeSpan offset) => Commands.Add(nameof(SeekBy));
 
