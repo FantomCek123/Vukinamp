@@ -9,6 +9,7 @@ using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Session;
 using VuknamP.Sources.Metadata;
+using VuknamP.UI.Errors;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
 using VuknamP.UI.Preferences;
@@ -40,7 +41,6 @@ internal sealed class MainForm : Form
     private const string ProductTitle = "VuknamP";
     private const string WindowTitleSeparator = " - ";
     private const string MenuKeySeparator = "\t";
-    private const string MessageCaption = "VuknamP";
     private const string BalanceCenterText = "Balance: center";
 
     // Osvežavanje oko 30 puta u sekundi, kao snimak plejera; treptanje vremena u pauzi; trajanje obaveštenja u natpisu.
@@ -72,9 +72,6 @@ internal sealed class MainForm : Form
     private const string SignInRequiredText =
         "YouTube is asking to confirm that you are not a bot, so YouTube tracks cannot be played right now. "
         + "This usually passes on its own: wait a while (or change the network), then try again.";
-
-    private static readonly CompositeFormat FailuresFormat =
-        CompositeFormat.Parse("Playback paused: {0} tracks in a row could not be played. Check the files, then press Play.");
 
     private readonly IPlayer _player;
     private readonly IMediaDownloadStatus _downloadStatus;
@@ -720,7 +717,7 @@ internal sealed class MainForm : Form
         {
             if (!IsDisposed)
             {
-                MessageBox.Show(this, SignInRequiredText, MessageCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                UserMessages.ShowWarning(this, SignInRequiredText);
             }
         });
     }
@@ -732,12 +729,7 @@ internal sealed class MainForm : Form
             return;
         }
 
-        MessageBox.Show(
-            this,
-            string.Format(CultureInfo.CurrentCulture, FailuresFormat, e.FailureCount),
-            MessageCaption,
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Warning);
+        UserMessages.ShowWarning(this, ErrorText.PausedAfterFailures(e.FailureCount, UserMessages.LogsDirectory));
     }
 
     private void RefreshView()

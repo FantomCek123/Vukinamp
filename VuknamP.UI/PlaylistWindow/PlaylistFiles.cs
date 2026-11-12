@@ -3,6 +3,7 @@ using System.Text;
 using VuknamP.Core.Playlists;
 using VuknamP.Infrastructure.Playlists.M3u;
 using VuknamP.Playback.Playlists;
+using VuknamP.UI.Errors;
 
 namespace VuknamP.UI.PlaylistWindow;
 
@@ -12,7 +13,6 @@ namespace VuknamP.UI.PlaylistWindow;
 /// </summary>
 internal sealed class PlaylistFiles
 {
-    private const string MessageCaption = "VuknamP";
     private const string OpenTitle = "Load playlist";
     private const string SaveTitle = "Save playlist";
     private const string FileFilter = "M3U playlists|*.m3u;*.m3u8|All files|*.*";
@@ -113,6 +113,5 @@ internal sealed class PlaylistFiles
         return text.ToString();
     }
 
-    private static void ShowWarning(IWin32Window owner, string message) =>
-        MessageBox.Show(owner, message, MessageCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private static void ShowWarning(IWin32Window owner, string message) => UserMessages.ShowWarning(owner, message);
 }

@@ -2,6 +2,7 @@ using VuknamP.Core.Importing;
 using VuknamP.Core.Media;
 using VuknamP.Core.Tracks;
 using VuknamP.Sources.Folders;
+using VuknamP.UI.Errors;
 using VuknamP.UI.PlaylistWindow;
 
 namespace VuknamP.UI;
@@ -22,7 +23,6 @@ internal static class TrackPicker
     private const string ExtensionWildcard = "*";
     private const string FilterPatternSeparator = ";";
     private const string FilterSeparator = "|";
-    private const string MessageCaption = "VuknamP";
     private const string UrlDialogTitle = "Add URL";
     private const string UrlDialogLabel = "YouTube video or playlist link:";
 
@@ -120,6 +120,5 @@ internal static class TrackPicker
         return AudioFilesFilterName + FilterSeparator + patterns + FilterSeparator + AllFilesFilter;
     }
 
-    private static void ShowWarning(IWin32Window owner, string message) =>
-        MessageBox.Show(owner, message, MessageCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private static void ShowWarning(IWin32Window owner, string message) => UserMessages.ShowWarning(owner, message);
 }

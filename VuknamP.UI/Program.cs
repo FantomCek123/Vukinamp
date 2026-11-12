@@ -1,7 +1,11 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using VuknamP.Audio.Engine;
 using VuknamP.Audio.Loudness;
 using VuknamP.Core.Settings;
+using VuknamP.Infrastructure.Logging;
 using VuknamP.Infrastructure.Loudness;
 using VuknamP.Infrastructure.Paths;
 using VuknamP.Infrastructure.Playlists.M3u;
@@ -21,16 +25,19 @@ using VuknamP.Sources.Settings;
 using VuknamP.Sources.Tools;
 using VuknamP.Sources.YouTube;
 using VuknamP.Sources.YtDlp;
+using VuknamP.UI.Errors;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Skins;
 
 namespace VuknamP.UI;
 
 /// <summary>Composition root: ovde se sve povezuje. Ostatak UI-ja vidi samo <see cref="IPlayer"/>.</summary>
-internal static class Program
+internal static partial class Program
 {
     /// <summary>Ime plejliste koja se pravi kad sesija nema nijednu (prvo pokretanje).</summary>
     private const string DefaultPlaylistName = "Playlist";
+
+    private const int StartupFailedExitCode = 1;
 
     /// <summary>Koliko se najviše čeka upis sesije kad se Windows gasi ili se korisnik odjavljuje.</summary>
     private static readonly TimeSpan SessionEndingSaveTimeout = TimeSpan.FromSeconds(3);
@@ -40,14 +47,57 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
+        // Log prvi, da i greške pri pokretanju (podešavanja, sesija, zvuk) imaju gde da se upišu.
         var paths = AppPaths.ForCurrentProcess();
+        using var logging = new FileLoggerFactory(new FileLoggerOptions(paths.LogsDirectory)
+        {
+            MinimumLevel = FileLoggerOptions.ParseLevel(Environment.GetEnvironmentVariable(FileLoggerOptions.LevelEnvironmentVariable)),
+        });
+        var logger = logging.CreateLogger(typeof(Program).FullName!);
+        UserMessages.LogsDirectory = paths.LogsDirectory;
+
+        var errors = new UnhandledErrorHandler(logging.CreateLogger<UnhandledErrorHandler>(), logging.Close, paths.LogsDirectory);
+        errors.Install();
+        LogStartup(logger, paths, logging.MinimumLevel);
+
+        var isRunning = false;
+        try
+        {
+            Run(paths, logging, logger, errors, () => isRunning = true);
+            LogStopped(logger);
+        }
+#pragma warning disable CA1031 // Poslednja odbrana: svaka greška ide u log i u poruku korisniku.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            errors.ReportFatal(exception, isStartup: !isRunning);
+            Environment.ExitCode = StartupFailedExitCode;
+        }
+        finally
+        {
+            errors.Uninstall();
+        }
+    }
+
+    private static void Run(AppPaths paths, FileLoggerFactory logging, ILogger logger, UnhandledErrorHandler errors, Action onRunning)
+    {
         var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
-        var settings = new SettingsService(catalog, new JsonSettingsStore(paths.SettingsFile, catalog));
-        var loudness = new LoudnessService(LoudnessAnalyzer.Instance, paths.LoudnessCacheFile);
-        using var sessionState = new JsonSessionStore(paths.SessionFile, SessionLocationCodecs.CreateDefault());
+        var settings = new SettingsService(
+            catalog,
+            new JsonSettingsStore(paths.SettingsFile, catalog, logging.CreateLogger<JsonSettingsStore>()),
+            logger: logging.CreateLogger<SettingsService>());
+        var loudness = new LoudnessService(
+            LoudnessAnalyzer.Instance,
+            paths.LoudnessCacheFile,
+            logger: logging.CreateLogger<LoudnessService>());
+        using var sessionState = new JsonSessionStore(
+            paths.SessionFile,
+            SessionLocationCodecs.CreateDefault(),
+            logging.CreateLogger<JsonSessionStore>());
         using var sessionStore = new SessionSnapshotStore(
             sessionState,
-            new SessionPlaylistStore(paths.PlaylistsDirectory, M3uLocationCodecs.CreateDefault()));
+            new SessionPlaylistStore(paths.PlaylistsDirectory, M3uLocationCodecs.CreateDefault(), logging.CreateLogger<SessionPlaylistStore>()),
+            logging.CreateLogger<SessionSnapshotStore>());
 
         // Pre UI konteksta: čekanje na UI niti bez petlje poruka bi inače moglo da se zaglavi.
         var sessionLoad = sessionStore.LoadAsync();
@@ -56,17 +106,21 @@ internal static class Program
         var uiContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(uiContext);
 
-        var engine = new AudioEngine();
+        var engine = new AudioEngine(loggerFactory: logging);
         var selector = new NextTrackSelector(
             new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(), SequentialTrackOrderPolicy.Instance));
 
         // YouTube: yt-dlp i Deno se preuzimaju u folder alata tek kad zatrebaju; pesme se skidaju u keš na disku.
         var processRunner = new ProcessRunner();
         using var toolDownloader = new HttpFileDownloader();
-        using var tools = new ExternalToolManager(paths.ToolsDirectory, processRunner, toolDownloader);
-        using var ytDlp = new YtDlpRunner(tools, processRunner);
+        using var tools = new ExternalToolManager(paths.ToolsDirectory, processRunner, toolDownloader, logging.CreateLogger<ExternalToolManager>());
+        using var ytDlp = new YtDlpRunner(tools, processRunner, logger: logging.CreateLogger<YtDlpRunner>());
         var youTubeCache = new YouTubeAudioCache(paths.CacheDirectory);
-        using var youTube = new YouTubeMediaResolver(ytDlp, youTubeCache, settings.GetYouTubeCacheLimit);
+        using var youTube = new YouTubeMediaResolver(
+            ytDlp,
+            youTubeCache,
+            settings.GetYouTubeCacheLimit,
+            logger: logging.CreateLogger<YouTubeMediaResolver>());
         youTube.TrimCacheInBackground();
 
         var resolver = new MediaResolverChain([LocalFileMediaResolver.Instance, youTube]);
@@ -81,7 +135,8 @@ internal static class Program
             TimeProvider.System,
             startup,
             uiContext,
-            loudness: loudness);
+            logging.CreateLogger<PlayerController>(),
+            loudness);
 
         // Periodično čuvanje (pad programa ne briše sesiju); interval je podešavanje i menja se odmah.
         // Raspored prozora zna samo UI, pa se dodaje snimku kontrolera.
@@ -89,7 +144,12 @@ internal static class Program
         SessionSnapshot TakeSnapshot() =>
             player.GetSessionSnapshot().WithWindows(mainForm?.WindowLayout ?? startup.Session.Windows);
 
-        var saver = new PeriodicSessionSaver(sessionStore, TakeSnapshot, TimeProvider.System, settings.GetSessionSaveOptions());
+        var saver = new PeriodicSessionSaver(
+            sessionStore,
+            TakeSnapshot,
+            TimeProvider.System,
+            settings.GetSessionSaveOptions(),
+            logger: logging.CreateLogger<PeriodicSessionSaver>());
         void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
         {
             if (e.Affects(SessionSaveIntervalSetting.Instance))
@@ -105,23 +165,26 @@ internal static class Program
 
         void OnSignInRequired(object? sender, EventArgs e) => mainForm?.ShowSignInRequired();
 
-        void OnSessionEnding(object? sender, SessionEndingEventArgs e) => SaveBeforeSessionEnds(saver);
+        void OnSessionEnding(object? sender, SessionEndingEventArgs e) => SaveSession(saver, SessionEndingSaveTimeout);
 
         settings.Changed += OnSettingsChanged;
         youTube.SignInRequired += OnSignInRequired;
         SystemEvents.SessionEnding += OnSessionEnding;
         saver.Start();
 
+        // Pad sa druge niti: pre gašenja se pokušava upis sesije.
+        errors.SaveSession = timeout => SaveSession(saver, timeout);
+
         // Metapodaci dodatih pesama (naslov, izvođač, trajanje) stižu u pozadini i idu plejeru kao izmena pesama.
         // Pri pokretanju se čitaju samo pesme koje ih još nemaju (ostale ih nose iz M3U plejlisti programa).
-        var metadata = new TrackMetadataLoader(TagLibMetadataReader.Instance, player.UpdateTracks);
+        var metadata = new TrackMetadataLoader(TagLibMetadataReader.Instance, player.UpdateTracks, logging.CreateLogger<TrackMetadataLoader>());
         metadata.EnqueueMissing(startup.GetKnownTracks());
 
         // Izvori pesama: lokalne putanje i YouTube linkovi (video ili plejlista).
         var importer = new TrackImporterChain(
         [
             LocalPathTrackImporter.Instance,
-            new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode, youTubeCache),
+            new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode, youTubeCache, logging.CreateLogger<YouTubeTrackImporter>()),
         ]);
 
         using var skin = new DefaultSkin();
@@ -130,41 +193,105 @@ internal static class Program
             mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube);
             using (mainForm)
             {
+                onRunning();
                 Application.Run(mainForm);
             }
         }
         finally
         {
             // Gašenje bez UI konteksta: petlja poruka je završena, a nastavci ne smeju da čekaju na nju.
+            // Svaki korak ide sam: greška jednog ide u log i ne preskače ostale (npr. poslednji upis sesije).
             SynchronizationContext.SetSynchronizationContext(null);
+            errors.SaveSession = null;
             SystemEvents.SessionEnding -= OnSessionEnding;
             youTube.SignInRequired -= OnSignInRequired;
             settings.Changed -= OnSettingsChanged;
-            metadata.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            player.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            ShutdownStep(logger, nameof(metadata), () => metadata.DisposeAsync().AsTask().GetAwaiter().GetResult());
+            ShutdownStep(logger, nameof(player), () => player.DisposeAsync().AsTask().GetAwaiter().GetResult());
 
             // Poslednji upis posle zaustavljanja kontrolera (stanje se više ne menja), dok je pesma još u engine-u (pozicija).
-            saver.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            loudness.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            engine.Dispose();
-            settings.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            ShutdownStep(logger, nameof(saver), () => saver.DisposeAsync().AsTask().GetAwaiter().GetResult());
+            ShutdownStep(logger, nameof(loudness), () => loudness.DisposeAsync().AsTask().GetAwaiter().GetResult());
+            ShutdownStep(logger, nameof(engine), engine.Dispose);
+            ShutdownStep(logger, nameof(settings), () => settings.DisposeAsync().AsTask().GetAwaiter().GetResult());
         }
     }
 
-    // Windows posle odgovora na ovo obaveštenje može da ugasi program bez izlaska iz petlje poruka.
-    private static void SaveBeforeSessionEnds(PeriodicSessionSaver saver)
+    // Windows posle odgovora na obaveštenje o gašenju može da ugasi program bez izlaska iz petlje poruka; isto važi
+    // za pad sa druge niti. Vraća da li je upis završen na vreme.
+    private static bool SaveSession(PeriodicSessionSaver saver, TimeSpan timeout)
     {
         try
         {
-            saver.SaveNowAsync().Wait(SessionEndingSaveTimeout);
+            return saver.SaveNowAsync().Wait(timeout);
         }
         catch (AggregateException)
         {
-            // Neuspeo upis ne sme da zadrži gašenje Windowsa; ostaje poslednji periodični upis.
+            // Neuspeo upis ne sme da zadrži gašenje; ostaje poslednji periodični upis (greška je već u logu).
+            return false;
         }
         catch (ObjectDisposedException)
         {
             // Program se već gasi i poslednji upis je u toku.
+            return false;
         }
     }
+
+    private static void ShutdownStep(ILogger logger, string name, Action step)
+    {
+        try
+        {
+            step();
+        }
+#pragma warning disable CA1031 // Gašenje mora da stigne do kraja; greška ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogShutdownStepFailed(logger, name, exception);
+        }
+    }
+
+    // Prvi red svakog pokretanja u logu: verzija, sistem i gde su podaci (za dijagnostiku tuđih problema).
+    private static void LogStartup(ILogger logger, AppPaths paths, LogLevel minimumLevel)
+    {
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var version = GetVersion();
+        var operatingSystem = Environment.OSVersion.VersionString;
+        var framework = RuntimeInformation.FrameworkDescription;
+        var architecture = RuntimeInformation.ProcessArchitecture;
+        var isPortable = paths.IsPortable;
+        var dataDirectory = paths.RootDirectory;
+        LogStarted(logger, version, operatingSystem, framework, architecture, isPortable, dataDirectory, minimumLevel);
+    }
+
+    private static string GetVersion()
+    {
+        var assembly = typeof(Program).Assembly;
+        return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString()
+            ?? string.Empty;
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "VuknamP {Version} pokrenut: {OperatingSystem}, {Framework}, {Architecture}, prenosivi režim {IsPortable}, podaci u {DataDirectory}, nivo loga {MinimumLevel}.")]
+    private static partial void LogStarted(
+        ILogger logger,
+        string version,
+        string operatingSystem,
+        string framework,
+        Architecture architecture,
+        bool isPortable,
+        string dataDirectory,
+        LogLevel minimumLevel);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "VuknamP zatvoren.")]
+    private static partial void LogStopped(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Korak gašenja {Step} nije uspeo.")]
+    private static partial void LogShutdownStepFailed(ILogger logger, string step, Exception exception);
 }

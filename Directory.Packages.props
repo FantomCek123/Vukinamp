@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Logovanje (samo apstrakcije; fajl logger dolazi u koraku 24) -->
+    <!-- Logovanje: samo apstrakcije i [LoggerMessage] generator; fajl logger je sopstven (Infrastructure, korak 24) -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
   </ItemGroup>
 

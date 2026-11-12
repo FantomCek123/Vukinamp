@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- [LoggerMessage] generator (analizatori paketa ne prelaze sa projekta na projekat) -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\VuknamP.Core\VuknamP.Core.csproj" />
     <ProjectReference Include="..\VuknamP.Playback\VuknamP.Playback.csproj" />
     <ProjectReference Include="..\VuknamP.Audio\VuknamP.Audio.csproj" />
