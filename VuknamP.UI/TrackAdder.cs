@@ -8,21 +8,26 @@ using VuknamP.Sources.Metadata;
 namespace VuknamP.UI;
 
 /// <summary>
-/// Dodavanje pesama za oba prozora: dijalog "Add", dijalog "Add URL" (YouTube) i prevučeni fajlovi, folderi i linkovi. Pesme idu u plejlistu bez prekida onoga
-/// što svira (ako ništa ne svira, puštanje kreće); prevučene u glavni prozor puštaju se odmah. Metapodaci (naslov,
+/// Dodavanje pesama za oba prozora: dijalog "Add", dijalog "Add URL" (YouTube) i prevučeni fajlovi, folderi i linkovi.
+/// Pesme idu u plejlistu bez prekida onoga što svira (ako ništa ne svira, puštanje kreće); prevučene u glavni prozor
+/// puštaju se odmah. Izuzetak je jedna YouTube pesma (iz bilo kog od tih puteva): ona ide na vrh queue-a, da svira
+/// sledeća, i odmah se skida u pozadini; ako ništa ne svira, pušta se odmah. Metapodaci lokalnih pesama (naslov,
 /// izvođač, trajanje) se učitavaju u pozadini, posle dodavanja.
 /// </summary>
 /// <param name="setBusy">Natpis u glavnom prozoru dok se link čita sa YouTube-a (traje nekoliko sekundi); null ga sklanja.</param>
-/// <param name="prefetcher">Skida pesmu iz "Add URL" unapred kad nešto drugo svira, da kasnije krene odmah.</param>
+/// <param name="notify">Kratko obaveštenje u glavnom prozoru (npr. koja pesma svira sledeća).</param>
+/// <param name="prefetcher">Skida YouTube pesmu stavljenu na vrh queue-a unapred, da krene bez čekanja.</param>
 internal sealed class TrackAdder(
     IPlayer player,
     ITrackImporter importer,
     TrackMetadataLoader metadata,
     Func<PlaylistId?> getTarget,
     Action<string?> setBusy,
+    Action<string> notify,
     IMediaPrefetcher prefetcher)
 {
     private const string LoadingLinkNotice = "Loading from YouTube…";
+    private const string PlayNextNotice = "Next: ";
 
     private bool _isPicking;
 
@@ -48,8 +53,8 @@ internal sealed class TrackAdder(
     }
 
     /// <summary>
-    /// Dijalog "Add URL": pesme iz linka na kraj izabrane plejliste. Ako ništa ne svira, odmah svira prva dodata pesma
-    /// (korisnik je baš nju dodao); ako nešto svira, ono se ne prekida, a jedan dodat video se odmah skida u pozadini.
+    /// Dijalog "Add URL": jedan video ide na vrh queue-a (vidi opis klase); plejlista sa YouTube-a ide na kraj izabrane
+    /// plejliste, a ako ništa ne svira, odmah svira njena prva pesma.
     /// </summary>
     public async void AddUrl(IWin32Window owner)
     {
@@ -66,19 +71,15 @@ internal sealed class TrackAdder(
             if (TrackPicker.AskUrl(owner) is { } url)
             {
                 var tracks = await ImportAsync(owner, [url]);
-                var isStopped = player.Snapshot.Status == PlayerStatus.Stopped;
-                if (AddToPlaylist(tracks, playlistId: null, insertIndex: null, startIfStopped: false) is not { } target)
+                if (TryPlayNext(tracks))
                 {
                     return;
                 }
 
-                if (isStopped)
+                var isStopped = player.Snapshot.Status == PlayerStatus.Stopped;
+                if (AddToPlaylist(tracks, playlistId: null, insertIndex: null, startIfStopped: false) is { } target && isStopped)
                 {
                     player.PlayTrack(tracks[0], target);
-                }
-                else if (tracks.Count == 1)
-                {
-                    prefetcher.Prefetch(tracks[0].Location);
                 }
             }
         }
@@ -93,7 +94,11 @@ internal sealed class TrackAdder(
     {
         ArgumentNullException.ThrowIfNull(owner);
 
-        AddToPlaylist(await ImportAsync(owner, paths), playlistId, insertIndex);
+        var tracks = await ImportAsync(owner, paths);
+        if (!TryPlayNext(tracks))
+        {
+            AddToPlaylist(tracks, playlistId, insertIndex);
+        }
     }
 
     /// <summary>Prevučeno u glavni prozor: pesme se dodaju u izabranu plejlistu, a prva odmah svira.</summary>
@@ -102,7 +107,7 @@ internal sealed class TrackAdder(
         ArgumentNullException.ThrowIfNull(owner);
 
         var tracks = await ImportAsync(owner, paths);
-        if (AddToPlaylist(tracks, playlistId: null, insertIndex: null, startIfStopped: false) is { } target)
+        if (!TryPlayNext(tracks) && AddToPlaylist(tracks, playlistId: null, insertIndex: null, startIfStopped: false) is { } target)
         {
             player.PlayTrack(tracks[0], target);
         }
@@ -114,6 +119,11 @@ internal sealed class TrackAdder(
         ArgumentNullException.ThrowIfNull(owner);
 
         var tracks = await ImportAsync(owner, paths);
+        if (TryPlayNext(tracks))
+        {
+            return;
+        }
+
         foreach (var track in tracks)
         {
             player.Enqueue(track);
@@ -124,6 +134,29 @@ internal sealed class TrackAdder(
 
     /// <summary>Učitava metapodatke pesama koje su dodate drugim putem (npr. iz M3U fajla).</summary>
     public void LoadMetadata(IEnumerable<Track> tracks) => metadata.Enqueue(tracks);
+
+    /// <summary>
+    /// Jedna YouTube pesma: ako ništa ne svira, pušta se odmah; inače ide na vrh queue-a (svira sledeća, bez prekida
+    /// trenutne) i odmah se skida u pozadini. Vraća false kad pravilo ne važi (lokalne pesme, više pesama odjednom).
+    /// </summary>
+    private bool TryPlayNext(IReadOnlyList<Track> tracks)
+    {
+        if (tracks is not [{ Location: YouTubeLocation } track])
+        {
+            return false;
+        }
+
+        if (player.Snapshot.Status == PlayerStatus.Stopped)
+        {
+            player.PlayTrack(track);
+            return true;
+        }
+
+        player.PlayNext(track);
+        prefetcher.Prefetch(track.Location);
+        notify(PlayNextNotice + PlaylistWindow.TrackRowText.GetName(track));
+        return true;
+    }
 
     private async Task<IReadOnlyList<Track>> ImportAsync(IWin32Window owner, IReadOnlyList<string> sources)
     {

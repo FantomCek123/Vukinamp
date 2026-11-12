@@ -125,7 +125,7 @@ internal sealed class MainForm : Form
     /// <param name="importer">Pronalazi pesme u dodatim i prevučenim fajlovima i folderima.</param>
     /// <param name="windows">Zapamćen raspored prozora (npr. otvoren prozor plejliste).</param>
     /// <param name="downloadStatus">Stanje skidanja YouTube pesama (natpis dok se pesma skida, oznake u plejlisti).</param>
-    /// <param name="prefetcher">Skida pesmu dodatu preko "Add URL" unapred, dok nešto drugo svira.</param>
+    /// <param name="prefetcher">Skida YouTube pesmu stavljenu na vrh queue-a unapred, dok nešto drugo svira.</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
-        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, SetBusyNotice, prefetcher);
+        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, SetBusyNotice, ShowNotice, prefetcher);
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action), downloadStatus);
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);
