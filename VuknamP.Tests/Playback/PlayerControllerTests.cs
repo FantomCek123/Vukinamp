@@ -11,6 +11,7 @@ using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Playback.TrackTransitions;
 using VuknamP.Playback.Transitions;
 using VuknamP.Sources.Resolving;
 using VuknamP.Tests.Settings;
@@ -137,9 +138,202 @@ public sealed class PlayerControllerTests
 
         await fixture.EndCurrentAsync();
 
-        Assert.Same(preloaded, fixture.Engine.Played[^1]);
+        // Zakazana pesma je krenula sama u engine-u (gapless prelaz), bez nove komande Play.
+        Assert.Same(preloaded, fixture.Engine.Current);
+        Assert.Same(preloaded, Assert.Single(fixture.Engine.Started));
+        Assert.Single(fixture.Engine.Played);
         Assert.Equal(2, fixture.Engine.Prepared.Count);
         Assert.Equal(["p1", "p2"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task Preload_IsScheduledInEngineWithoutCommittingIt()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+
+        await fixture.PreloadAsync();
+
+        Assert.Same(fixture.Engine.Prepared[1], fixture.Engine.Scheduled);
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(["p1"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task TrackStarted_ScheduledTrackBecomesCurrent()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        // Početak crossfade-a: prethodna pesma se još čuje, ali sledeća je već trenutna.
+        fixture.Engine.StartScheduled();
+        await fixture.SettleAsync();
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(PlayerStatus.Playing, snapshot.Status);
+        Assert.Equal("p2", Title(snapshot.Track!));
+        Assert.Equal(["p1", "p2"], fixture.HistoryTitles);
+        Assert.True(snapshot.Transition.IsRunning);
+        Assert.Single(fixture.Engine.Played);
+    }
+
+    [Fact]
+    public async Task TrackStarted_ThenTrackEnded_ContinuesFromAdoptedTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var first = fixture.Engine.Current!;
+        fixture.Engine.StartScheduled();
+        await fixture.SettleAsync();
+
+        // Kraj prethodne pesme posle crossfade-a ne zanima kontroler.
+        fixture.Engine.EndTrack(first);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("p3", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p2", "p3"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task TrackStarted_WhilePausing_StaysPaused()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        fixture.Controller.Pause();
+        await fixture.SettleAsync();
+
+        // Prelaz je počeo dok se pesma još utišavala za pauzu.
+        fixture.Engine.StartScheduled();
+        await fixture.SettleAsync();
+
+        var snapshot = fixture.Controller.Snapshot;
+        Assert.Equal(PlayerStatus.Paused, snapshot.Status);
+        Assert.Equal("p2", Title(snapshot.Track!));
+        Assert.False(snapshot.Transition.IsRunning);
+    }
+
+    [Fact]
+    public async Task TrackStarted_ForDiscardedTrack_IsIgnored()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var discarded = fixture.Engine.Prepared[1];
+        fixture.Controller.SetShuffle(true);
+        await fixture.SettleAsync();
+
+        fixture.Engine.RaiseTrackStarted(discarded);
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(["p1"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task ChangeAfterTransitionStarted_AdoptsTrackAndKeepsChange()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var scheduled = fixture.Engine.Prepared[1];
+
+        // Engine je pokrenuo prelaz, ali poruka o tome stiže tek posle komande.
+        fixture.Engine.StartScheduled(raiseEvent: false);
+        fixture.Controller.Enqueue(Song("queued"));
+        await fixture.SettleAsync();
+
+        Assert.False(scheduled.IsDisposed);
+        Assert.Equal("p2", Title(fixture.Controller.Snapshot.Track!));
+        Assert.Equal(["p1", "p2"], fixture.HistoryTitles);
+        Assert.Equal(["queued"], QueueTitles(fixture));
+
+        fixture.Engine.RaiseTrackStarted(scheduled);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+
+        Assert.Equal("queued", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p2", "queued"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task Previous_AfterTransitionStarted_GoesBackFromAdoptedTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 4));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        fixture.Engine.StartScheduled(raiseEvent: false);
+
+        fixture.Controller.Previous();
+        await fixture.SettleAsync();
+
+        // Prelaz na p2 je već počeo, pa je p2 u istoriji, a Prev vodi na p1.
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(["p1", "p2"], fixture.HistoryTitles);
+    }
+
+    [Fact]
+    public async Task Stop_UnschedulesAndClosesPreload()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        fixture.Controller.Stop();
+        await fixture.SettleAsync();
+
+        Assert.Null(fixture.Engine.Scheduled);
+        Assert.True(fixture.Engine.Prepared[1].IsDisposed);
+        Assert.Equal(PlayerStatus.Stopped, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task CrossfadeSettings_ReachEngineAndApplyAtOnce()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        Assert.Equal(TrackTransitionOptions.DefaultCrossfadeDuration, fixture.Engine.CrossfadeDuration);
+
+        fixture.Settings.Set(CrossfadeDurationSetting.Instance, TimeSpan.FromSeconds(8));
+        await fixture.SettleAsync();
+        Assert.Equal(TimeSpan.FromSeconds(8), fixture.Engine.CrossfadeDuration);
+
+        fixture.Settings.Set(TrackTransitionModeSetting.Instance, TrackTransitionMode.Gapless);
+        await fixture.SettleAsync();
+        Assert.Equal(TimeSpan.Zero, fixture.Engine.CrossfadeDuration);
+    }
+
+    [Fact]
+    public async Task Tick_PreloadsBeforeCrossfadeStarts()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        await fixture.PlayAsync();
+        var crossfade = TrackTransitionOptions.DefaultCrossfadeDuration;
+        var current = fixture.Engine.Current!;
+
+        current.Position = current.Duration - PlayerController.PreloadLeadTime - crossfade - TimeSpan.FromSeconds(1);
+        await fixture.TickAsync();
+        Assert.Single(fixture.Engine.Prepared);
+
+        current.Position += TimeSpan.FromSeconds(2);
+        await fixture.TickAsync();
+        Assert.Equal(2, fixture.Engine.Prepared.Count);
+    }
+
+    [Fact]
+    public async Task Tick_WithGapless_PreloadsOnlyBeforeEnd()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+        fixture.Settings.Set(TrackTransitionModeSetting.Instance, TrackTransitionMode.Gapless);
+        await fixture.PlayAsync();
+        var current = fixture.Engine.Current!;
+
+        current.Position = current.Duration - PlayerController.PreloadLeadTime - TimeSpan.FromSeconds(1);
+        await fixture.TickAsync();
+
+        Assert.Single(fixture.Engine.Prepared);
     }
 
     [Fact]
@@ -734,7 +928,7 @@ public sealed class PlayerControllerTests
         await fixture.EndCurrentAsync();
 
         Assert.False(preloaded.IsDisposed);
-        Assert.Same(preloaded, fixture.Engine.Played[^1]);
+        Assert.Same(preloaded, fixture.Engine.Current);
     }
 
     [Fact]

@@ -45,6 +45,21 @@ public sealed class EngineTrack : IEngineTrack
     /// <summary>Koliko je zvuka dekodovano unapred.</summary>
     public TimeSpan BufferedDuration => _deck.BufferedDuration;
 
+    /// <summary>
+    /// Tačno vreme do kraja pesme, po broju dekodovanih okvira, čim je dekodovanje gotovo (ostatak je u baferu);
+    /// do tada <see langword="null"/>. Po njemu engine zna kad počinje prelaz na sledeću pesmu.
+    /// </summary>
+    public TimeSpan? RemainingDuration
+    {
+        get
+        {
+            var deck = _deck;
+            return deck.RemainingFrames is { } frames
+                ? TimeSpan.FromTicks(frames * TimeSpan.TicksPerSecond / deck.WaveFormat.SampleRate)
+                : null;
+        }
+    }
+
     /// <summary>Seek je zatražen, a nov deck još nije spreman.</summary>
     public bool IsSeeking => Interlocked.Read(ref _pendingSeekTicks) != NoPendingSeek;
 

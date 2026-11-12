@@ -25,9 +25,14 @@ namespace VuknamP.Audio.Engine;
 /// Seek pravi nov deck na ciljnoj poziciji i kratko ga pretapa sa starim, pa deck ne mora da zna za premotavanje.
 /// </para>
 /// <para>
+/// Sledeća pesma se zakazuje unapred (<see cref="ScheduleNext"/>) i kreće sama na tačnom okviru: na početku crossfade-a
+/// (<see cref="CrossfadeDuration"/> pre kraja trenutne) ili, uz nulu, posle poslednjeg okvira trenutne (gapless). Trenutak
+/// bira audio nit u mikseru; engine posle toga zakazanu pesmu proglasi trenutnom i javi <see cref="TrackStarted"/>.
+/// </para>
+/// <para>
 /// Metode su bezbedne sa bilo koje niti (kontroler ih zove sa svoje). Audio nit ne uzima bravu i ne diže događaje:
-/// samo obeleži gotove ulaze, a tajmer održavanja (na <see cref="MaintenanceInterval"/>) ih uklanja i zatvara,
-/// javlja <see cref="TrackEnded"/> i pauzira izlaz kad ništa ne svira.
+/// samo obeleži gotove i započete ulaze, a tajmer održavanja (na <see cref="MaintenanceInterval"/>) ih sklanja,
+/// javlja <see cref="TrackStarted"/> i <see cref="TrackEnded"/> i pauzira izlaz kad ništa ne svira.
 /// </para>
 /// </remarks>
 public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
@@ -50,9 +55,12 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     private readonly int _pauseFadeFrames;
 
     private EngineTrack? _current;
+    private EngineTrack? _scheduled;
+    private List<EngineTrack>? _startedTracks;
     private AudioEngineState _state = AudioEngineState.Stopped;
     private CancellationTokenSource? _seekCancellation;
     private long _seekVersion;
+    private TimeSpan _crossfadeDuration;
     private float _volumeLevel = VolumeCurve.MaxLevel;
     private long _removedUnderrunCount;
     private volatile bool _isDisposed;
@@ -114,10 +122,16 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     }
 
     /// <summary>
-    /// Trenutna pesma je odsvirana do kraja; <see cref="EngineTrackEndedEventArgs.Track"/> je <see cref="EngineTrack"/>.
-    /// Stiže sa niti tajmera održavanja.
+    /// Trenutna pesma je odsvirana do kraja, a zakazana nije krenula; <see cref="EngineTrackEndedEventArgs.Track"/> je
+    /// <see cref="EngineTrack"/>. Stiže sa niti tajmera održavanja.
     /// </summary>
     public event EventHandler<EngineTrackEndedEventArgs>? TrackEnded;
+
+    /// <summary>
+    /// Zakazana pesma je krenula sama i sada je trenutna; <see cref="EngineTrackStartedEventArgs.Track"/> je
+    /// <see cref="EngineTrack"/>. Stiže sa niti tajmera održavanja.
+    /// </summary>
+    public event EventHandler<EngineTrackStartedEventArgs>? TrackStarted;
 
     /// <summary>Frekvencija miksera (uređaja pri pokretanju).</summary>
     public int SampleRate { get; }
@@ -134,13 +148,28 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     }
 
     /// <summary>Pesma koja svira ili je pauzirana; <see langword="null"/> kad engine stoji.</summary>
+    /// <remarks>Zakazana pesma koja je upravo krenula je već trenutna, i pre nego što stigne <see cref="TrackStarted"/>.</remarks>
     public EngineTrack? CurrentTrack
     {
         get
         {
             lock (_gate)
             {
+                PromoteStartedSuccessor();
                 return _current;
+            }
+        }
+    }
+
+    /// <summary>Pesma zakazana posle trenutne koja još nije krenula; <see langword="null"/> ako je nema.</summary>
+    public EngineTrack? ScheduledTrack
+    {
+        get
+        {
+            lock (_gate)
+            {
+                PromoteStartedSuccessor();
+                return _scheduled;
             }
         }
     }
@@ -166,6 +195,36 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     {
         get => _balance.Balance;
         set => _balance.Balance = value;
+    }
+
+    /// <summary>
+    /// Koliko se kraj pesme preklapa sa početkom zakazane sledeće (crossfade, najviše
+    /// <see cref="AudioEngineOptions.MaxCrossfadeDuration"/>); <see cref="TimeSpan.Zero"/> je gapless.
+    /// Važi odmah, i za već zakazanu pesmu dok prelaz ne počne. Deck-ovi napravljeni posle promene dobijaju bafer
+    /// dovoljan da se tačan kraj pesme zna pre početka prelaza; kod starijeg, manjeg bafera prelaz počne kad se kraj
+    /// sazna, pa je kraći.
+    /// </summary>
+    public TimeSpan CrossfadeDuration
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _crossfadeDuration;
+            }
+        }
+
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, AudioEngineOptions.MaxCrossfadeDuration);
+
+            lock (_gate)
+            {
+                _crossfadeDuration = value;
+                _mixer.CrossfadeFrames = ToFrames(value);
+            }
+        }
     }
 
     /// <summary>Ukupan broj underrun-a svih deck-ova od pokretanja (dijagnostika).</summary>
@@ -221,12 +280,17 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         return await PrepareAsync(() => AudioFileOpener.Open(media.FilePath), startPosition, cancellationToken).ConfigureAwait(false);
     }
 
-    void IPlaybackEngine.Play(IEngineTrack track) =>
-        Play(track as EngineTrack ?? throw new ArgumentException("Pesma nije pripremljena u ovom engine-u.", nameof(track)));
+    void IPlaybackEngine.Play(IEngineTrack track) => Play(AsEngineTrack(track));
+
+    void IPlaybackEngine.ScheduleNext(IEngineTrack track) => ScheduleNext(AsEngineTrack(track));
+
+    bool IPlaybackEngine.Unschedule(IEngineTrack track) => track is EngineTrack engineTrack && Unschedule(engineTrack);
 
     /// <summary>
-    /// Pušta pripremljenu pesmu umesto trenutne: stara se kratko utišava, nova kreće odmah (od sredine pesme sa
-    /// kratkim fade-om). Ako je engine bio pauziran, nastavlja da svira. Trenutna pesma samo nastavlja ako je pauzirana.
+    /// Pušta pripremljenu pesmu odmah, umesto trenutne: stara se kratko utišava, nova kreće odmah (od sredine pesme sa
+    /// kratkim fade-om). Ako je engine bio pauziran, nastavlja da svira. Zakazana pesma tako kreće odmah, ne čekajući
+    /// kraj trenutne. Za trenutnu pesmu samo nastavlja posle pauze, a pesmu koja se još utišava u crossfade-u sklanja
+    /// kratkim fade-om.
     /// </summary>
     public void Play(EngineTrack track)
     {
@@ -235,41 +299,92 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
+            EnsurePrepared(track);
+            PromoteStartedSuccessor();
 
-            if (!_tracks.Contains(track))
+            // Ako je zakazana pesma upravo krenula, otkazivanje ne uspe i ona postaje trenutna.
+            if (ReferenceEquals(track, _scheduled))
             {
-                throw new InvalidOperationException("Pesma nije pripremljena u ovom engine-u ili je već završena; pripremi je ponovo.");
+                UnscheduleCore();
             }
 
             if (ReferenceEquals(track, _current))
             {
+                RetireInputs(keep: track.Input, immediately: _state == AudioEngineState.Paused);
                 ResumeCore();
                 return;
             }
 
+            // Druga zakazana pesma ostaje samo pripremljena; vlasnik je zatvara ili pušta.
+            UnscheduleCore();
             CancelPendingSeek();
             var wasPaused = _state == AudioEngineState.Paused;
-            RetireAllInputs(immediately: wasPaused);
+            RetireInputs(keep: null, immediately: wasPaused);
+            StartInput(track, wasPaused);
+        }
+    }
 
-            // Pesma od sredine kreće sa fade-om, da ne klikne; posle pauze to radi fade pauze.
-            var fadeIn = track.Deck.StartFrame > 0 && !wasPaused;
-            var input = new MixerInput(track.Deck, fadeIn ? 0f : 1f);
-            if (fadeIn)
+    /// <summary>
+    /// Zakazuje pripremljenu pesmu posle trenutne: kreće sama na početku crossfade-a (<see cref="CrossfadeDuration"/> pre
+    /// kraja trenutne, najviše pola svake pesme), odnosno odmah posle poslednjeg okvira trenutne (gapless), i tada stiže
+    /// <see cref="TrackStarted"/>. Ranije zakazana pesma ostaje samo pripremljena. Bez trenutne pesme kreće odmah
+    /// (<see cref="TrackStarted"/> stiže i tada). Dok je engine pauziran, prelaz čeka nastavak.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Pesma nije pripremljena u ovom engine-u, završena je ili već svira.</exception>
+    public void ScheduleNext(EngineTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+            EnsurePrepared(track);
+            PromoteStartedSuccessor();
+
+            if (ReferenceEquals(track, _current) || ReferenceEquals(track, _scheduled))
             {
-                input.Fade.FadeTo(1f, _manualFadeFrames);
+                return;
             }
 
+            if (track.Input is not null)
+            {
+                throw new InvalidOperationException("Pesma već svira (utišava se); zakazati se može samo pripremljena pesma.");
+            }
+
+            UnscheduleCore();
+
+            if (_current is null)
+            {
+                StartInput(track, wasPaused: false);
+                (_startedTracks ??= []).Add(track);
+                return;
+            }
+
+            var input = MixerInput.CreateSuccessor(track.Deck, _current.Input);
             track.Input = input;
+            _scheduled = track;
             _mixer.Add(input);
-            _current = track;
+        }
+    }
 
-            if (wasPaused)
+    /// <summary>
+    /// Otkazuje zakazanu pesmu ako prelaz još nije počeo; pesma ostaje pripremljena (<see cref="Play"/> je pušta, a
+    /// <see cref="EngineTrack.Dispose"/> zatvara). Vraća <see langword="false"/> ako pesma nije zakazana, npr. zato što
+    /// je upravo krenula (tada je trenutna, a <see cref="TrackStarted"/> stiže).
+    /// </summary>
+    public bool Unschedule(EngineTrack track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        lock (_gate)
+        {
+            if (_isDisposed)
             {
-                _pauseFader.Envelope.FadeTo(1f, _pauseFadeFrames);
+                return false;
             }
 
-            _state = AudioEngineState.Playing;
-            _output.Play();
+            PromoteStartedSuccessor();
+            return ReferenceEquals(track, _scheduled) && UnscheduleCore();
         }
     }
 
@@ -277,6 +392,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     /// Premotava trenutnu pesmu: nov deck na ciljnoj poziciji se pripremi u pozadini, pa se kratko pretopi sa starim.
     /// Do tada <see cref="EngineTrack.Position"/> pokazuje cilj. Novi seek, druga pesma ili stop poništavaju ovaj.
     /// Bez trenutne pesme ne radi ništa. Ako izvor ne može ponovo da se otvori, stari deck svira dalje, a greška se baca.
+    /// Zakazana pesma ostaje zakazana posle novog deck-a.
     /// </summary>
     public async Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)
     {
@@ -289,6 +405,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
+            PromoteStartedSuccessor();
 
             if (_current is null)
             {
@@ -330,6 +447,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
             lock (_gate)
             {
+                PromoteStartedSuccessor();
+
                 if (_isDisposed || version != _seekVersion || !ReferenceEquals(track, _current))
                 {
                     deck.Dispose();
@@ -380,18 +499,23 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         }
     }
 
-    /// <summary>Kratko utišava i zatvara sve pesme koje sviraju; engine ostaje bez trenutne pesme.</summary>
+    /// <summary>
+    /// Kratko utišava i zatvara sve pesme koje sviraju; engine ostaje bez trenutne pesme. Zakazana pesma ostaje samo
+    /// pripremljena.
+    /// </summary>
     public void Stop()
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
 
+            // Ako je zakazana upravo krenula, postaje trenutna i zaustavlja se sa ostalima.
+            UnscheduleCore();
             CancelPendingSeek();
             var wasPaused = _state == AudioEngineState.Paused;
             _current = null;
             _state = AudioEngineState.Stopped;
-            RetireAllInputs(immediately: wasPaused);
+            RetireInputs(keep: null, immediately: wasPaused);
 
             if (wasPaused)
             {
@@ -436,6 +560,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
             _tracks.Clear();
             _current = null;
+            _scheduled = null;
+            _startedTracks = null;
             _state = AudioEngineState.Stopped;
         }
 
@@ -447,13 +573,28 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     {
         lock (_gate)
         {
-            if (!_tracks.Remove(track))
+            if (!_tracks.Contains(track))
             {
                 return;
             }
 
+            PromoteStartedSuccessor();
+
+            // Zakazana pesma se samo otkaže i zatvori; ako je upravo krenula, zatvara se kao trenutna.
+            if (ReferenceEquals(track, _scheduled) && UnscheduleCore())
+            {
+                _tracks.Remove(track);
+                track.Deck.Dispose();
+                track.MarkDone();
+                return;
+            }
+
+            _tracks.Remove(track);
+
             if (ReferenceEquals(track, _current))
             {
+                // Bez trenutne pesme zakazana ne bi nikad krenula; ostaje samo pripremljena.
+                UnscheduleCore();
                 CancelPendingSeek();
                 _current = null;
                 _state = AudioEngineState.Stopped;
@@ -474,16 +615,20 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         }
     }
 
+    private static EngineTrack AsEngineTrack(IEngineTrack track) =>
+        track as EngineTrack ?? throw new ArgumentException("Pesma nije pripremljena u ovom engine-u.", nameof(track));
+
     private async Task<Deck> CreateDeckAsync(AudioSourceOpener opener, TimeSpan startPosition, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var deckOptions = GetDeckOptions();
 
         // Otvaranje je I/O: u pozadini, i bez prekida usred otvaranja, da otvoren izvor ne ostane bez vlasnika.
         var deck = await Task.Run(
             () =>
             {
                 var source = opener() ?? throw new InvalidOperationException("Otvarač izvora je vratio null.");
-                return new Deck(source, SampleRate, _options.Deck, startPosition);
+                return new Deck(source, SampleRate, deckOptions, startPosition);
             },
             CancellationToken.None).ConfigureAwait(false);
 
@@ -499,6 +644,54 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
             deck.Dispose();
             throw;
         }
+    }
+
+    // Uz crossfade bafer mora da primi ceo prelaz i rezervu, da se tačan kraj pesme zna pre početka prelaza.
+    private DeckOptions GetDeckOptions()
+    {
+        TimeSpan crossfade;
+        lock (_gate)
+        {
+            crossfade = _crossfadeDuration;
+        }
+
+        var needed = crossfade + AudioEngineOptions.CrossfadeBufferMargin;
+        return crossfade > TimeSpan.Zero && needed > _options.Deck.BufferDuration
+            ? _options.Deck with { BufferDuration = needed }
+            : _options.Deck;
+    }
+
+    // Poziva se samo dok se drži _gate.
+    private void EnsurePrepared(EngineTrack track)
+    {
+        if (!_tracks.Contains(track))
+        {
+            throw new InvalidOperationException("Pesma nije pripremljena u ovom engine-u ili je već završena; pripremi je ponovo.");
+        }
+    }
+
+    // Poziva se samo dok se drži _gate. Pesma postaje trenutna i svira odmah.
+    private void StartInput(EngineTrack track, bool wasPaused)
+    {
+        // Pesma od sredine kreće sa fade-om, da ne klikne; posle pauze to radi fade pauze.
+        var fadeIn = track.Deck.StartFrame > 0 && !wasPaused;
+        var input = new MixerInput(track.Deck, fadeIn ? 0f : 1f);
+        if (fadeIn)
+        {
+            input.Fade.FadeTo(1f, _manualFadeFrames);
+        }
+
+        track.Input = input;
+        _mixer.Add(input);
+        _current = track;
+
+        if (wasPaused)
+        {
+            _pauseFader.Envelope.FadeTo(1f, _pauseFadeFrames);
+        }
+
+        _state = AudioEngineState.Playing;
+        _output.Play();
     }
 
     // Poziva se samo dok se drži _gate.
@@ -519,6 +712,12 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         track.Input = input;
         track.ClearPendingSeek();
         _mixer.Add(input);
+
+        // Zakazana pesma od sada čeka kraj novog deck-a; stari se samo sklanja.
+        if (_scheduled?.Input is { } waiting)
+        {
+            waiting.Predecessor = input;
+        }
 
         if (oldInput is null)
         {
@@ -548,20 +747,74 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         _pauseFader.Envelope.FadeTo(1f, _pauseFadeFrames);
     }
 
-    // Poziva se samo dok se drži _gate.
-    private void RetireAllInputs(bool immediately)
+    // Poziva se samo dok se drži _gate. Sklanja sve ulaze osim zadatog i zakazane pesme.
+    // Gotov ulaz se samo uklanja (ili ga uklanja održavanje), pa ostaje "odsviran do kraja".
+    private void RetireInputs(MixerInput? keep, bool immediately)
     {
+        var scheduled = _scheduled?.Input;
         foreach (var input in _mixer.Inputs)
         {
+            if (ReferenceEquals(input, keep) || ReferenceEquals(input, scheduled))
+            {
+                continue;
+            }
+
             if (immediately)
             {
                 RemoveInput(input);
             }
-            else if (!input.IsRetiring)
+            else if (!input.IsRetiring && !input.IsFinished)
             {
                 input.FadeOutAndFinish(_manualFadeFrames);
             }
         }
+    }
+
+    // Poziva se samo dok se drži _gate.
+    // Zakazana pesma koja je krenula (ili sigurno kreće, jer je prethodna odsvirana do kraja) postaje trenutna.
+    private void PromoteStartedSuccessor()
+    {
+        if (_scheduled is not { Input: { } input } next)
+        {
+            return;
+        }
+
+        if (!input.HasStarted && input.Predecessor is { HasEndedNaturally: false })
+        {
+            return;
+        }
+
+        CancelPendingSeek();
+        _scheduled = null;
+        _current = next;
+        (_startedTracks ??= []).Add(next);
+    }
+
+    // Poziva se samo dok se drži _gate. Otkazuje zakazanu pesmu, koja ostaje samo pripremljena.
+    // Vraća false ako je zakazana pesma upravo krenula; tada je postala trenutna.
+    private bool UnscheduleCore()
+    {
+        var hadScheduled = _scheduled is not null;
+        PromoteStartedSuccessor();
+
+        if (_scheduled is not { Input: { } input } scheduled)
+        {
+            return !hadScheduled;
+        }
+
+        if (!input.TryCancelStart())
+        {
+            // Audio nit je upravo pokrenula prelaz.
+            PromoteStartedSuccessor();
+            return false;
+        }
+
+        _scheduled = null;
+        scheduled.Input = null;
+
+        // Ne zatvara deck: pesma ostaje pripremljena i može da se pusti novim ulazom.
+        _mixer.Remove(input);
+        return true;
     }
 
     // Poziva se samo dok se drži _gate. Vraća pesmu koja je time odsvirana do kraja, ako je ima.
@@ -606,6 +859,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     private void Maintain()
     {
         List<EngineTrackEndedEventArgs>? ended = null;
+        List<Exception>? replacedErrors = null;
+        List<EngineTrack>? started;
 
         lock (_gate)
         {
@@ -614,6 +869,9 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
                 return;
             }
 
+            // Pre sklanjanja gotovih: pesma posle koje je zakazana krenula nije "kraj", nego prelaz.
+            PromoteStartedSuccessor();
+
             foreach (var input in _mixer.Inputs)
             {
                 if (!input.IsFinished)
@@ -621,21 +879,34 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
                     continue;
                 }
 
+                var error = ((Deck)input.Source).Error;
                 if (RemoveInput(input) is { } track)
                 {
-                    (ended ??= []).Add(new EngineTrackEndedEventArgs(track, track.Deck.Error));
+                    (ended ??= []).Add(new EngineTrackEndedEventArgs(track, error));
+                }
+                else if (error is not null && input.HasEndedNaturally)
+                {
+                    // Pesma posle koje je sledeća već krenula: greška ide samo u log.
+                    (replacedErrors ??= []).Add(error);
                 }
             }
 
+            started = _startedTracks;
+            _startedTracks = null;
             PauseOutputWhenSilent();
         }
 
-        if (ended is null)
+        foreach (var error in replacedErrors ?? [])
         {
-            return;
+            LogTrackDecodeFailed(_logger, error);
         }
 
-        foreach (var args in ended)
+        foreach (var track in started ?? [])
+        {
+            RaiseTrackStarted(new EngineTrackStartedEventArgs(track));
+        }
+
+        foreach (var args in ended ?? [])
         {
             if (args.Error is not null)
             {
@@ -660,6 +931,20 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         if (silent && _output.State == AudioOutputState.Playing)
         {
             _output.Pause();
+        }
+    }
+
+    private void RaiseTrackStarted(EngineTrackStartedEventArgs args)
+    {
+        try
+        {
+            TrackStarted?.Invoke(this, args);
+        }
+#pragma warning disable CA1031 // Slušalac ne sme da obori tajmer održavanja; greška ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogTrackStartedHandlerFailed(_logger, exception);
         }
     }
 
@@ -693,4 +978,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Slušalac događaja TrackEnded je bacio izuzetak.")]
     private static partial void LogTrackEndedHandlerFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Slušalac događaja TrackStarted je bacio izuzetak.")]
+    private static partial void LogTrackStartedHandlerFailed(ILogger logger, Exception exception);
 }

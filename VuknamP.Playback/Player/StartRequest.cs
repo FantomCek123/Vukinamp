@@ -5,7 +5,7 @@ using VuknamP.Playback.Selection;
 namespace VuknamP.Playback.Player;
 
 /// <summary>
-/// Pesma koja se priprema u pozadini: učitavanje unapred (oko 15 s pre kraja trenutne) ili pesma koja treba da krene
+/// Pesma koja se priprema u pozadini: učitavanje unapred (oko 15 s pre prelaza na nju) ili pesma koja treba da krene
 /// čim bude spremna (Next, Prev, ručni izbor, kraj pesme). Stanje izbora se upisuje tek kad pesma krene
 /// (<see cref="CommitState"/>) ili ne uspe (<see cref="FailureState"/>), pa se odbačena priprema ne vidi.
 /// </summary>
@@ -50,6 +50,12 @@ internal sealed class StartRequest : IDisposable
 
     /// <summary>False za učitavanje unapred; true kad pesma treba da krene čim bude spremna.</summary>
     public bool PlayWhenReady { get; set; }
+
+    /// <summary>
+    /// Učitana pesma je zakazana u engine-u posle trenutne i kreće sama (gapless ili crossfade). Pre odbacivanja se
+    /// otkazuje u engine-u; ako je prelaz već počeo, preuzima se.
+    /// </summary>
+    public bool IsScheduled { get; set; }
 
     /// <summary>Token pozadinske pripreme; uzet unapred, jer se izvor tokena zatvara sa zahtevom.</summary>
     public CancellationToken Token { get; }

@@ -35,6 +35,13 @@ public sealed class SettingDefinitionTests
     }
 
     [Fact]
+    public void IsEnabled_ByDefault_IsTrueWithoutReadingOtherSettings()
+    {
+        Assert.True(Flag.IsEnabled(_ => throw new InvalidOperationException("Ne sme da čita druga podešavanja.")));
+        Assert.Throws<ArgumentNullException>(() => Flag.IsEnabled(null!));
+    }
+
+    [Fact]
     public void Constructor_DefaultOutOfRange_Throws()
     {
         Assert.Throws<ArgumentException>(() => new BadDefaultCount());

@@ -55,6 +55,13 @@ public abstract class SettingDefinition<T> : ISettingDefinition<T>
 
     public abstract SettingValidation Validate(T value);
 
+    /// <summary>Podrazumevano uvek ima uticaja; podešavanje koje zavisi od drugog ovo menja.</summary>
+    public virtual bool IsEnabled(Func<ISettingDefinition, object> valueOf)
+    {
+        ArgumentNullException.ThrowIfNull(valueOf);
+        return true;
+    }
+
     public abstract bool TryReadJson(JsonElement element, out T value);
 
     public abstract void WriteJson(Utf8JsonWriter writer, T value);

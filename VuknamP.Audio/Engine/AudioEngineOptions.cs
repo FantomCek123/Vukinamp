@@ -15,6 +15,15 @@ public sealed record AudioEngineOptions
     /// <summary>Fade za pauzu i nastavak; kraći od ručnog, da pauza deluje odmah.</summary>
     public static readonly TimeSpan DefaultPauseFadeDuration = TimeSpan.FromMilliseconds(150);
 
+    /// <summary>
+    /// Koliko bafer deck-a mora da bude veći od crossfade-a: dekoder stigne do kraja pesme dok je u baferu još bar
+    /// crossfade zvuka, pa se tačan kraj zna pre početka prelaza (i uz malo zaostajanja dekodera).
+    /// </summary>
+    public static readonly TimeSpan CrossfadeBufferMargin = TimeSpan.FromSeconds(1);
+
+    /// <summary>Najduži crossfade: uz rezervu mora da stane u najveći bafer deck-a.</summary>
+    public static readonly TimeSpan MaxCrossfadeDuration = DeckOptions.MaxBufferDuration - CrossfadeBufferMargin;
+
     public static AudioEngineOptions Default { get; } = new();
 
     public TimeSpan ManualFadeDuration

@@ -6,20 +6,25 @@ namespace VuknamP.Tests.Playback;
 /// <summary>
 /// Engine bez zvuka: beleži komande, priprema odmah (ili čeka zadatu kapiju) i kraj pesme javlja kad test kaže.
 /// Fajl iz <see cref="FailingPaths"/> ne može da se otvori, a iz <see cref="BrokenPaths"/> se otvori, ali dekoder
-/// pukne pre ijednog zvuka.
+/// pukne pre ijednog zvuka. Zakazana pesma kreće kad test kaže (<see cref="StartScheduled"/>) ili na kraju trenutne.
 /// </summary>
 internal sealed class FakePlaybackEngine : IPlaybackEngine
 {
     private readonly Lock _gate = new();
     private readonly List<FakeEngineTrack> _prepared = [];
     private readonly List<IEngineTrack> _played = [];
+    private readonly List<IEngineTrack> _started = [];
     private readonly List<TimeSpan> _seeks = [];
 
     public event EventHandler<EngineTrackEndedEventArgs>? TrackEnded;
 
+    public event EventHandler<EngineTrackStartedEventArgs>? TrackStarted;
+
     public float Volume { get; set; } = 1f;
 
     public float Balance { get; set; }
+
+    public TimeSpan CrossfadeDuration { get; set; }
 
     public TimeSpan TrackDuration { get; set; } = TimeSpan.FromMinutes(3);
 
@@ -41,6 +46,7 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
         }
     }
 
+    /// <summary>Pesme puštene sa <see cref="Play"/> (odmah).</summary>
     public IReadOnlyList<IEngineTrack> Played
     {
         get
@@ -48,6 +54,18 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
             lock (_gate)
             {
                 return [.. _played];
+            }
+        }
+    }
+
+    /// <summary>Zakazane pesme koje su krenule same (prelaz u engine-u).</summary>
+    public IReadOnlyList<IEngineTrack> Started
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _started];
             }
         }
     }
@@ -64,6 +82,9 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
     }
 
     public FakeEngineTrack? Current { get; private set; }
+
+    /// <summary>Pesma zakazana posle trenutne, koja još nije krenula.</summary>
+    public FakeEngineTrack? Scheduled { get; private set; }
 
     public int PauseCount { get; private set; }
 
@@ -105,7 +126,25 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
             _played.Add(track);
         }
 
+        if (ReferenceEquals(track, Scheduled))
+        {
+            Scheduled = null;
+        }
+
         Current = (FakeEngineTrack)track;
+    }
+
+    public void ScheduleNext(IEngineTrack track) => Scheduled = (FakeEngineTrack)track;
+
+    public bool Unschedule(IEngineTrack track)
+    {
+        if (!ReferenceEquals(track, Scheduled))
+        {
+            return false;
+        }
+
+        Scheduled = null;
+        return true;
     }
 
     public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)
@@ -131,12 +170,49 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
     {
         StopCount++;
         Current = null;
+        Scheduled = null;
     }
 
-    /// <summary>Pesma je došla do kraja (javlja se kao sa niti engine-a).</summary>
+    /// <summary>
+    /// Pesma je došla do kraja (javlja se kao sa niti engine-a). Ako je posle nje zakazana pesma, ona kreće
+    /// (gapless prelaz), a kraj se ne javlja.
+    /// </summary>
     public void EndTrack(IEngineTrack track, Exception? error = null)
     {
         ((FakeEngineTrack)track).IsDone = true;
+
+        if (Scheduled is not null && ReferenceEquals(track, Current))
+        {
+            StartScheduled();
+            return;
+        }
+
         TrackEnded?.Invoke(this, new EngineTrackEndedEventArgs(track, error));
     }
+
+    /// <summary>
+    /// Zakazana pesma kreće sama (početak crossfade-a) i postaje trenutna. Bez <paramref name="raiseEvent"/> poruka o
+    /// tome stiže tek sa <see cref="RaiseTrackStarted"/>, kao kad kontroler nešto uradi pre nego što je primi.
+    /// </summary>
+    public FakeEngineTrack StartScheduled(bool raiseEvent = true)
+    {
+        var track = Scheduled ?? throw new InvalidOperationException("Nijedna pesma nije zakazana.");
+        Scheduled = null;
+        Current = track;
+
+        lock (_gate)
+        {
+            _started.Add(track);
+        }
+
+        if (raiseEvent)
+        {
+            RaiseTrackStarted(track);
+        }
+
+        return track;
+    }
+
+    public void RaiseTrackStarted(IEngineTrack track) =>
+        TrackStarted?.Invoke(this, new EngineTrackStartedEventArgs(track));
 }

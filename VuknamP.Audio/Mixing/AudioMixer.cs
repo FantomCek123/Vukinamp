@@ -13,6 +13,11 @@ namespace VuknamP.Audio.Mixing;
 /// na niti kontrolera, a audio nit u <see cref="Read"/> uzme jedan snimak i nikad ne čeka.
 /// Uklonjen ulaz može još jednom da bude pročitan iz starog snimka; zato deck posle <c>Dispose</c> bezbedno vraća kraj.
 /// </para>
+/// <para>
+/// Blok se obrađuje u dve faze: prvo ulazi koji čekaju prethodnika (<see cref="MixerInput.CreateSuccessor"/>) odluče
+/// da li kreću u ovom bloku i na kom okviru, pa se tek onda čitaju svi ulazi. Tako sledeća pesma kreće na tačnom
+/// okviru i usred bloka, a prethodna počinje da se utišava baš tu.
+/// </para>
 /// <para><see cref="Read"/> ne alocira: ulazi se čitaju kroz unapred napravljen bafer, u komadima ako je blok veći.</para>
 /// </remarks>
 public sealed class AudioMixer : ISampleProvider
@@ -23,6 +28,10 @@ public sealed class AudioMixer : ISampleProvider
     private readonly float[] _scratch = new float[ScratchFrames * MixFormat.Channels];
     private readonly Lock _writeGate = new();
     private MixerInput[] _inputs = [];
+    private long _crossfadeFrames;
+
+    // Samo audio nit: redni broj bloka, da ulaz zna da je prethodnik završio baš u ovom bloku.
+    private long _block;
 
     public AudioMixer(int sampleRate)
     {
@@ -33,6 +42,20 @@ public sealed class AudioMixer : ISampleProvider
 
     /// <summary>Snimak trenutnih ulaza.</summary>
     public IReadOnlyList<MixerInput> Inputs => Volatile.Read(ref _inputs);
+
+    /// <summary>
+    /// Koliko okvira se kraj pesme preklapa sa početkom sledeće (crossfade); 0 je gapless. Važi od sledećeg bloka,
+    /// i za ulaz koji već čeka. Bilo koja nit.
+    /// </summary>
+    public long CrossfadeFrames
+    {
+        get => Volatile.Read(ref _crossfadeFrames);
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            Volatile.Write(ref _crossfadeFrames, value);
+        }
+    }
 
     /// <summary>Dodaje ulaz; ulaz koji je već tu se ne dodaje ponovo. Format mora biti isti kao format miksera.</summary>
     public void Add(MixerInput input)
@@ -79,33 +102,20 @@ public sealed class AudioMixer : ISampleProvider
         output.Clear();
 
         var inputs = Volatile.Read(ref _inputs);
+        var frames = count / MixFormat.Channels;
+        var crossfadeFrames = Volatile.Read(ref _crossfadeFrames);
+        var block = ++_block;
+
         foreach (var input in inputs)
         {
-            MixInput(input, output);
+            input.PlanStart(frames, crossfadeFrames);
+        }
+
+        foreach (var input in inputs)
+        {
+            input.Mix(output, _scratch, block);
         }
 
         return count;
-    }
-
-    private void MixInput(MixerInput input, Span<float> output)
-    {
-        var done = 0;
-        while (done < output.Length)
-        {
-            var wanted = Math.Min(_scratch.Length, output.Length - done);
-            var read = input.Read(_scratch, 0, wanted);
-
-            var target = output.Slice(done, read);
-            for (var i = 0; i < read; i++)
-            {
-                target[i] += _scratch[i];
-            }
-
-            done += read;
-            if (read < wanted)
-            {
-                return;
-            }
-        }
     }
 }

@@ -15,6 +15,7 @@ using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Playback.TrackTransitions;
 using VuknamP.Playback.Transitions;
 
 namespace VuknamP.Playback.Player;
@@ -30,9 +31,12 @@ namespace VuknamP.Playback.Player;
 /// komanda. Druge niti vide samo objavljeno nepromenljivo stanje (<see cref="Snapshot"/>, <see cref="GetSessionState"/>).
 /// </para>
 /// <para>
-/// Sledeća pesma se bira i otvara unapred, oko <see cref="PreloadLeadTime"/> pre kraja trenutne. Stanje izbora se
-/// upisuje tek kad pesma krene, pa se izbor napravljen unapred bez posledica odbacuje kad se promeni nešto od čega
-/// zavisi (queue, plejliste, Shuffle/Repeat, tranzicija). Next koristi tako pripremljenu pesmu, ako je još važeća.
+/// Sledeća pesma se bira i otvara unapred, oko <see cref="PreloadLeadTime"/> pre početka prelaza (kraj trenutne, ili
+/// početak crossfade-a), i odmah se zakazuje u engine-u, koji je pušta sam, na tačnom okviru (gapless ili crossfade)
+/// i javlja kad je krenula. Stanje izbora se upisuje tek kad pesma krene, pa se izbor napravljen unapred bez
+/// posledica odbacuje kad se promeni nešto od čega zavisi (queue, plejliste, Shuffle/Repeat, tranzicija). Ako je
+/// prelaz u engine-u već počeo, pesma se preuzima, a promena važi od sledeće. Next pušta tako pripremljenu pesmu
+/// odmah, ako je još važeća.
 /// </para>
 /// <para>
 /// Pesma koja ne može da se pusti se samo preskače (razlog ide u log) i kontroler nastavlja u istom smeru.
@@ -41,7 +45,7 @@ namespace VuknamP.Playback.Player;
 /// </remarks>
 public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 {
-    /// <summary>Koliko pre kraja trenutne pesme se sledeća bira i otvara.</summary>
+    /// <summary>Koliko pre početka prelaza (kraj trenutne pesme ili početak crossfade-a) se sledeća bira i otvara.</summary>
     public static readonly TimeSpan PreloadLeadTime = TimeSpan.FromSeconds(15);
 
     /// <summary>Koliko često kontroler proverava da li je vreme za učitavanje sledeće pesme.</summary>
@@ -52,6 +56,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private const string PreparedCommand = "Prepared";
     private const string PrepareFailedCommand = "PrepareFailed";
     private const string TrackEndedCommand = "TrackEnded";
+    private const string TrackStartedCommand = "TrackStarted";
+    private const string TrackTransitionChangedCommand = "TrackTransitionChanged";
     private const string FlushCommand = "Flush";
     private const string DisposeCommand = "Dispose";
 
@@ -133,7 +139,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _balance = engine.Balance;
         _published = BuildPublishedState();
 
+        _engine.CrossfadeDuration = settings.GetTrackTransitionOptions().Overlap;
         _engine.TrackEnded += OnEngineTrackEnded;
+        _engine.TrackStarted += OnEngineTrackStarted;
+        _settings.Changed += OnSettingsChanged;
         _loop = Task.Run(RunLoopAsync);
         _tick = timeProvider.CreateTimer(_ => TryPost(TickCommand, OnTick), null, TickInterval, TickInterval);
     }
@@ -371,6 +380,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
 
         _engine.TrackEnded -= OnEngineTrackEnded;
+        _engine.TrackStarted -= OnEngineTrackStarted;
+        _settings.Changed -= OnSettingsChanged;
         await _tick.DisposeAsync().ConfigureAwait(false);
 
         _commands.Writer.TryWrite(new PlayerCommand(DisposeCommand, () => CancelNext()));
@@ -443,6 +454,17 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     private void OnEngineTrackEnded(object? sender, EngineTrackEndedEventArgs e) =>
         TryPost(TrackEndedCommand, () => OnTrackEnded(e.Track, e.Error));
+
+    private void OnEngineTrackStarted(object? sender, EngineTrackStartedEventArgs e) =>
+        TryPost(TrackStartedCommand, () => OnTrackStarted(e.Track));
+
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        if (e.Affects(TrackTransitionModeSetting.Instance) || e.Affects(CrossfadeDurationSetting.Instance))
+        {
+            TryPost(TrackTransitionChangedCommand, () => _engine.CrossfadeDuration = _settings.GetTrackTransitionOptions().Overlap);
+        }
+    }
 
     private void PlayCore()
     {
@@ -647,8 +669,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         _selection = _selection with { Queue = queue };
 
-        // Pesma koja se upravo otvara upisaće svoje stanje kad krene; i u njemu queue mora biti izmenjen.
-        if (_next is { PlayWhenReady: true } pending)
+        // Pesma koja se upravo otvara upisaće svoje stanje kad krene; i u njemu queue mora biti izmenjen. Isto važi za
+        // zakazanu pesmu čiji je prelaz u engine-u možda već počeo (tada se preuzima umesto da se odbaci).
+        if (_next is { } pending)
         {
             pending.CommitState = TryChangeQueue(pending.CommitState, change);
             pending.FailureState = TryChangeQueue(pending.FailureState, change);
@@ -739,6 +762,17 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         Continue(StartDirection.Forward);
     }
 
+    private void OnTrackStarted(IEngineTrack engineTrack)
+    {
+        // Zakasnela poruka: pesma je već preuzeta (Next, otkazivanje posle početka prelaza) ili odbačena.
+        if (_next is not { IsScheduled: true } next || !ReferenceEquals(next.EngineTrack, engineTrack))
+        {
+            return;
+        }
+
+        Adopt(next);
+    }
+
     private void OnTick()
     {
         if (_current is not { } current || _isPaused || _next is not null || _noNextVersion == _selectionVersion)
@@ -746,9 +780,11 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             return;
         }
 
-        // Trajanje nije poznato: sledeća se priprema odmah, da kraj ne zatekne plejer nespremnog.
+        // Pesma mora da bude spremna pre početka crossfade-a, ne samo pre kraja. Trajanje nije poznato: sledeća se
+        // priprema odmah, da kraj ne zatekne plejer nespremnog.
+        var lead = PreloadLeadTime + _settings.GetTrackTransitionOptions().Overlap;
         var duration = current.EngineTrack.Duration;
-        if (duration > TimeSpan.Zero && duration - current.EngineTrack.Position > PreloadLeadTime)
+        if (duration > TimeSpan.Zero && duration - current.EngineTrack.Position > lead)
         {
             return;
         }
@@ -839,6 +875,25 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         {
             StartNow(request);
         }
+        else
+        {
+            Schedule(request);
+        }
+    }
+
+    /// <summary>Učitana pesma se zakazuje u engine-u, pa kreće sama, bez pauze ili sa crossfade-om.</summary>
+    private void Schedule(StartRequest request)
+    {
+        try
+        {
+            _engine.ScheduleNext(request.EngineTrack!);
+            request.IsScheduled = true;
+        }
+        catch (InvalidOperationException exception)
+        {
+            // Pesma ostaje samo pripremljena: kreće kad trenutna završi, kao bez zakazivanja.
+            LogScheduleFailed(_logger, request.Track.Location.ToString(), exception);
+        }
     }
 
     private void OnPrepareFailed(StartRequest request, Exception error)
@@ -864,6 +919,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         try
         {
+            // Zakazana pesma tako kreće odmah, ne čekajući kraj trenutne.
             _engine.Play(engineTrack);
         }
         catch (InvalidOperationException exception)
@@ -873,8 +929,25 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             return;
         }
 
-        _current = new CurrentPlayback(request.Track, engineTrack);
         _isPaused = false;
+        Begin(request, engineTrack);
+    }
+
+    /// <summary>Zakazana pesma je krenula sama u engine-u (gapless ili crossfade): postaje trenutna.</summary>
+    private void Adopt(StartRequest request)
+    {
+        var engineTrack = request.EngineTrack!;
+        request.EngineTrack = null;
+        Release(request);
+
+        // Pauza ostaje: prelaz je mogao da počne dok se pesma još utišavala za pauzu.
+        Begin(request, engineTrack);
+    }
+
+    /// <summary>Pesma svira u engine-u: postaje trenutna, a njeno stanje izbora se upisuje.</summary>
+    private void Begin(StartRequest request, IEngineTrack engineTrack)
+    {
+        _current = new CurrentPlayback(request.Track, engineTrack);
 
         if (request.CommitState is { } state)
         {
@@ -885,7 +958,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _resumePosition = TimeSpan.Zero;
         _playCurrentOnStart = true;
         _failures = _failures.RecordSuccess();
-        _clock.SetPlaybackActive(true);
+        _clock.SetPlaybackActive(!_isPaused);
         Publish();
     }
 
@@ -979,24 +1052,32 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     /// <summary>Otkazuje pripremu; vraća stanje od kog se bira sledeća pesma.</summary>
     /// <remarks>
+    /// <para>
     /// Ako je otkazana pesma trebalo odmah da krene (npr. dva brza Next-a), računa se kao preskočena: potrošena je, ali
     /// nije u istoriji. Inače bi drugi Next izabrao istu pesmu.
+    /// </para>
+    /// <para>
+    /// Zakazana pesma čiji je prelaz u engine-u već počeo (poruka o tome još nije stigla) se ne otkazuje nego preuzima:
+    /// već se čuje, pa postaje trenutna, a izbor se nastavlja od nje.
+    /// </para>
     /// </remarks>
     private TrackSelectionState CancelNext()
     {
-        var basis = _selection;
-        if (_next is { } next)
+        if (_next is not { } next)
         {
-            if (next.PlayWhenReady && next.FailureState is { } skipped)
-            {
-                basis = skipped;
-            }
-
-            _next = null;
-            next.Cancel();
-            next.Dispose();
+            return _selection;
         }
 
+        if (next is { IsScheduled: true, EngineTrack: { } scheduled } && !_engine.Unschedule(scheduled))
+        {
+            Adopt(next);
+            return _selection;
+        }
+
+        var basis = next.PlayWhenReady && next.FailureState is { } skipped ? skipped : _selection;
+        _next = null;
+        next.Cancel();
+        next.Dispose();
         return basis;
     }
 
@@ -1098,6 +1179,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Pesma {Location} je prekinuta zbog greške dekodera.")]
     private static partial void LogTrackEndedWithError(ILogger logger, string location, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Pesma {Location} nije zakazana u engine-u; kreće posle kraja trenutne.")]
+    private static partial void LogScheduleFailed(ILogger logger, string location, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Premotavanje na {Position} nije uspelo; pesma svira dalje.")]
     private static partial void LogSeekFailed(ILogger logger, TimeSpan position, Exception exception);

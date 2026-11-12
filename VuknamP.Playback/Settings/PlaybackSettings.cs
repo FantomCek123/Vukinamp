@@ -2,6 +2,7 @@ using VuknamP.Core.Settings;
 using VuknamP.Playback.Failures;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Session;
+using VuknamP.Playback.TrackTransitions;
 using VuknamP.Playback.Transitions;
 
 namespace VuknamP.Playback.Settings;
@@ -18,6 +19,8 @@ public static class PlaybackSettings
         TransitionDurationSetting.Instance,
         TransitionSharpnessSetting.Instance,
         TransitionCurveSetting.Instance,
+        TrackTransitionModeSetting.Instance,
+        CrossfadeDurationSetting.Instance,
         AntiRepeatCountSetting.Instance,
         PauseAfterFailuresSetting.Instance,
         SessionSaveIntervalSetting.Instance,
@@ -33,6 +36,18 @@ public static class PlaybackSettings
             Curve = TransitionCurves.Create(settings.GetValue(TransitionCurveSetting.Instance)),
             Duration = settings.GetValue(TransitionDurationSetting.Instance),
             Options = new TransitionCurveOptions { Sharpness = settings.GetValue(TransitionSharpnessSetting.Instance) },
+        };
+    }
+
+    /// <summary>Prelaz između pesama: crossfade ili gapless, i dužina crossfade-a.</summary>
+    public static TrackTransitionOptions GetTrackTransitionOptions(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return new TrackTransitionOptions
+        {
+            Mode = settings.GetValue(TrackTransitionModeSetting.Instance),
+            CrossfadeDuration = settings.GetValue(CrossfadeDurationSetting.Instance),
         };
     }
 

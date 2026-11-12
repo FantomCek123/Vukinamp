@@ -3,6 +3,7 @@ using NAudio.Wave;
 using VuknamP.Audio.Buffers;
 using VuknamP.Audio.Conversion;
 using VuknamP.Audio.Formats;
+using VuknamP.Audio.Mixing;
 
 namespace VuknamP.Audio.Decks;
 
@@ -30,7 +31,7 @@ namespace VuknamP.Audio.Decks;
 /// Pozicije i trajanja se računaju po broju pročitanih okvira, ne po trajanju koje prijavljuje dekoder.
 /// </para>
 /// </remarks>
-public sealed class Deck : ISampleProvider, IDisposable
+public sealed class Deck : ITrackSampleProvider, IDisposable
 {
     private const string DecoderThreadName = "VuknamP deck decoder";
 
@@ -52,6 +53,7 @@ public sealed class Deck : ISampleProvider, IDisposable
     private readonly int _chunkSamples;
     private readonly int _readyThresholdSamples;
     private readonly long _sourceStartBytes;
+    private readonly long _reportedFrames;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // Monitor.Wait/PulseAll za buđenje dekodera; zato običan objekat, a ne Lock.
@@ -106,6 +108,7 @@ public sealed class Deck : ISampleProvider, IDisposable
             StartFrame = ToFrames(startPosition, sampleRate);
             _sourceStartBytes = ToFrames(startPosition, source.WaveFormat.SampleRate) * source.WaveFormat.BlockAlign;
             ReportedDuration = source.CanSeek ? source.TotalTime : TimeSpan.Zero;
+            _reportedFrames = ToFrames(ReportedDuration, sampleRate);
         }
         catch
         {
@@ -161,6 +164,21 @@ public sealed class Deck : ISampleProvider, IDisposable
     /// Po njemu se računa početak crossfade-a, ne po prijavljenom trajanju.
     /// </summary>
     public long? RemainingFrames => _isDecodingComplete ? BufferedFrames : null;
+
+    /// <summary>
+    /// Dužina cele pesme u okvirima (u frekvenciji miksera): tačna kad je dekodovanje gotovo, a do tada veće od
+    /// dekodovanog i prijavljenog trajanja. Služi za ograničenje crossfade-a na pola pesme.
+    /// </summary>
+    public long LengthFrames
+    {
+        get
+        {
+            // Prvo zastavica: posle nje je broj dekodovanih okvira konačan.
+            var complete = _isDecodingComplete;
+            var decoded = StartFrame + FramesDecoded;
+            return complete ? decoded : Math.Max(decoded, _reportedFrames);
+        }
+    }
 
     /// <summary>Pozicija onoga što je audio nit pročitala (bez kašnjenja izlaza).</summary>
     public TimeSpan Position => ToTime(StartFrame + FramesRead);

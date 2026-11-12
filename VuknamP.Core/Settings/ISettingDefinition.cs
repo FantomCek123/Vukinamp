@@ -36,6 +36,13 @@ public interface ISettingDefinition
     SettingValidation ValidateValue(object? value);
 
     /// <summary>
+    /// Da li podešavanje ima uticaja uz vrednosti drugih podešavanja (npr. dužina crossfade-a uz Gapless nema).
+    /// UI gasi kontrolu kad nema, a vrednost ostaje sačuvana. <paramref name="valueOf"/> daje vrednost podešavanja;
+    /// dijalog može da prosledi i vrednosti koje još nisu primenjene.
+    /// </summary>
+    bool IsEnabled(Func<ISettingDefinition, object> valueOf);
+
+    /// <summary>
     /// Čita vrednost iz JSON-a. Vraća <see langword="false"/> kad oblik ne odgovara (npr. tekst umesto broja).
     /// Ne proverava opseg; za to je <see cref="ValidateValue"/>.
     /// </summary>

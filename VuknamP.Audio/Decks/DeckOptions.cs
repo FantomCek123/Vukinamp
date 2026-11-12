@@ -19,7 +19,8 @@ public sealed record DeckOptions
     /// <summary>
     /// Veličina ring buffer-a: koliko dekodovanog zvuka čeka audio nit. Veće je otpornije na zastoje na slabim
     /// mašinama, ali troši više RAM-a (3 s na 48 kHz stereo je oko 1,1 MB po deck-u).
-    /// Crossfade (korak 15) može da traži veći bafer, da se tačan kraj pesme zna pre početka prelaza.
+    /// Engine uz crossfade daje deck-u veći bafer (crossfade + <see cref="Engine.AudioEngineOptions.CrossfadeBufferMargin"/>),
+    /// da se tačan kraj pesme zna pre početka prelaza.
     /// </summary>
     public TimeSpan BufferDuration
     {

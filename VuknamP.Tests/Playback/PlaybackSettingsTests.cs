@@ -4,6 +4,7 @@ using VuknamP.Playback.Failures;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Playback.TrackTransitions;
 using VuknamP.Playback.Transitions;
 using VuknamP.Tests.Infrastructure;
 using VuknamP.Tests.Settings;
@@ -41,6 +42,16 @@ public sealed class PlaybackSettingsTests
     }
 
     [Fact]
+    public void All_ContainsTrackTransitionSettingsInSoundGroup()
+    {
+        var catalog = new SettingsCatalog(PlaybackSettings.All);
+
+        var sound = catalog.GetDefinitions(SettingGroups.Sound);
+
+        Assert.Equal(["sound.trackTransition", "sound.crossfadeDuration"], sound.Select(d => d.Key));
+    }
+
+    [Fact]
     public async Task Defaults_ProduceDefaultOptions()
     {
         await using var service = CreateService();
@@ -53,6 +64,9 @@ public sealed class PlaybackSettingsTests
         Assert.Equal(TrackOrderOptions.Default, service.GetTrackOrderOptions());
         Assert.Equal(TrackFailureOptions.Default, service.GetTrackFailureOptions());
         Assert.Equal(SessionSaveOptions.Default, service.GetSessionSaveOptions());
+        Assert.Equal(TrackTransitionOptions.Default, service.GetTrackTransitionOptions());
+        Assert.Equal(TrackTransitionMode.Crossfade, service.GetTrackTransitionOptions().Mode);
+        Assert.Equal(TimeSpan.FromSeconds(5), service.GetTrackTransitionOptions().Overlap);
     }
 
     [Fact]
@@ -65,6 +79,7 @@ public sealed class PlaybackSettingsTests
         service.Set(AntiRepeatCountSetting.Instance, 3);
         service.Set(PauseAfterFailuresSetting.Instance, TrackFailureOptions.Disabled);
         service.Set(SessionSaveIntervalSetting.Instance, TimeSpan.FromMinutes(1));
+        service.Set(CrossfadeDurationSetting.Instance, TimeSpan.FromSeconds(8));
 
         var schedule = service.GetTransitionSchedule();
         Assert.Equal(TimeSpan.FromMinutes(30), schedule.Duration);
@@ -72,6 +87,62 @@ public sealed class PlaybackSettingsTests
         Assert.Equal(3, service.GetTrackOrderOptions().AntiRepeatCount);
         Assert.False(service.GetTrackFailureOptions().IsPauseEnabled);
         Assert.Equal(TimeSpan.FromMinutes(1), service.GetSessionSaveOptions().Interval);
+        Assert.Equal(TimeSpan.FromSeconds(8), service.GetTrackTransitionOptions().Overlap);
+
+        service.Set(TrackTransitionModeSetting.Instance, TrackTransitionMode.Gapless);
+
+        var transition = service.GetTrackTransitionOptions();
+        Assert.Equal(TrackTransitionMode.Gapless, transition.Mode);
+        Assert.Equal(TimeSpan.FromSeconds(8), transition.CrossfadeDuration);
+        Assert.Equal(TimeSpan.Zero, transition.Overlap);
+    }
+
+    [Fact]
+    public async Task CrossfadeDuration_IsEnabledOnlyWithCrossfade()
+    {
+        await using var service = CreateService();
+
+        Assert.True(service.IsEnabled(CrossfadeDurationSetting.Instance));
+        Assert.True(service.IsEnabled(TrackTransitionModeSetting.Instance));
+
+        service.Set(TrackTransitionModeSetting.Instance, TrackTransitionMode.Gapless);
+
+        Assert.False(service.IsEnabled(CrossfadeDurationSetting.Instance));
+        Assert.True(service.IsEnabled(TrackTransitionModeSetting.Instance));
+
+        // Dijalog prosleđuje i vrednosti koje još nisu primenjene.
+        Assert.True(CrossfadeDurationSetting.Instance.IsEnabled(definition =>
+            definition == TrackTransitionModeSetting.Instance ? TrackTransitionMode.Crossfade : service.GetValueObject(definition)));
+    }
+
+    [Fact]
+    public async Task CrossfadeDuration_LimitsMatchOptions()
+    {
+        await using var service = CreateService();
+
+        Assert.True(service.Set(CrossfadeDurationSetting.Instance, TrackTransitionOptions.MinCrossfadeDuration).Succeeded);
+        Assert.True(service.Set(CrossfadeDurationSetting.Instance, TrackTransitionOptions.MaxCrossfadeDuration).Succeeded);
+        Assert.False(service.Set(CrossfadeDurationSetting.Instance, TimeSpan.Zero).Succeeded);
+        Assert.False(service.Set(CrossfadeDurationSetting.Instance, TrackTransitionOptions.MaxCrossfadeDuration + TimeSpan.FromSeconds(1)).Succeeded);
+    }
+
+    [Fact]
+    public void TrackTransitionModeSetting_OffersEveryMode()
+    {
+        var offered = ((IChoiceSetting)TrackTransitionModeSetting.Instance).Choices.Select(c => c.Value).ToHashSet();
+
+        foreach (var mode in Enum.GetValues<TrackTransitionMode>())
+        {
+            Assert.Contains(mode, offered);
+        }
+    }
+
+    [Fact]
+    public void TrackTransitionOptions_OutOfRange_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TrackTransitionOptions { CrossfadeDuration = TimeSpan.FromSeconds(0.5) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TrackTransitionOptions { CrossfadeDuration = TimeSpan.FromSeconds(13) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TrackTransitionOptions { Mode = (TrackTransitionMode)99 });
     }
 
     [Fact]

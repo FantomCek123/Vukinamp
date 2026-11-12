@@ -23,6 +23,14 @@ public static class SettingsExtensions
         return settings.Apply(definitions.Select(SettingAssignment.ToDefault));
     }
 
+    /// <summary>Da li podešavanje ima uticaja uz trenutne vrednosti (vidi <see cref="ISettingDefinition.IsEnabled"/>).</summary>
+    public static bool IsEnabled(this ISettings settings, ISettingDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(definition);
+        return definition.IsEnabled(settings.GetValueObject);
+    }
+
     /// <summary>Vraća sva podešavanja iz kataloga na podrazumevane vrednosti.</summary>
     public static SettingsApplyResult ResetAll(this ISettings settings)
     {
