@@ -146,6 +146,8 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IMediaDownloa
         var path = _cache.GetPath(video.VideoId);
         if (File.Exists(path))
         {
+            // Pesme skinute pre ove ispravke mogu još imati edit listu.
+            RemoveEditList(path, video.VideoId);
             _cache.Touch(path);
             Remember(path);
             return new PlayableMedia(path);
@@ -277,6 +279,7 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IMediaDownloa
                 throw new MediaOpenException($"yt-dlp je završio, ali fajl za {video.VideoId} ne postoji.", MediaOpenError.Unreadable);
             }
 
+            RemoveEditList(download.Path, video.VideoId);
             _cache.Touch(download.Path);
             _cache.DeleteInfo(video.VideoId);
             _isCached[video.VideoId] = true;
@@ -325,6 +328,22 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IMediaDownloa
                 }
             },
             download.Token);
+    }
+
+    // Media Foundation ne pušta DASH m4a sa edit listom (vidi Mp4EditListPatcher); neuspeh ide u log, a pesma se ipak pokušava.
+    private void RemoveEditList(string path, string videoId)
+    {
+        try
+        {
+            if (Mp4EditListPatcher.Patch(path) > 0)
+            {
+                LogEditListRemoved(_logger, videoId);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogEditListFailed(_logger, videoId, exception);
+        }
     }
 
     private static List<string> BuildArguments(YouTubeLocation video, string path, string? infoPath)
@@ -394,6 +413,12 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IMediaDownloa
 
     [LoggerMessage(Level = LogLevel.Information, Message = "YouTube video {VideoId} je skinut u keš.")]
     private static partial void LogDownloaded(ILogger logger, string videoId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Iz fajla videa {VideoId} je uklonjena edit lista (Media Foundation je ne podržava u DASH m4a).")]
+    private static partial void LogEditListRemoved(ILogger logger, string videoId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Edit lista iz fajla videa {VideoId} nije mogla da se ukloni.")]
+    private static partial void LogEditListFailed(ILogger logger, string videoId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Iz YouTube keša je obrisano {Count} fajlova.")]
     private static partial void LogTrimmed(ILogger logger, int count);

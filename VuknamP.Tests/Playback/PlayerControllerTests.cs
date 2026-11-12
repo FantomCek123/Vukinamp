@@ -3,6 +3,7 @@ using VuknamP.Core.Loudness;
 using VuknamP.Core.Media;
 using VuknamP.Core.Playlists;
 using VuknamP.Core.Settings;
+using VuknamP.Core.Tracks;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Failures;
 using VuknamP.Playback.History;
@@ -147,6 +148,48 @@ public sealed class PlayerControllerTests
 
         Assert.Single(plain.Engine.Prepared);
         Assert.Equal(2, slow.Engine.Prepared.Count);
+    }
+
+    [Fact]
+    public async Task PlayTrack_OutsidePlaylists_WhenNothingPlays_Plays()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p"), resolver: new AnyLocationResolver());
+
+        fixture.Controller.PlayTrack(YouTubeSong);
+        await fixture.WaitUntilAsync(() => fixture.Engine.Current is not null);
+
+        Assert.Equal(YouTubeFileName, fixture.PlayingTitle);
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task PlayNext_OutsidePlaylists_PlaysAfterCurrentTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3), resolver: new AnyLocationResolver());
+        await fixture.PlayAsync();
+
+        fixture.Controller.PlayNext(YouTubeSong);
+        await fixture.SettleAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle != "p1");
+
+        Assert.Equal(YouTubeFileName, fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task PlayNext_OutsidePlaylists_AfterPreload_PlaysAfterCurrentTrack()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3), resolver: new AnyLocationResolver());
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+
+        fixture.Controller.PlayNext(YouTubeSong);
+        await fixture.SettleAsync();
+        await fixture.TickAsync();
+        await fixture.EndCurrentAsync();
+        await fixture.WaitUntilAsync(() => fixture.PlayingTitle != "p1");
+
+        Assert.Equal(YouTubeFileName, fixture.PlayingTitle);
     }
 
     [Fact]
@@ -1812,6 +1855,24 @@ public sealed class PlayerControllerTests
             await Controller.DisposeAsync();
             await Settings.DisposeAsync();
         }
+    }
+
+    private const string YouTubeFileName = "yt-dQw4w9WgXcQ";
+
+    private static readonly Track YouTubeSong =
+        new(YouTubeLocation.FromVideoId("dQw4w9WgXcQ")) { Title = "YouTube pesma", Duration = TimeSpan.FromMinutes(3) };
+
+    /// <summary>Resolver kao u programu: lokalni fajl sa svoje putanje, YouTube video iz keša (ovde izmišljena putanja).</summary>
+    private sealed class AnyLocationResolver : IMediaResolver
+    {
+        public TimeSpan PreparationLeadTime => TimeSpan.FromSeconds(60);
+
+        public bool CanResolve(MediaLocation location) => true;
+
+        public Task<PlayableMedia> ResolveAsync(MediaLocation location, CancellationToken cancellationToken = default) =>
+            location is YouTubeLocation video
+                ? Task.FromResult(new PlayableMedia($@"C:\Cache\yt-{video.VideoId}.m4a"))
+                : LocalFileMediaResolver.Instance.ResolveAsync(location, cancellationToken);
     }
 
     /// <summary>Lokalni resolver kome priprema traje (kao YouTube): traži dodatno vreme pre kraja pesme.</summary>

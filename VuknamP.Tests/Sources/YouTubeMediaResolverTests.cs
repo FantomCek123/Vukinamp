@@ -265,6 +265,21 @@ public sealed class YouTubeMediaResolverTests : IDisposable
     }
 
     [Fact]
+    public async Task CachedFileWithEditList_IsFixedBeforePlaying()
+    {
+        // Najmanji MP4 sa edit listom u traci: moov(trak(edts)).
+        byte[] mp4 = [0, 0, 0, 24, .. "moov"u8, 0, 0, 0, 16, .. "trak"u8, 0, 0, 0, 8, .. "edts"u8];
+        var path = _cache.GetPath(Video.VideoId);
+        File.WriteAllBytes(path, mp4);
+        using var resolver = CreateResolver();
+
+        await resolver.ResolveAsync(Video).WaitAsync(Timeout);
+
+        Assert.Empty(Mp4EditListPatcher.FindEditBoxes(path));
+        Assert.Empty(_ytDlp.Calls);
+    }
+
+    [Fact]
     public async Task FreshInfo_DownloadsWithoutNewQuery_ThenDeletesIt()
     {
         _cache.SaveInfo(Video.VideoId, "{\"id\":\"dQw4w9WgXcQ\"}");
