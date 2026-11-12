@@ -22,6 +22,7 @@ public sealed class MainWindowLayoutTests
         MainWindowPart.Eject,
         MainWindowPart.Shuffle,
         MainWindowPart.Repeat,
+        MainWindowPart.Playlist,
     ];
 
     [Fact]

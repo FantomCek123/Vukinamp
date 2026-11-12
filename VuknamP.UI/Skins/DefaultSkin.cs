@@ -19,6 +19,11 @@ public sealed class DefaultSkin : ISkin
     private const string Caption = "VUKNAMP";
     private const string ShuffleLabel = "SHUFFLE";
     private const string RepeatLabel = "REP";
+    private const string PlaylistLabel = "PL";
+    private const float ListFontSize = 8f;
+    private const float ButtonFontSize = 7.5f;
+    private const int TextInset = 2;
+    private const int ScrollThumbGripInset = 2;
 
     // Najšira mera za tekst koji se ne prelama (natpis može biti duži od prostora).
     private const float UnboundedTextWidth = 10_000f;
@@ -86,10 +91,23 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color PositionFill = Color.FromArgb(0x2C, 0x55, 0x8A);
     private static readonly Color Thumb = Color.FromArgb(0xA8, 0xB0, 0xC4);
     private static readonly Color ThumbPressed = Color.FromArgb(0xDC, 0xE2, 0xF0);
+    private static readonly Color ListBackground = Color.FromArgb(0x0B, 0x0C, 0x12);
+    private static readonly Color ListText = Color.FromArgb(0x00, 0xC8, 0x50);
+    private static readonly Color ListCurrentText = Color.FromArgb(0xFF, 0xFF, 0xFF);
+    private static readonly Color ListSelected = Color.FromArgb(0x1E, 0x3A, 0x78);
+    private static readonly Color ListHint = Color.FromArgb(0x4E, 0x80, 0x62);
+    private static readonly Color ListDropMarker = Color.FromArgb(0xFF, 0xC8, 0x3C);
+    private static readonly Color TabInactive = Color.FromArgb(0x2C, 0x2E, 0x3A);
+    private static readonly Color TabInactiveText = Color.FromArgb(0xA4, 0xAA, 0xBE);
 
     private readonly Font _titleFont = new(FontFamilyName, TitleFontSize, FontStyle.Regular, GraphicsUnit.Pixel);
     private readonly Font _captionFont = new(FontFamilyName, CaptionFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
     private readonly Font _labelFont = new(FontFamilyName, LabelFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
+    private readonly Font _listFont = new(FontFamilyName, ListFontSize, FontStyle.Regular, GraphicsUnit.Pixel);
+    private readonly Font _buttonFont = new(FontFamilyName, ButtonFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
+    private readonly StringFormat _listLeftFormat;
+    private readonly StringFormat _listCenterFormat;
+    private readonly StringFormat _listRightFormat;
     private readonly StringFormat _lineFormat;
     private readonly StringFormat _centeredFormat;
 
@@ -109,9 +127,24 @@ public sealed class DefaultSkin : ISkin
             Trimming = StringTrimming.None,
         };
         _centeredFormat.FormatFlags |= StringFormatFlags.NoWrap;
+
+        _listLeftFormat = CreateListFormat(StringAlignment.Near);
+        _listCenterFormat = CreateListFormat(StringAlignment.Center);
+        _listRightFormat = CreateListFormat(StringAlignment.Far);
     }
 
     public string Name => SkinName;
+
+    public ListStyle List { get; } = new()
+    {
+        Background = ListBackground,
+        Text = ListText,
+        CurrentText = ListCurrentText,
+        SelectedBackground = ListSelected,
+        Caret = ListText,
+        DropMarker = ListDropMarker,
+        Hint = ListHint,
+    };
 
     public void DrawBackground(Graphics graphics, Rectangle bounds)
     {
@@ -205,6 +238,7 @@ public sealed class DefaultSkin : ISkin
         {
             SkinToggle.Shuffle => ShuffleLabel,
             SkinToggle.Repeat => RepeatLabel,
+            SkinToggle.Playlist => PlaylistLabel,
             _ => throw new ArgumentOutOfRangeException(nameof(toggle), toggle, "Nepoznato dugme."),
         };
 
@@ -321,8 +355,137 @@ public sealed class DefaultSkin : ISkin
         DrawThumb(graphics, knob, isPressed);
     }
 
+    public void DrawWindowFrame(Graphics graphics, Rectangle bounds)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+
+        Fill(graphics, Window, bounds);
+        Bevel(graphics, bounds, WindowLight, WindowDark);
+    }
+
+    public void DrawWindowTitleBar(Graphics graphics, Rectangle bounds, string caption, bool isActive)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+        ArgumentNullException.ThrowIfNull(caption);
+
+        using (var brush = new LinearGradientBrush(
+                   bounds,
+                   isActive ? TitleActiveTop : TitleInactiveTop,
+                   isActive ? TitleActiveBottom : TitleInactiveBottom,
+                   LinearGradientMode.Vertical))
+        {
+            graphics.FillRectangle(brush, bounds);
+        }
+
+        Bevel(graphics, bounds, WindowLight, WindowDark);
+        DrawCenteredText(graphics, caption, _captionFont, isActive ? CaptionText : GlyphPressed, bounds);
+    }
+
+    public void DrawTextButton(Graphics graphics, Rectangle bounds, string text, bool isPressed)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+        ArgumentNullException.ThrowIfNull(text);
+
+        Fill(graphics, isPressed ? FacePressed : Face, bounds);
+        Bevel(graphics, bounds, isPressed ? FaceDark : FaceLight, isPressed ? FaceLight : FaceDark);
+
+        var shift = isPressed ? 1 : 0;
+        using var brush = new SolidBrush(isPressed ? GlyphPressed : Glyph);
+        graphics.DrawString(
+            text,
+            _buttonFont,
+            brush,
+            new Rectangle(bounds.X + shift, bounds.Y + shift, bounds.Width, bounds.Height),
+            _centeredFormat);
+    }
+
+    public void DrawTab(Graphics graphics, Rectangle bounds, string text, bool isSelected)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+        ArgumentNullException.ThrowIfNull(text);
+
+        // Izabrana kartica je u boji liste i otvorena prema njoj.
+        Fill(graphics, isSelected ? ListBackground : TabInactive, bounds);
+        Fill(graphics, isSelected ? FaceLight : WindowLight, new Rectangle(bounds.Left, bounds.Top, bounds.Width, 1));
+        Fill(graphics, isSelected ? FaceLight : WindowLight, new Rectangle(bounds.Left, bounds.Top, 1, bounds.Height));
+        Fill(graphics, WindowDark, new Rectangle(bounds.Right - 1, bounds.Top, 1, bounds.Height));
+        if (!isSelected)
+        {
+            Fill(graphics, WindowDark, new Rectangle(bounds.Left, bounds.Bottom - 1, bounds.Width, 1));
+        }
+
+        var textArea = Rectangle.Inflate(bounds, -TextInset, 0);
+        DrawListText(graphics, text, textArea, isSelected ? ListCurrentText : TabInactiveText, ListTextAlignment.Center);
+    }
+
+    public void DrawListFrame(Graphics graphics, Rectangle bounds)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+
+        Fill(graphics, ListBackground, bounds);
+        Bevel(graphics, bounds, WindowDark, WindowLight);
+    }
+
+    public void DrawScrollBar(Graphics graphics, Rectangle track, Rectangle? thumb, bool isPressed)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+
+        Fill(graphics, Groove, track);
+        if (thumb is not { } knob)
+        {
+            return;
+        }
+
+        Fill(graphics, isPressed ? ThumbPressed : Thumb, knob);
+        Bevel(graphics, knob, Color.White, FaceDark);
+
+        // Hvataljka: dve vodoravne crte na sredini klizača.
+        if (knob.Height > ScrollThumbGripInset * 4)
+        {
+            var middle = knob.Y + (knob.Height / 2);
+            var gripWidth = Math.Max(1, knob.Width - (ScrollThumbGripInset * 2));
+            Fill(graphics, FaceDark, new Rectangle(knob.X + ScrollThumbGripInset, middle - 1, gripWidth, 1));
+            Fill(graphics, FaceDark, new Rectangle(knob.X + ScrollThumbGripInset, middle + 1, gripWidth, 1));
+        }
+    }
+
+    public float MeasureListText(Graphics graphics, string text)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+        ArgumentNullException.ThrowIfNull(text);
+
+        return text.Length == 0 ? 0 : graphics.MeasureString(text, _listFont, PointF.Empty, _lineFormat).Width;
+    }
+
+    public void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+        ArgumentNullException.ThrowIfNull(text);
+
+        if (text.Length == 0 || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var format = alignment switch
+        {
+            ListTextAlignment.Left => _listLeftFormat,
+            ListTextAlignment.Center => _listCenterFormat,
+            ListTextAlignment.Right => _listRightFormat,
+            _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "Nepoznato poravnanje."),
+        };
+
+        using var brush = new SolidBrush(color);
+        graphics.DrawString(text, _listFont, brush, bounds, format);
+    }
+
     public void Dispose()
     {
+        _listFont.Dispose();
+        _buttonFont.Dispose();
+        _listLeftFormat.Dispose();
+        _listCenterFormat.Dispose();
+        _listRightFormat.Dispose();
         _titleFont.Dispose();
         _captionFont.Dispose();
         _labelFont.Dispose();
@@ -417,6 +580,18 @@ public sealed class DefaultSkin : ISkin
             (int)Math.Round(from.R + ((to.R - from.R) * t)),
             (int)Math.Round(from.G + ((to.G - from.G) * t)),
             (int)Math.Round(from.B + ((to.B - from.B) * t)));
+    }
+
+    private static StringFormat CreateListFormat(StringAlignment alignment)
+    {
+        var format = new StringFormat(StringFormat.GenericTypographic)
+        {
+            Alignment = alignment,
+            LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisCharacter,
+        };
+        format.FormatFlags |= StringFormatFlags.NoWrap;
+        return format;
     }
 
     private void DrawCenteredText(Graphics graphics, string text, Font font, Color color, Rectangle bounds)

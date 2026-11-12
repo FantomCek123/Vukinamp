@@ -32,6 +32,9 @@ public sealed record MainWindowState
 
     public bool Repeat { get; init; }
 
+    /// <summary>Prozor plejliste je otvoren (dugme "PL" je upaljeno).</summary>
+    public bool PlaylistVisible { get; init; }
+
     /// <summary>Deo koji je pritisnut mišem i prikazuje se pritisnut.</summary>
     public MainWindowPart PressedPart { get; init; }
 

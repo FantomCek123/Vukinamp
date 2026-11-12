@@ -76,6 +76,9 @@ public static class MainWindowLayout
 
     public static Rectangle Repeat { get; } = new(210, 89, 28, 15);
 
+    /// <summary>"PL": otvara i zatvara prozor plejliste (na mestu gde je u Winampu).</summary>
+    public static Rectangle PlaylistToggle { get; } = new(242, 58, 23, 12);
+
     // Redosled je važan: dugmad naslovne trake su iznad same trake.
     private static readonly (Rectangle Bounds, MainWindowPart Part)[] HitAreas =
     [
@@ -95,6 +98,7 @@ public static class MainWindowLayout
         (Eject, MainWindowPart.Eject),
         (Shuffle, MainWindowPart.Shuffle),
         (Repeat, MainWindowPart.Repeat),
+        (PlaylistToggle, MainWindowPart.Playlist),
     ];
 
     /// <summary>Deo prozora na tački (u pikselima skina); <see cref="MainWindowPart.None"/> je pozadina.</summary>

@@ -77,11 +77,37 @@ public interface IPlayer
     void ClearQueue();
 
     /// <summary>
+    /// Premešta izabrane pesme reda odjednom (međusobni redosled ostaje) ispred pesme koja je bila na poziciji
+    /// <paramref name="insertIndex"/> (0 do dužine reda; dužina reda znači na kraj).
+    /// </summary>
+    void MoveTracksInQueue(IReadOnlyList<TrackId> trackIds, int insertIndex);
+
+    /// <summary>
     /// Dodaje pesme na kraj plejliste, bez prekidanja onoga što svira. Pesme koje su već u njoj se preskaču.
     /// Ciklus se ne menja: nove pesme su neodsvirane, pa uz shuffle dolaze na nasumična mesta u ostatku ciklusa,
     /// a izbor sledeće pesme napravljen unapred ostaje.
     /// </summary>
     void AddTracks(PlaylistId playlistId, IReadOnlyList<Track> tracks);
+
+    /// <summary>Uklanja pesme iz plejliste; pesma koja svira se završava, a plejer onda ide dalje.</summary>
+    void RemoveTracks(PlaylistId playlistId, IReadOnlyList<TrackId> trackIds);
+
+    /// <summary>
+    /// Premešta pesme plejliste (međusobni redosled ostaje) ispred pesme koja je bila na poziciji
+    /// <paramref name="insertIndex"/>; dužina plejliste znači na kraj. Trajna promena redosleda.
+    /// </summary>
+    void MoveTracks(PlaylistId playlistId, IReadOnlyList<TrackId> trackIds, int insertIndex);
+
+    /// <summary>Dodaje plejlistu (sa pesmama koje već ima) na kraj skupa, tj. na kraj redosleda tranzicije.</summary>
+    void AddPlaylist(Playlist playlist);
+
+    /// <summary>Uklanja plejlistu iz skupa; njene pesme i stanje ciklusa nestaju, queue i istorija ostaju.</summary>
+    void RemovePlaylist(PlaylistId playlistId);
+
+    void RenamePlaylist(PlaylistId playlistId, string name);
+
+    /// <summary>Premešta plejlistu tako da posle izmene bude na poziciji <paramref name="toIndex"/> (redosled tranzicije).</summary>
+    void MovePlaylist(PlaylistId playlistId, int toIndex);
 
     /// <summary>Briše sve pesme iz plejliste; pesma koja svira se završava, pa plejer staje ako nema drugih.</summary>
     void ClearPlaylist(PlaylistId playlistId);

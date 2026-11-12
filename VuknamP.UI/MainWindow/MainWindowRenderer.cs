@@ -59,6 +59,12 @@ public static class MainWindowRenderer
 
         skin.DrawToggle(graphics, SkinToggle.Shuffle, MainWindowLayout.Shuffle, state.Shuffle, state.PressedPart == MainWindowPart.Shuffle);
         skin.DrawToggle(graphics, SkinToggle.Repeat, MainWindowLayout.Repeat, state.Repeat, state.PressedPart == MainWindowPart.Repeat);
+        skin.DrawToggle(
+            graphics,
+            SkinToggle.Playlist,
+            MainWindowLayout.PlaylistToggle,
+            state.PlaylistVisible,
+            state.PressedPart == MainWindowPart.Playlist);
     }
 
     private static void DrawButton(Graphics graphics, ISkin skin, MainWindowState state, SkinButton button, MainWindowPart part, Rectangle bounds) =>

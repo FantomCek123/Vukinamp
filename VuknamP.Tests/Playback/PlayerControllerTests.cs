@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using VuknamP.Core.Loudness;
 using VuknamP.Core.Media;
+using VuknamP.Core.Playlists;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Failures;
@@ -885,6 +886,185 @@ public sealed class PlayerControllerTests
 
         context.RunAll();
         Assert.True(raised > 0);
+    }
+
+    [Fact]
+    public async Task RemoveTracks_RemovesOnlyTheGivenTracks()
+    {
+        var playlist = PlaylistOf("p", 4);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.RemoveTracks(playlist.Id, [playlist.Tracks[0].Id, playlist.Tracks[2].Id]);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p2", "p4"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task RemoveTracks_AfterAddTracks_DoesNotLoseAddedTracks()
+    {
+        // Obe komande idu istim redom na niti kontrolera, pa izmena ne gazi prethodnu (za razliku od SetPlaylists sa starim snimkom).
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.AddTracks(playlist.Id, Songs("n", 2));
+        fixture.Controller.RemoveTracks(playlist.Id, [playlist.Tracks[1].Id]);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p1", "p3", "n1", "n2"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task RemoveTracks_PlayingTrack_KeepsPlayingIt()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+        await fixture.PlayAsync();
+
+        fixture.Controller.RemoveTracks(playlist.Id, [playlist.Tracks[0].Id]);
+        await fixture.SettleAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+        Assert.Equal(["p2", "p3"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task MoveTracks_MovesGroupKeepingItsOrder()
+    {
+        var playlist = PlaylistOf("p", 5);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.MoveTracks(playlist.Id, [playlist.Tracks[0].Id, playlist.Tracks[1].Id], 5);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p3", "p4", "p5", "p1", "p2"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task MoveTracks_InsertIndexPastEnd_MovesToEnd()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.MoveTracks(playlist.Id, [playlist.Tracks[0].Id], 100);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p2", "p3", "p1"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task MoveTracks_WithoutShuffle_NextTrackFollowsNewOrder()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+        await fixture.PlayAsync();
+
+        fixture.Controller.MoveTracks(playlist.Id, [playlist.Tracks[2].Id], 1);
+        await fixture.SettleAsync();
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p3", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task MoveTracksInQueue_MovesGroupToEnd()
+    {
+        var playlist = PlaylistOf("p", 4);
+        await using var fixture = new Fixture(playlist);
+        foreach (var track in playlist.Tracks)
+        {
+            fixture.Controller.Enqueue(track);
+        }
+
+        fixture.Controller.MoveTracksInQueue([playlist.Tracks[0].Id, playlist.Tracks[1].Id], 4);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p3", "p4", "p1", "p2"], fixture.Controller.Snapshot.Queue.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task AddPlaylist_AppendsAtEndOfTransitionOrder()
+    {
+        await using var fixture = new Fixture(PlaylistOf("a", 2));
+        var added = PlaylistOf("b", 3);
+
+        fixture.Controller.AddPlaylist(added);
+        await fixture.SettleAsync();
+
+        var playlists = fixture.Controller.Snapshot.Playlists;
+        Assert.Equal(2, playlists.Count);
+        Assert.Equal(added.Id, playlists[1].Id);
+        Assert.Equal(2, fixture.Controller.Snapshot.Transition.Weights.Count);
+    }
+
+    [Fact]
+    public async Task RemovePlaylist_RemovesItFromSet()
+    {
+        var first = PlaylistOf("a", 2);
+        var second = PlaylistOf("b", 2);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+
+        fixture.Controller.RemovePlaylist(first.Id);
+        await fixture.SettleAsync();
+
+        Assert.Equal([second.Id], fixture.Controller.Snapshot.Playlists.Playlists.Select(playlist => playlist.Id));
+    }
+
+    [Fact]
+    public async Task RenamePlaylist_ChangesNameOnly()
+    {
+        var playlist = PlaylistOf("a", 2);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.RenamePlaylist(playlist.Id, "  Novo ime ");
+        await fixture.SettleAsync();
+
+        Assert.Equal("Novo ime", fixture.FirstPlaylist.Name);
+        Assert.Equal(["a1", "a2"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task MovePlaylist_ChangesTransitionOrder()
+    {
+        var first = PlaylistOf("a", 2);
+        var second = PlaylistOf("b", 2);
+        var third = PlaylistOf("c", 2);
+        await using var fixture = new Fixture(new PlaylistSet([first, second, third]));
+
+        fixture.Controller.MovePlaylist(third.Id, 0);
+        await fixture.SettleAsync();
+
+        Assert.Equal(
+            [third.Id, first.Id, second.Id],
+            fixture.Controller.Snapshot.Playlists.Playlists.Select(playlist => playlist.Id));
+    }
+
+    [Fact]
+    public async Task PlaylistCommands_UnknownPlaylist_AreIgnoredAndPlayerKeepsWorking()
+    {
+        await using var fixture = new Fixture(PlaylistOf("a", 2));
+        var unknown = PlaylistId.New();
+
+        fixture.Controller.RemoveTracks(unknown, [Song("x").Id]);
+        fixture.Controller.RemovePlaylist(unknown);
+        fixture.Controller.MovePlaylist(unknown, 0);
+        fixture.Controller.RenamePlaylist(unknown, "x");
+        await fixture.SettleAsync();
+
+        Assert.Equal(["a1", "a2"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task PlaylistCommands_InvalidArguments_ThrowOnCallingThread()
+    {
+        await using var fixture = new Fixture(PlaylistOf("a", 2));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.MoveTracks(PlaylistId.New(), [], -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.MovePlaylist(PlaylistId.New(), -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.MoveTracksInQueue([], -1));
+        Assert.Throws<ArgumentException>(() => fixture.Controller.RenamePlaylist(PlaylistId.New(), " "));
     }
 
     [Fact]

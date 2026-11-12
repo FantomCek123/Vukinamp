@@ -4,9 +4,10 @@ using VuknamP.Playback.Player;
 namespace VuknamP.UI.Skins;
 
 /// <summary>
-/// Izgled glavnog prozora: crta pojedinačne delove na mestima koja zadaje raspored
-/// (<see cref="MainWindow.MainWindowLayout"/>), u pikselima skina (prozor je 275×116; uvećanje radi pozivalac
-/// transformacijom). Skin ne zna za plejer ni za miš, samo crta ono što mu se kaže.
+/// Izgled prozora: crta pojedinačne delove na mestima koja zadaje raspored (glavni prozor:
+/// <see cref="MainWindow.MainWindowLayout"/>, 275×116; plejlista: <see cref="PlaylistWindow.PlaylistWindowLayout"/>),
+/// u pikselima skina (uvećanje radi pozivalac transformacijom). Skin ne zna za plejer ni za miš, samo crta ono što
+/// mu se kaže.
 /// </summary>
 /// <remarks>
 /// Ugrađen je <see cref="DefaultSkin"/> (vektorski, tamni). Delovi odgovaraju sličicama klasičnog Winamp skina
@@ -17,6 +18,9 @@ namespace VuknamP.UI.Skins;
 public interface ISkin : IDisposable
 {
     string Name { get; }
+
+    /// <summary>Boje listi pesama (prozor plejliste).</summary>
+    ListStyle List { get; }
 
     /// <summary>Pozadina celog prozora, sa okvirima displeja.</summary>
     void DrawBackground(Graphics graphics, Rectangle bounds);
@@ -47,4 +51,27 @@ public interface ISkin : IDisposable
 
     /// <summary>Traka pozicije; bez klizača (<see langword="null"/>) kad premotavanje nije moguće.</summary>
     void DrawPositionBar(Graphics graphics, Rectangle track, Rectangle? thumb, bool isPressed);
+
+    /// <summary>Pozadina prozora bez prikaza glavnog prozora (prozor plejliste).</summary>
+    void DrawWindowFrame(Graphics graphics, Rectangle bounds);
+
+    /// <summary>Naslovna traka sa naslovom prozora.</summary>
+    void DrawWindowTitleBar(Graphics graphics, Rectangle bounds, string caption, bool isActive);
+
+    /// <summary>Dugme sa tekstom (Dodaj, Ukloni, "+" za novu plejlistu...).</summary>
+    void DrawTextButton(Graphics graphics, Rectangle bounds, string text, bool isPressed);
+
+    /// <summary>Kartica plejliste; izabrana se spaja sa listom ispod sebe.</summary>
+    void DrawTab(Graphics graphics, Rectangle bounds, string text, bool isSelected);
+
+    /// <summary>Okvir liste pesama sa pozadinom (<see cref="ListStyle.Background"/>).</summary>
+    void DrawListFrame(Graphics graphics, Rectangle bounds);
+
+    /// <summary>Traka za pomeranje liste; bez klizača (<see langword="null"/>) kad je sve vidljivo.</summary>
+    void DrawScrollBar(Graphics graphics, Rectangle track, Rectangle? thumb, bool isPressed);
+
+    float MeasureListText(Graphics graphics, string text);
+
+    /// <summary>Tekst jednog reda; predugačak se skraćuje sa tri tačke.</summary>
+    void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment);
 }

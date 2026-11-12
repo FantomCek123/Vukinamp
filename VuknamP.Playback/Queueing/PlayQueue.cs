@@ -67,6 +67,12 @@ public sealed class PlayQueue
     /// <summary>Premešta pesmu tako da posle izmene bude na poziciji <paramref name="toIndex"/>.</summary>
     public PlayQueue Move(int fromIndex, int toIndex) => With(_tracks.Move(fromIndex, toIndex));
 
+    /// <summary>
+    /// Premešta više pesama odjednom (međusobni redosled ostaje) ispred pesme koja je bila na poziciji
+    /// <paramref name="insertIndex"/>; <see cref="Count"/> znači na kraj reda.
+    /// </summary>
+    public PlayQueue MoveRange(IEnumerable<TrackId> trackIds, int insertIndex) => With(_tracks.MoveRange(trackIds, insertIndex));
+
     /// <summary>Uklanja pesmu koja ide sledeća (<see cref="First"/>), kad dođe na red.</summary>
     public PlayQueue RemoveFirst()
     {

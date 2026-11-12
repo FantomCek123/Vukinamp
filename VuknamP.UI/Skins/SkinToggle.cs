@@ -5,4 +5,7 @@ public enum SkinToggle
 {
     Shuffle,
     Repeat,
+
+    /// <summary>"PL": prozor plejliste je otvoren.</summary>
+    Playlist,
 }

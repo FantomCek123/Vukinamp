@@ -8,6 +8,7 @@ using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Settings;
 using VuknamP.UI.MainWindow;
+using VuknamP.UI.PlaylistWindow;
 using VuknamP.UI.Skins;
 
 namespace VuknamP.UI;
@@ -33,10 +34,11 @@ internal sealed class MainForm : Form
 {
     private const string ProductTitle = "VuknamP";
     private const string WindowTitleSeparator = " - ";
-    private const string ArtistSeparator = " - ";
     private const string AddMenuText = "Dodaj fajlove ili folder…";
     private const string AddShortcutText = "L";
     private const string ClearMenuText = "Obriši sve";
+    private const string PlaylistMenuText = "Prozor plejliste";
+    private const string PlaylistShortcutText = "Alt+E";
     private const string DoubleSizeMenuText = "Dvostruka veličina";
     private const string DoubleSizeShortcutText = "Ctrl+D";
     private const string ExitMenuText = "Izlaz";
@@ -78,6 +80,9 @@ internal sealed class MainForm : Form
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _doubleSizeItem;
+    private readonly ToolStripMenuItem _playlistItem;
+    private readonly TrackAdder _adder;
+    private readonly PlaylistForm _playlistForm;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
     private readonly int _baseZoom;
@@ -85,7 +90,6 @@ internal sealed class MainForm : Form
     private int _zoom;
     private bool _isDoubleSize = true;
     private bool _isActive = true;
-    private bool _isPicking;
     private MainWindowState? _drawn;
     private LcdTimeMode _timeMode = LcdTimeMode.Elapsed;
 
@@ -120,19 +124,26 @@ internal sealed class MainForm : Form
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
+        _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
+
+        _adder = new TrackAdder(player, () => _playlistForm?.TargetPlaylistId);
+        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom);
+        _playlistForm.VisibleChanged += (_, _) => RefreshView();
         ApplyZoom();
 
         var add = new ToolStripMenuItem(AddMenuText) { ShortcutKeyDisplayString = AddShortcutText };
         add.Click += (_, _) => AddTracks();
         var clear = new ToolStripMenuItem(ClearMenuText);
         clear.Click += (_, _) => _player.ClearAll();
+        _playlistItem = new ToolStripMenuItem(PlaylistMenuText) { ShortcutKeyDisplayString = PlaylistShortcutText };
+        _playlistItem.Click += (_, _) => TogglePlaylistWindow();
         _doubleSizeItem = new ToolStripMenuItem(DoubleSizeMenuText) { ShortcutKeyDisplayString = DoubleSizeShortcutText };
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
         var exit = new ToolStripMenuItem(ExitMenuText);
         exit.Click += (_, _) => Close();
 
         _menu = new ContextMenuStrip();
-        _menu.Items.AddRange([add, clear, new ToolStripSeparator(), _doubleSizeItem, new ToolStripSeparator(), exit]);
+        _menu.Items.AddRange([add, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), exit]);
 
         _refreshTimer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMilliseconds };
         _refreshTimer.Tick += (_, _) => RefreshView();
@@ -161,6 +172,7 @@ internal sealed class MainForm : Form
             _player.PausedAfterFailures -= OnPausedAfterFailures;
             _refreshTimer.Dispose();
             _menu.Dispose();
+            _playlistForm.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }
@@ -333,31 +345,15 @@ internal sealed class MainForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (TransportKeys.TryHandle(_player, _settings, keyData))
+        {
+            return true;
+        }
+
         switch (keyData)
         {
-            case Keys.Z:
-                _player.Previous();
-                break;
-            case Keys.X:
-                _player.Play();
-                break;
-            case Keys.C:
-                TogglePause();
-                break;
-            case Keys.V:
-                _player.Stop();
-                break;
-            case Keys.B:
-                _player.Next();
-                break;
             case Keys.L:
                 AddTracks();
-                break;
-            case Keys.Left:
-                _player.SeekBy(-_settings.GetSeekStep());
-                break;
-            case Keys.Right:
-                _player.SeekBy(_settings.GetSeekStep());
                 break;
             case Keys.Up:
                 ChangeVolume(VolumeStep);
@@ -367,6 +363,9 @@ internal sealed class MainForm : Form
                 break;
             case Keys.Control | Keys.D:
                 ToggleDoubleSize();
+                break;
+            case Keys.Alt | Keys.E:
+                TogglePlaylistWindow();
                 break;
             default:
                 return base.ProcessCmdKey(ref msg, keyData);
@@ -388,9 +387,7 @@ internal sealed class MainForm : Form
             return ProductTitle;
         }
 
-        var name = track.Artist.Length > 0 && track.Title.Length > 0
-            ? track.Artist + ArtistSeparator + track.Title
-            : track.DisplayTitle;
+        var name = TrackRowText.GetName(track);
 
         return snapshot.Duration is { } duration && duration > TimeSpan.Zero
             ? string.Format(CultureInfo.CurrentCulture, DurationTitleFormat, name, LcdTime.FormatDuration(duration))
@@ -415,6 +412,7 @@ internal sealed class MainForm : Form
     {
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
         ClientSize = new Size(MainWindowLayout.Size.Width * _zoom, MainWindowLayout.Size.Height * _zoom);
+        _playlistForm.Zoom = _zoom;
         Invalidate();
     }
 
@@ -424,9 +422,22 @@ internal sealed class MainForm : Form
         ApplyZoom();
     }
 
+    private void TogglePlaylistWindow()
+    {
+        if (_playlistForm.Visible)
+        {
+            _playlistForm.Hide();
+        }
+        else
+        {
+            _playlistForm.ShowBelow(this);
+        }
+    }
+
     private void ShowMenu(Point screen)
     {
         _doubleSizeItem.Checked = _isDoubleSize;
+        _playlistItem.Checked = _playlistForm.Visible;
         _menu.Show(screen);
     }
 
@@ -496,61 +507,18 @@ internal sealed class MainForm : Form
             case MainWindowPart.Repeat:
                 _player.SetRepeat(!_player.Snapshot.Modes.Repeat);
                 break;
+            case MainWindowPart.Playlist:
+                TogglePlaylistWindow();
+                break;
         }
     }
 
-    // Pause kao u Winampu: pauzira pesmu koja svira, a pauziranu nastavlja.
-    private void TogglePause()
-    {
-        switch (_player.Snapshot.Status)
-        {
-            case PlayerStatus.Playing:
-                _player.Pause();
-                break;
-            case PlayerStatus.Paused:
-                _player.Play();
-                break;
-        }
-    }
+    private void TogglePause() => TransportKeys.TogglePause(_player);
 
     private void ChangeVolume(float delta) =>
         _player.SetVolume(Math.Clamp(_player.Snapshot.Volume + delta, 0f, 1f));
 
-    /// <summary>"Dodaj…": pesme idu na kraj liste i ne prekidaju ono što svira; ako ništa ne svira, puštanje kreće.</summary>
-    private async void AddTracks()
-    {
-        if (_isPicking)
-        {
-            return;
-        }
-
-        _isPicking = true;
-        try
-        {
-            var tracks = await TrackPicker.PickAsync(this);
-            if (tracks.Count == 0 || IsDisposed)
-            {
-                return;
-            }
-
-            // Sve pesme idu u jednu plejlistu dok ne dođe prozor plejliste (korak 18).
-            var snapshot = _player.Snapshot;
-            if (snapshot.Playlists.IsEmpty)
-            {
-                return;
-            }
-
-            _player.AddTracks(snapshot.Playlists[0].Id, tracks);
-            if (snapshot.Status == PlayerStatus.Stopped)
-            {
-                _player.Play();
-            }
-        }
-        finally
-        {
-            _isPicking = false;
-        }
-    }
+    private void AddTracks() => _adder.Add(this);
 
     private void OnPlayerStateChanged(object? sender, EventArgs e) => RefreshView();
 
@@ -622,6 +590,7 @@ internal sealed class MainForm : Form
                 : snapshot.CanSeek ? SliderGeometry.PositionFraction(snapshot.Position, snapshot.Duration) : null,
             Shuffle = snapshot.Modes.Shuffle,
             Repeat = snapshot.Modes.Repeat,
+            PlaylistVisible = _playlistForm.Visible,
             PressedPart = _dragging != MainWindowPart.None
                 ? _dragging
                 : _isPressedOver ? _pressed : MainWindowPart.None,

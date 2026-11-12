@@ -23,4 +23,7 @@ public enum MainWindowPart
     Eject,
     Shuffle,
     Repeat,
+
+    /// <summary>Dugme "PL": prozor plejliste.</summary>
+    Playlist,
 }

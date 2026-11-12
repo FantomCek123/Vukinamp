@@ -141,4 +141,87 @@ public sealed class UniqueTrackListTests
     {
         Assert.Same(UniqueTrackList.Empty, ListOf(A, B).Clear());
     }
+
+    [Fact]
+    public void RemoveRange_RemovesAllGivenTracks_IgnoresUnknown()
+    {
+        var result = ListOf(A, B, C).RemoveRange([A.Id, C.Id, Song("X").Id]);
+
+        Assert.Equal(["B"], Titles(result));
+        Assert.Equal(0, result.IndexOf(B.Id));
+    }
+
+    [Fact]
+    public void RemoveRange_NothingToRemove_ReturnsSameInstance()
+    {
+        var list = ListOf(A, B);
+
+        Assert.Same(list, list.RemoveRange([]));
+        Assert.Same(list, list.RemoveRange([C.Id]));
+    }
+
+    [Fact]
+    public void RemoveRange_Everything_ReturnsEmpty()
+    {
+        Assert.Same(UniqueTrackList.Empty, ListOf(A, B).RemoveRange([A.Id, B.Id]));
+    }
+
+    [Theory]
+    [InlineData(0, new[] { "C", "A", "B", "D", "E" })]
+    [InlineData(5, new[] { "A", "B", "D", "E", "C" })]
+    [InlineData(4, new[] { "A", "B", "D", "C", "E" })]
+    public void MoveRange_SingleTrack_GoesBeforeTrackAtInsertIndex(int insertIndex, string[] expected)
+    {
+        var list = ListOf(A, B, C, Song("D"), Song("E"));
+
+        Assert.Equal(expected, Titles(list.MoveRange([C.Id], insertIndex)));
+    }
+
+    [Fact]
+    public void MoveRange_Group_KeepsItsListOrder_NotTheOrderOfTheArgument()
+    {
+        var list = ListOf(A, B, C, Song("D"), Song("E"));
+
+        var result = list.MoveRange([Song("D").Id, A.Id], 5);
+
+        Assert.Equal(["B", "C", "E", "A", "D"], Titles(result));
+    }
+
+    [Fact]
+    public void MoveRange_InsertIndexAfterMovedTracks_CountsThemAsRemoved()
+    {
+        var list = ListOf(A, B, C, Song("D"));
+
+        // A i B su ispred mesta 3 (ispred D), pa idu neposredno ispred D.
+        Assert.Equal(["C", "A", "B", "D"], Titles(list.MoveRange([A.Id, B.Id], 3)));
+    }
+
+    [Fact]
+    public void MoveRange_NoChange_ReturnsSameInstance()
+    {
+        var list = ListOf(A, B, C);
+
+        Assert.Same(list, list.MoveRange([B.Id], 1));
+        Assert.Same(list, list.MoveRange([B.Id], 2));
+        Assert.Same(list, list.MoveRange([], 0));
+        Assert.Same(list, list.MoveRange([Song("X").Id], 0));
+    }
+
+    [Fact]
+    public void MoveRange_InsertIndexOutOfRange_Throws()
+    {
+        var list = ListOf(A, B);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.MoveRange([A.Id], -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.MoveRange([A.Id], 3));
+    }
+
+    [Fact]
+    public void MoveRange_RebuildsIndex()
+    {
+        var result = ListOf(A, B, C).MoveRange([C.Id], 0);
+
+        Assert.Equal(0, result.IndexOf(C.Id));
+        Assert.Equal(2, result.IndexOf(B.Id));
+    }
 }

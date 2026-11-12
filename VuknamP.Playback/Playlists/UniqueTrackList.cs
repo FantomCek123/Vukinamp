@@ -123,6 +123,65 @@ public sealed class UniqueTrackList
         return WithUniqueItems(Items.RemoveAt(fromIndex).Insert(toIndex, track));
     }
 
+    /// <summary>Uklanja sve navedene pesme odjednom; nepoznate se ignorišu.</summary>
+    public UniqueTrackList RemoveRange(IEnumerable<TrackId> trackIds)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+
+        var removed = trackIds.ToHashSet();
+        if (removed.Count == 0 || !removed.Overlaps(_indexById.Keys))
+        {
+            return this;
+        }
+
+        var kept = Items.Where(track => !removed.Contains(track.Id)).ToImmutableArray();
+        return kept.IsEmpty ? Empty : WithUniqueItems(kept);
+    }
+
+    /// <summary>
+    /// Premešta više pesama odjednom, sa održanim međusobnim redosledom, tako da stignu ispred pesme koja je pre izmene
+    /// bila na poziciji <paramref name="insertIndex"/> (0 do <see cref="Count"/>; <see cref="Count"/> znači na kraj).
+    /// Nepoznate pesme se ignorišu.
+    /// </summary>
+    public UniqueTrackList MoveRange(IEnumerable<TrackId> trackIds, int insertIndex)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+        ArgumentOutOfRangeException.ThrowIfNegative(insertIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(insertIndex, Count);
+
+        var moved = trackIds.ToHashSet();
+        var movedTracks = new List<Track>();
+        var remaining = new List<Track>(Count);
+        var movedBeforeInsert = 0;
+
+        for (var i = 0; i < Items.Length; i++)
+        {
+            var track = Items[i];
+            if (moved.Contains(track.Id))
+            {
+                movedTracks.Add(track);
+                if (i < insertIndex)
+                {
+                    movedBeforeInsert++;
+                }
+            }
+            else
+            {
+                remaining.Add(track);
+            }
+        }
+
+        if (movedTracks.Count == 0)
+        {
+            return this;
+        }
+
+        remaining.InsertRange(insertIndex - movedBeforeInsert, movedTracks);
+
+        // Isti redosled nije izmena: vraća se ista instanca.
+        return remaining.SequenceEqual(Items) ? this : WithUniqueItems([.. remaining]);
+    }
+
     /// <summary>Menja podatke pesme sa istim Id-jem (npr. metapodatke), na istoj poziciji. Nepoznata pesma se ignoriše.</summary>
     public UniqueTrackList Update(Track track)
     {

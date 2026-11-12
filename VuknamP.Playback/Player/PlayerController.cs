@@ -301,6 +301,15 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     public void ClearQueue() => Post(nameof(ClearQueue), () => ModifyQueue(queue => queue.Clear()));
 
+    public void MoveTracksInQueue(IReadOnlyList<TrackId> trackIds, int insertIndex)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+        ArgumentOutOfRangeException.ThrowIfNegative(insertIndex);
+
+        var ids = trackIds.ToArray();
+        Post(nameof(MoveTracksInQueue), () => ModifyQueue(queue => queue.MoveRange(ids, Math.Min(insertIndex, queue.Count))));
+    }
+
     public void AddTracks(PlaylistId playlistId, IReadOnlyList<Track> tracks)
     {
         ArgumentNullException.ThrowIfNull(tracks);
@@ -314,6 +323,61 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         // Dodate pesme ne menjaju već napravljen izbor uz shuffle; bez njega se sledeća pesma bira ponovo,
         // jer posle poslednje pesme (uz Repeat) sada dolaze nove umesto ponavljanja spiska.
         Post(nameof(AddTracks), () => EditPlaylist(playlistId, playlist => playlist.AddRange(added), keepShufflePick: true));
+    }
+
+    public void RemoveTracks(PlaylistId playlistId, IReadOnlyList<TrackId> trackIds)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+
+        var ids = trackIds.ToArray();
+        Post(nameof(RemoveTracks), () => EditPlaylist(playlistId, playlist => playlist.RemoveRange(ids), keepShufflePick: false));
+    }
+
+    public void MoveTracks(PlaylistId playlistId, IReadOnlyList<TrackId> trackIds, int insertIndex)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+        ArgumentOutOfRangeException.ThrowIfNegative(insertIndex);
+
+        var ids = trackIds.ToArray();
+
+        // Promena redosleda ne utiče na shuffle, ali bez shuffle-a sledeća pesma zavisi od redosleda.
+        Post(
+            nameof(MoveTracks),
+            () => EditPlaylist(
+                playlistId,
+                playlist => playlist.MoveRange(ids, Math.Min(insertIndex, playlist.Count)),
+                keepShufflePick: true));
+    }
+
+    public void AddPlaylist(Playlist playlist)
+    {
+        ArgumentNullException.ThrowIfNull(playlist);
+        Post(nameof(AddPlaylist), () => EditPlaylistSet(playlists => playlists.Add(playlist)));
+    }
+
+    public void RemovePlaylist(PlaylistId playlistId) =>
+        Post(nameof(RemovePlaylist), () => EditPlaylistSet(playlists => playlists.Remove(playlistId)));
+
+    public void RenamePlaylist(PlaylistId playlistId, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        Post(
+            nameof(RenamePlaylist),
+            () => EditPlaylist(playlistId, playlist => playlist.Rename(name), keepShufflePick: true));
+    }
+
+    public void MovePlaylist(PlaylistId playlistId, int toIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(toIndex);
+
+        Post(nameof(MovePlaylist), () => EditPlaylistSet(playlists =>
+        {
+            var index = playlists.IndexOf(playlistId);
+            return index == PlaylistSet.NotFoundIndex || playlists.Count == 0
+                ? playlists
+                : playlists.Move(index, Math.Min(toIndex, playlists.Count - 1));
+        }));
     }
 
     public void ClearPlaylist(PlaylistId playlistId) =>
@@ -715,6 +779,18 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         ChangeSelectionInputs();
         Publish();
+    }
+
+    // Izmena skupa (dodata, uklonjena, premeštena plejlista): ide na niti kontrolera, pa uvek važi nad pravim stanjem.
+    private void EditPlaylistSet(Func<PlaylistSet, PlaylistSet> edit)
+    {
+        var edited = edit(_playlists);
+        if (ReferenceEquals(edited, _playlists))
+        {
+            return;
+        }
+
+        SetPlaylistsCore(edited, files: null);
     }
 
     private void EditPlaylist(PlaylistId playlistId, Func<Playlist, Playlist> edit, bool keepShufflePick)

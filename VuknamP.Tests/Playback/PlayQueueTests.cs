@@ -130,4 +130,20 @@ public sealed class PlayQueueTests
 
         Assert.Equal(["A", "B"], Titles(original));
     }
+
+    [Fact]
+    public void MoveRange_MovesGroupToEnd_KeepingOrder()
+    {
+        var queue = QueueOf(A, B, C);
+
+        Assert.Equal(["C", "A", "B"], Titles(queue.MoveRange([A.Id, B.Id], 3)));
+    }
+
+    [Fact]
+    public void MoveRange_NoChange_ReturnsSameQueue()
+    {
+        var queue = QueueOf(A, B);
+
+        Assert.Same(queue, queue.MoveRange([A.Id], 0));
+    }
 }

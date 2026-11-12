@@ -71,6 +71,15 @@ public sealed class Playlist
 
     public Playlist Remove(TrackId trackId) => With(_tracks.Remove(trackId));
 
+    /// <summary>Uklanja sve navedene pesme odjednom; nepoznate se ignorišu.</summary>
+    public Playlist RemoveRange(IEnumerable<TrackId> trackIds) => With(_tracks.RemoveRange(trackIds));
+
+    /// <summary>
+    /// Premešta više pesama odjednom (međusobni redosled ostaje) ispred pesme koja je bila na poziciji
+    /// <paramref name="insertIndex"/>; <see cref="Count"/> znači na kraj.
+    /// </summary>
+    public Playlist MoveRange(IEnumerable<TrackId> trackIds, int insertIndex) => With(_tracks.MoveRange(trackIds, insertIndex));
+
     /// <summary>Premešta pesmu tako da posle izmene bude na poziciji <paramref name="toIndex"/>.</summary>
     public Playlist Move(int fromIndex, int toIndex) => With(_tracks.Move(fromIndex, toIndex));
 
