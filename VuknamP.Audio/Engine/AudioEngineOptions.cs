@@ -15,6 +15,15 @@ public sealed record AudioEngineOptions
     /// <summary>Fade za pauzu i nastavak; kraći od ručnog, da pauza deluje odmah.</summary>
     public static readonly TimeSpan DefaultPauseFadeDuration = TimeSpan.FromMilliseconds(150);
 
+    public static readonly TimeSpan MinTrackGainRampDuration = TimeSpan.Zero;
+    public static readonly TimeSpan MaxTrackGainRampDuration = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Koliko traje promena pojačanja pesme dok svira (glasnoća izmerena tek posle početka, promena podešavanja
+    /// normalizacije): dovoljno sporo da se čuje kao blago utišavanje ili pojačavanje, a ne kao skok.
+    /// </summary>
+    public static readonly TimeSpan DefaultTrackGainRampDuration = TimeSpan.FromSeconds(2);
+
     /// <summary>
     /// Koliko bafer deck-a mora da bude veći od crossfade-a: dekoder stigne do kraja pesme dok je u baferu još bar
     /// crossfade zvuka, pa se tačan kraj zna pre početka prelaza (i uz malo zaostajanja dekodera).
@@ -37,6 +46,18 @@ public sealed record AudioEngineOptions
         get;
         init => field = ValidateFade(value);
     } = DefaultPauseFadeDuration;
+
+    /// <summary>Koliko traje promena pojačanja pesme (normalizacija) dok se pesma čuje.</summary>
+    public TimeSpan TrackGainRampDuration
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinTrackGainRampDuration);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxTrackGainRampDuration);
+            field = value;
+        }
+    } = DefaultTrackGainRampDuration;
 
     /// <summary>Bafer i predpunjenje svakog deck-a.</summary>
     public DeckOptions Deck

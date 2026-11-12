@@ -13,6 +13,7 @@ public sealed class AppPaths : IAppPaths
     public const string AppFolderName = "VuknamP";
     public const string SettingsFileName = "settings.json";
     public const string SessionFileName = "session.json";
+    public const string LoudnessCacheFileName = "loudness.json";
     public const string CacheFolderName = "cache";
     public const string ToolsFolderName = "tools";
     public const string LogsFolderName = "logs";
@@ -23,6 +24,7 @@ public sealed class AppPaths : IAppPaths
         IsPortable = isPortable;
         SettingsFile = Path.Combine(rootDirectory, SettingsFileName);
         SessionFile = Path.Combine(rootDirectory, SessionFileName);
+        LoudnessCacheFile = Path.Combine(rootDirectory, LoudnessCacheFileName);
         CacheDirectory = Path.Combine(rootDirectory, CacheFolderName);
         ToolsDirectory = Path.Combine(rootDirectory, ToolsFolderName);
         LogsDirectory = Path.Combine(rootDirectory, LogsFolderName);
@@ -35,6 +37,8 @@ public sealed class AppPaths : IAppPaths
     public string SettingsFile { get; }
 
     public string SessionFile { get; }
+
+    public string LoudnessCacheFile { get; }
 
     public string CacheDirectory { get; }
 

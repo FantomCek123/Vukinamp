@@ -30,6 +30,15 @@ internal sealed class FakeEngineTrack : IEngineTrack
 
     public bool IsDone { get; set; }
 
+    /// <summary>Poslednje pojačanje pesme (normalizacija) koje je kontroler zadao, u dB.</summary>
+    public double GainDecibels { get; set; }
+
+    /// <summary>Sva pojačanja koja je kontroler zadao, redom.</summary>
+    public List<double> GainHistory { get; } = [];
+
+    /// <summary>Pojačanje u trenutku kad je pesma prvi put puštena ili zakazana; null dok nije.</summary>
+    public double? GainWhenStarted { get; set; }
+
     public bool IsDisposed { get; private set; }
 
     public void Dispose()

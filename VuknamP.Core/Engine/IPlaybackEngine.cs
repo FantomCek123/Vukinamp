@@ -60,6 +60,13 @@ public interface IPlaybackEngine
     /// </summary>
     bool Unschedule(IEngineTrack track);
 
+    /// <summary>
+    /// Pojačanje pesme (normalizacija glasnoće) u dB; nula ne menja zvuk. Dok se pesma ne čuje (pripremljena, zakazana,
+    /// pauzirana) važi odmah, a dok svira menja se glatko. Važi i posle seek-a. Za završenu pesmu ne radi ništa.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Pojačanje nije konačno ili je van opsega koji engine podržava.</exception>
+    void SetTrackGain(IEngineTrack track, double gainDecibels);
+
     /// <summary>Premotava pesmu koja svira; bez nje ne radi ništa.</summary>
     /// <exception cref="MediaOpenException">Pesma ne može ponovo da se otvori; stara pozicija svira dalje.</exception>
     Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default);

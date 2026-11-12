@@ -20,6 +20,9 @@ public interface IAppPaths
     /// <summary>Fajl stanja sesije (<c>session.json</c>).</summary>
     string SessionFile { get; }
 
+    /// <summary>Keš izmerene glasnoće pesama (<c>loudness.json</c>), za normalizaciju.</summary>
+    string LoudnessCacheFile { get; }
+
     /// <summary>Keš skinutih YouTube pesama.</summary>
     string CacheDirectory { get; }
 

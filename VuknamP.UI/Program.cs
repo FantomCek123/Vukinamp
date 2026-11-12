@@ -1,5 +1,7 @@
 using VuknamP.Audio.Engine;
+using VuknamP.Audio.Loudness;
 using VuknamP.Core.Settings;
+using VuknamP.Infrastructure.Loudness;
 using VuknamP.Infrastructure.Paths;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Ordering;
@@ -26,9 +28,10 @@ internal static class Program
         var paths = AppPaths.ForCurrentProcess();
         var catalog = new SettingsCatalog(PlaybackSettings.All);
         var settings = new SettingsService(catalog, new JsonSettingsStore(paths.SettingsFile, catalog));
+        var loudness = new LoudnessService(LoudnessAnalyzer.Instance, paths.LoudnessCacheFile);
 
         // Pre UI konteksta: čekanje na UI niti bez petlje poruka bi inače moglo da se zaglavi.
-        settings.LoadAsync().GetAwaiter().GetResult();
+        Task.WaitAll(settings.LoadAsync(), loudness.LoadAsync());
 
         var uiContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(uiContext);
@@ -40,7 +43,15 @@ internal static class Program
 
         // Vraćanje sesije (otvorene plejliste, stanje) je korak 20; do tada plejer kreće sa jednom praznom plejlistom.
         var startup = new PlayerStartup(new PlaylistSet([Playlist.Create(DefaultPlaylistName)]), PlaybackSessionState.Initial);
-        var player = new PlayerController(engine, resolver, selector, settings, TimeProvider.System, startup, uiContext);
+        var player = new PlayerController(
+            engine,
+            resolver,
+            selector,
+            settings,
+            TimeProvider.System,
+            startup,
+            uiContext,
+            loudness: loudness);
 
         try
         {
@@ -51,6 +62,7 @@ internal static class Program
             // Gašenje bez UI konteksta: petlja poruka je završena, a nastavci ne smeju da čekaju na nju.
             SynchronizationContext.SetSynchronizationContext(null);
             player.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            loudness.DisposeAsync().AsTask().GetAwaiter().GetResult();
             engine.Dispose();
             settings.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }

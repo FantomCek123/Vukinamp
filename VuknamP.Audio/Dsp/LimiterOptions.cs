@@ -62,5 +62,5 @@ public sealed record LimiterOptions
     } = DefaultRelease;
 
     /// <summary>Plafon kao linearna vrednost uzorka.</summary>
-    public float CeilingGain => (float)Math.Pow(10, CeilingDecibels / 20);
+    public float CeilingGain => Decibels.ToGain(CeilingDecibels);
 }

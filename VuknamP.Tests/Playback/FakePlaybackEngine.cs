@@ -124,6 +124,7 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
         lock (_gate)
         {
             _played.Add(track);
+            ((FakeEngineTrack)track).GainWhenStarted ??= ((FakeEngineTrack)track).GainDecibels;
         }
 
         if (ReferenceEquals(track, Scheduled))
@@ -134,7 +135,16 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
         Current = (FakeEngineTrack)track;
     }
 
-    public void ScheduleNext(IEngineTrack track) => Scheduled = (FakeEngineTrack)track;
+    public void ScheduleNext(IEngineTrack track)
+    {
+        var fake = (FakeEngineTrack)track;
+        lock (_gate)
+        {
+            fake.GainWhenStarted ??= fake.GainDecibels;
+        }
+
+        Scheduled = fake;
+    }
 
     public bool Unschedule(IEngineTrack track)
     {
@@ -145,6 +155,16 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
 
         Scheduled = null;
         return true;
+    }
+
+    public void SetTrackGain(IEngineTrack track, double gainDecibels)
+    {
+        var fake = (FakeEngineTrack)track;
+        lock (_gate)
+        {
+            fake.GainDecibels = gainDecibels;
+            fake.GainHistory.Add(gainDecibels);
+        }
     }
 
     public Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default)

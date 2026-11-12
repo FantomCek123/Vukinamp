@@ -9,10 +9,11 @@ namespace VuknamP.Playback.Player;
 /// čim bude spremna (Next, Prev, ručni izbor, kraj pesme). Stanje izbora se upisuje tek kad pesma krene
 /// (<see cref="CommitState"/>) ili ne uspe (<see cref="FailureState"/>), pa se odbačena priprema ne vidi.
 /// </summary>
-/// <remarks>Menja ga samo nit kontrolera; pozadinski posao čita samo nepromenljive podatke i token.</remarks>
+/// <remarks>Menja ga samo nit kontrolera; pozadinski posao čita samo nepromenljive podatke i tokene.</remarks>
 internal sealed class StartRequest : IDisposable
 {
     private readonly CancellationTokenSource _cancellation = new();
+    private bool _ownsLoudness = true;
 
     public StartRequest(
         Track track,
@@ -60,6 +61,12 @@ internal sealed class StartRequest : IDisposable
     /// <summary>Token pozadinske pripreme; uzet unapred, jer se izvor tokena zatvara sa zahtevom.</summary>
     public CancellationToken Token { get; }
 
+    /// <summary>
+    /// Merenje glasnoće ove pesme (normalizacija). Kad pesma krene, prelazi na nju (<see cref="DetachLoudness"/>);
+    /// inače se prekida sa zahtevom.
+    /// </summary>
+    public LoudnessMeasurement Loudness { get; } = new();
+
     /// <summary>Pripremljena pesma u engine-u (dok ne krene ili se ne odbaci).</summary>
     public IEngineTrack? EngineTrack { get; set; }
 
@@ -78,5 +85,19 @@ internal sealed class StartRequest : IDisposable
         EngineTrack = null;
     }
 
-    public void Dispose() => _cancellation.Dispose();
+    /// <summary>Predaje merenje glasnoće pesmi koja kreće; zahtev ga posle toga ne prekida.</summary>
+    public LoudnessMeasurement DetachLoudness()
+    {
+        _ownsLoudness = false;
+        return Loudness;
+    }
+
+    public void Dispose()
+    {
+        _cancellation.Dispose();
+        if (_ownsLoudness)
+        {
+            Loudness.Dispose();
+        }
+    }
 }

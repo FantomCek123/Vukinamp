@@ -1,5 +1,6 @@
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Failures;
+using VuknamP.Playback.Normalization;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.TrackTransitions;
@@ -21,6 +22,9 @@ public static class PlaybackSettings
         TransitionCurveSetting.Instance,
         TrackTransitionModeSetting.Instance,
         CrossfadeDurationSetting.Instance,
+        NormalizationEnabledSetting.Instance,
+        NormalizationTargetSetting.Instance,
+        NormalizationMaxBoostSetting.Instance,
         AntiRepeatCountSetting.Instance,
         PauseAfterFailuresSetting.Instance,
         SessionSaveIntervalSetting.Instance,
@@ -48,6 +52,19 @@ public static class PlaybackSettings
         {
             Mode = settings.GetValue(TrackTransitionModeSetting.Instance),
             CrossfadeDuration = settings.GetValue(CrossfadeDurationSetting.Instance),
+        };
+    }
+
+    /// <summary>Normalizacija glasnoće: uključena ili ne, cilj i najveće pojačanje.</summary>
+    public static NormalizationOptions GetNormalizationOptions(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return new NormalizationOptions
+        {
+            IsEnabled = settings.GetValue(NormalizationEnabledSetting.Instance),
+            TargetLoudness = settings.GetValue(NormalizationTargetSetting.Instance),
+            MaxBoost = settings.GetValue(NormalizationMaxBoostSetting.Instance),
         };
     }
 

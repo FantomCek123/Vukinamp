@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using VuknamP.Core.Loudness;
 using VuknamP.Core.Media;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Settings;
@@ -1141,6 +1142,132 @@ public sealed class PlayerControllerTests
         Assert.Throws<ObjectDisposedException>(fixture.Controller.Play);
     }
 
+    [Fact]
+    public async Task Normalization_CachedLoudness_GainIsSetBeforeTrackStarts()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+
+        await fixture.PlayAsync();
+
+        var track = fixture.Engine.Current!;
+        Assert.Equal(6, track.GainWhenStarted!.Value, 1e-9);
+        Assert.Equal([6.0], track.GainHistory);
+    }
+
+    [Fact]
+    public async Task Normalization_LoudnessMeasuredLater_GainChangesWhilePlaying()
+    {
+        var loudness = new FakeLoudnessProvider();
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await fixture.PlayAsync();
+        var track = fixture.Engine.Current!;
+        Assert.Equal(0, track.GainWhenStarted);
+
+        loudness.Complete(PathOf("p1"), new TrackLoudness(-9.5, 1.0));
+        await fixture.WaitUntilAsync(() => track.GainHistory.Count == 2);
+
+        Assert.Equal([0, -8.5], track.GainHistory);
+        Assert.Equal("p1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task Normalization_PreloadedTrack_GetsGainBeforeItIsScheduled()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-18, 0.5);
+        loudness.Known[PathOf("p2")] = new TrackLoudness(-20, 0.1);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await fixture.PlayAsync();
+
+        await fixture.PreloadAsync();
+
+        var scheduled = fixture.Engine.Scheduled!;
+        Assert.Equal("p2", TitleOf(scheduled));
+        Assert.Equal(2, scheduled.GainWhenStarted!.Value, 1e-9);
+    }
+
+    [Fact]
+    public async Task Normalization_SettingsChange_AppliesToCurrentTrackImmediately()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await fixture.PlayAsync();
+        var track = fixture.Engine.Current!;
+
+        fixture.Settings.Set(NormalizationEnabledSetting.Instance, false);
+        await fixture.SettleAsync();
+        Assert.Equal(0, track.GainDecibels);
+
+        fixture.Settings.Set(NormalizationEnabledSetting.Instance, true);
+        fixture.Settings.Set(NormalizationTargetSetting.Instance, -14);
+        await fixture.SettleAsync();
+        Assert.Equal(10, track.GainDecibels, 1e-9);
+
+        fixture.Settings.Set(NormalizationMaxBoostSetting.Instance, 3);
+        await fixture.SettleAsync();
+        Assert.Equal(3, track.GainDecibels, 1e-9);
+    }
+
+    [Fact]
+    public async Task Normalization_TrackThatLeft_StopsMeasurementAndIgnoresLateResult()
+    {
+        var loudness = new FakeLoudnessProvider();
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await fixture.PlayAsync();
+        var first = fixture.Engine.Current!;
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+
+        Assert.Equal("p2", fixture.PlayingTitle);
+        Assert.True(loudness.TokenFor(PathOf("p1")).IsCancellationRequested);
+        Assert.False(loudness.TokenFor(PathOf("p2")).IsCancellationRequested);
+
+        loudness.Complete(PathOf("p1"), new TrackLoudness(-9, 1.0));
+        await fixture.SettleAsync();
+        Assert.Equal([0.0], first.GainHistory);
+        Assert.Equal([0.0], fixture.Engine.Current!.GainHistory);
+    }
+
+    [Fact]
+    public async Task Normalization_Stop_StopsMeasurementOfCurrentTrack()
+    {
+        var loudness = new FakeLoudnessProvider();
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await fixture.PlayAsync();
+
+        fixture.Controller.Stop();
+        await fixture.SettleAsync();
+
+        Assert.True(loudness.TokenFor(PathOf("p1")).IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task Normalization_ProviderFailure_TrackPlaysAtZeroDecibels()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.FailingPaths.Add(PathOf("p1"));
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+
+        await fixture.PlayAsync();
+
+        Assert.Equal("p1", fixture.PlayingTitle);
+        Assert.Equal(0, fixture.Engine.Current!.GainWhenStarted);
+    }
+
+    [Fact]
+    public async Task Normalization_WithoutProvider_TracksPlayAtZeroDecibels()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        await fixture.PlayAsync();
+
+        Assert.Equal(0, fixture.Engine.Current!.GainWhenStarted);
+    }
+
     private static string PathOf(string name) => ((LocalFileLocation)Song(name).Location).Path;
 
     private static string TitleOf(FakeEngineTrack track) => Path.GetFileNameWithoutExtension(track.Media.FilePath);
@@ -1156,8 +1283,9 @@ public sealed class PlayerControllerTests
             Playlist playlist,
             PlaybackSessionState? session = null,
             SynchronizationContext? context = null,
-            Random? shuffleRandom = null)
-            : this(new PlaylistSet([playlist]), session, context, shuffleRandom)
+            Random? shuffleRandom = null,
+            FakeLoudnessProvider? loudness = null)
+            : this(new PlaylistSet([playlist]), session, context, shuffleRandom, loudness)
         {
         }
 
@@ -1165,7 +1293,8 @@ public sealed class PlayerControllerTests
             PlaylistSet playlists,
             PlaybackSessionState? session = null,
             SynchronizationContext? context = null,
-            Random? shuffleRandom = null)
+            Random? shuffleRandom = null,
+            FakeLoudnessProvider? loudness = null)
         {
             Settings = new SettingsService(new SettingsCatalog(PlaybackSettings.All), new FakeSettingsStore(), Time);
             Controller = new PlayerController(
@@ -1178,7 +1307,8 @@ public sealed class PlayerControllerTests
                 Settings,
                 Time,
                 new PlayerStartup(playlists, session ?? PlaybackSessionState.Initial),
-                context);
+                context,
+                loudness: loudness);
         }
 
         public FakeTimeProvider Time { get; } = new();

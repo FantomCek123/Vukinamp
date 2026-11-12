@@ -18,7 +18,8 @@ namespace VuknamP.Audio.Mixing;
 /// </para>
 /// <para>
 /// Ulaz ima dva fade-a koji se množe: <see cref="Fade"/> zadaje kontroler (ručni prelaz, seek, stop), a pretapanje
-/// između pesama samo audio nit, pa se zahtevi te dve niti nikad ne gaze.
+/// između pesama samo audio nit, pa se zahtevi te dve niti nikad ne gaze. Pre njih ide <see cref="TrackGain"/>,
+/// pojačanje pesme (normalizacija glasnoće).
 /// </para>
 /// </remarks>
 public sealed class MixerInput : IDisposable
@@ -49,13 +50,14 @@ public sealed class MixerInput : IDisposable
     /// Izvor u zajedničkom formatu; ako je <see cref="IDisposable"/>, ulaz ga zatvara. Ako je
     /// <see cref="ITrackSampleProvider"/>, sledeća pesma posle njega kreće na tačan okvir.
     /// </param>
-    /// <param name="initialGain">Pojačanje na početku (0 za fade-in).</param>
-    public MixerInput(ISampleProvider source, float initialGain = 1f)
-        : this(source, initialGain, predecessor: null, waiting: false)
+    /// <param name="initialGain">Pojačanje ručnog fade-a na početku (0 za fade-in).</param>
+    /// <param name="trackGain">Pojačanje pesme (normalizacija glasnoće) na početku; 1 ne menja zvuk.</param>
+    public MixerInput(ISampleProvider source, float initialGain = 1f, float trackGain = 1f)
+        : this(source, initialGain, trackGain, predecessor: null, waiting: false)
     {
     }
 
-    private MixerInput(ISampleProvider source, float initialGain, MixerInput? predecessor, bool waiting)
+    private MixerInput(ISampleProvider source, float initialGain, float trackGain, MixerInput? predecessor, bool waiting)
     {
         ArgumentNullException.ThrowIfNull(source);
 
@@ -64,6 +66,7 @@ public sealed class MixerInput : IDisposable
         _predecessor = predecessor;
         _startState = waiting ? StateWaiting : StateActive;
         Fade = new FadeEnvelope(initialGain);
+        TrackGain = new FadeEnvelope(trackGain);
 
         // Ulaz koji čeka kreće iz tišine; da li ulazi postepeno (crossfade) ili odmah (gapless), bira audio nit.
         _transitionFade = new FadeEnvelope(waiting ? 0f : 1f);
@@ -75,6 +78,12 @@ public sealed class MixerInput : IDisposable
 
     /// <summary>Ručni fade (ručni prelaz, seek, stop); zadaje ga kontroler.</summary>
     public FadeEnvelope Fade { get; }
+
+    /// <summary>
+    /// Pojačanje pesme (normalizacija glasnoće), primenjuje se pre fade-ova; zadaje ga engine. Može da bude i veće
+    /// od 1: vrhove iznad plafona hvata limiter na kraju lanca.
+    /// </summary>
+    public FadeEnvelope TrackGain { get; }
 
     /// <summary>Audio nit ga više ne čita: izvor je gotov ili je utišan posle <see cref="FadeOutAndFinish"/>.</summary>
     public bool IsFinished => _isFinished;
@@ -108,8 +117,9 @@ public sealed class MixerInput : IDisposable
     /// Ulaz koji kreće sam posle <paramref name="predecessor"/>: na početku crossfade-a, odnosno na okviru posle
     /// poslednjeg okvira prethodnika (gapless). Do tada se ne čita, pa mu se izvor (deck) ne troši.
     /// </summary>
-    public static MixerInput CreateSuccessor(ISampleProvider source, MixerInput? predecessor) =>
-        new(source, initialGain: 1f, predecessor, waiting: true);
+    /// <param name="trackGain">Pojačanje pesme (normalizacija glasnoće) na početku.</param>
+    public static MixerInput CreateSuccessor(ISampleProvider source, MixerInput? predecessor, float trackGain = 1f) =>
+        new(source, initialGain: 1f, trackGain, predecessor, waiting: true);
 
     /// <summary>
     /// Otkazuje početak ulaza koji čeka. Vraća <see langword="false"/> ako je ulaz već krenuo (ili nije čekao).
@@ -274,7 +284,7 @@ public sealed class MixerInput : IDisposable
         return true;
     }
 
-    // Čita i primenjuje oba fade-a. Manje od traženog znači kraj.
+    // Čita i primenjuje pojačanje pesme i oba fade-a. Manje od traženog znači kraj.
     private int Read(float[] buffer, int count)
     {
         if (_isFinished)
@@ -290,6 +300,7 @@ public sealed class MixerInput : IDisposable
 
         var read = _source.Read(buffer, 0, count);
         var samples = buffer.AsSpan(0, read);
+        TrackGain.Process(samples);
         Fade.Process(samples);
         _transitionFade.Process(samples);
 

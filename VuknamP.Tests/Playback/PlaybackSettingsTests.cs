@@ -1,6 +1,7 @@
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Failures;
+using VuknamP.Playback.Normalization;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
@@ -42,13 +43,21 @@ public sealed class PlaybackSettingsTests
     }
 
     [Fact]
-    public void All_ContainsTrackTransitionSettingsInSoundGroup()
+    public void All_ContainsNormalizationAndTrackTransitionSettingsInSoundGroup()
     {
         var catalog = new SettingsCatalog(PlaybackSettings.All);
 
         var sound = catalog.GetDefinitions(SettingGroups.Sound);
 
-        Assert.Equal(["sound.trackTransition", "sound.crossfadeDuration"], sound.Select(d => d.Key));
+        Assert.Equal(
+            [
+                "sound.normalization",
+                "sound.normalizationTarget",
+                "sound.normalizationMaxBoost",
+                "sound.trackTransition",
+                "sound.crossfadeDuration",
+            ],
+            sound.Select(d => d.Key));
     }
 
     [Fact]
@@ -67,6 +76,10 @@ public sealed class PlaybackSettingsTests
         Assert.Equal(TrackTransitionOptions.Default, service.GetTrackTransitionOptions());
         Assert.Equal(TrackTransitionMode.Crossfade, service.GetTrackTransitionOptions().Mode);
         Assert.Equal(TimeSpan.FromSeconds(5), service.GetTrackTransitionOptions().Overlap);
+        Assert.Equal(NormalizationOptions.Default, service.GetNormalizationOptions());
+        Assert.True(service.GetNormalizationOptions().IsEnabled);
+        Assert.Equal(-18, service.GetNormalizationOptions().TargetLoudness);
+        Assert.Equal(12, service.GetNormalizationOptions().MaxBoost);
     }
 
     [Fact]
@@ -95,6 +108,55 @@ public sealed class PlaybackSettingsTests
         Assert.Equal(TrackTransitionMode.Gapless, transition.Mode);
         Assert.Equal(TimeSpan.FromSeconds(8), transition.CrossfadeDuration);
         Assert.Equal(TimeSpan.Zero, transition.Overlap);
+    }
+
+    [Fact]
+    public async Task NormalizationSettings_AreReflectedInOptionsImmediately()
+    {
+        await using var service = CreateService();
+
+        service.Set(NormalizationTargetSetting.Instance, -14);
+        service.Set(NormalizationMaxBoostSetting.Instance, 6);
+
+        var options = service.GetNormalizationOptions();
+        Assert.True(options.IsEnabled);
+        Assert.Equal(-14, options.TargetLoudness);
+        Assert.Equal(6, options.MaxBoost);
+
+        service.Set(NormalizationEnabledSetting.Instance, false);
+
+        Assert.False(service.GetNormalizationOptions().IsEnabled);
+        Assert.Equal(-14, service.GetNormalizationOptions().TargetLoudness);
+    }
+
+    [Fact]
+    public async Task NormalizationTargetAndMaxBoost_AreEnabledOnlyWithNormalization()
+    {
+        await using var service = CreateService();
+
+        Assert.True(service.IsEnabled(NormalizationTargetSetting.Instance));
+        Assert.True(service.IsEnabled(NormalizationMaxBoostSetting.Instance));
+
+        service.Set(NormalizationEnabledSetting.Instance, false);
+
+        Assert.False(service.IsEnabled(NormalizationTargetSetting.Instance));
+        Assert.False(service.IsEnabled(NormalizationMaxBoostSetting.Instance));
+        Assert.True(service.IsEnabled(NormalizationEnabledSetting.Instance));
+    }
+
+    [Fact]
+    public async Task NormalizationLimits_MatchOptionRanges()
+    {
+        await using var service = CreateService();
+
+        Assert.True(service.Set(NormalizationTargetSetting.Instance, NormalizationOptions.MinTargetLoudness).Succeeded);
+        Assert.True(service.Set(NormalizationTargetSetting.Instance, NormalizationOptions.MaxTargetLoudness).Succeeded);
+        Assert.False(service.Set(NormalizationTargetSetting.Instance, NormalizationOptions.MinTargetLoudness - 1).Succeeded);
+        Assert.False(service.Set(NormalizationTargetSetting.Instance, NormalizationOptions.MaxTargetLoudness + 1).Succeeded);
+        Assert.True(service.Set(NormalizationMaxBoostSetting.Instance, NormalizationOptions.LowestMaxBoost).Succeeded);
+        Assert.True(service.Set(NormalizationMaxBoostSetting.Instance, NormalizationOptions.HighestMaxBoost).Succeeded);
+        Assert.False(service.Set(NormalizationMaxBoostSetting.Instance, NormalizationOptions.LowestMaxBoost - 1).Succeeded);
+        Assert.False(service.Set(NormalizationMaxBoostSetting.Instance, NormalizationOptions.HighestMaxBoost + 1).Succeeded);
     }
 
     [Fact]

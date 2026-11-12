@@ -30,6 +30,10 @@ namespace VuknamP.Audio.Engine;
 /// bira audio nit u mikseru; engine posle toga zakazanu pesmu proglasi trenutnom i javi <see cref="TrackStarted"/>.
 /// </para>
 /// <para>
+/// Svaka pesma ima svoje pojačanje (<see cref="SetTrackGain"/>, normalizacija glasnoće), koje se primenjuje pre
+/// fade-ova i ostaje i posle seek-a. Dok se pesma čuje, menja se glatko (<see cref="AudioEngineOptions.TrackGainRampDuration"/>).
+/// </para>
+/// <para>
 /// Metode su bezbedne sa bilo koje niti (kontroler ih zove sa svoje). Audio nit ne uzima bravu i ne diže događaje:
 /// samo obeleži gotove i započete ulaze, a tajmer održavanja (na <see cref="MaintenanceInterval"/>) ih sklanja,
 /// javlja <see cref="TrackStarted"/> i <see cref="TrackEnded"/> i pauzira izlaz kad ništa ne svira.
@@ -39,6 +43,12 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 {
     /// <summary>Koliko često engine sklanja gotove deck-ove i proverava da li izlaz može da se pauzira.</summary>
     public static readonly TimeSpan MaintenanceInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Najmanje pojačanje pesme (normalizacija) koje engine prihvata, u dB.</summary>
+    public const double MinTrackGainDecibels = -60;
+
+    /// <summary>Najveće pojačanje pesme (normalizacija) koje engine prihvata, u dB.</summary>
+    public const double MaxTrackGainDecibels = 30;
 
     private readonly AudioEngineOptions _options;
     private readonly AudioMixer _mixer;
@@ -53,6 +63,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     private readonly HashSet<EngineTrack> _tracks = [];
     private readonly int _manualFadeFrames;
     private readonly int _pauseFadeFrames;
+    private readonly int _trackGainRampFrames;
 
     private EngineTrack? _current;
     private EngineTrack? _scheduled;
@@ -105,6 +116,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
             MixFormat.MaxSampleRate);
         _manualFadeFrames = ToFrames(_options.ManualFadeDuration);
         _pauseFadeFrames = ToFrames(_options.PauseFadeDuration);
+        _trackGainRampFrames = ToFrames(_options.TrackGainRampDuration);
 
         _mixer = new AudioMixer(SampleRate);
         _pauseFader = new FaderSampleProvider(_mixer, initialGain: 1f, holdSourceWhenSilent: true);
@@ -286,6 +298,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
     bool IPlaybackEngine.Unschedule(IEngineTrack track) => track is EngineTrack engineTrack && Unschedule(engineTrack);
 
+    void IPlaybackEngine.SetTrackGain(IEngineTrack track, double gainDecibels) => SetTrackGain(AsEngineTrack(track), gainDecibels);
+
     /// <summary>
     /// Pušta pripremljenu pesmu odmah, umesto trenutne: stara se kratko utišava, nova kreće odmah (od sredine pesme sa
     /// kratkim fade-om). Ako je engine bio pauziran, nastavlja da svira. Zakazana pesma tako kreće odmah, ne čekajući
@@ -360,7 +374,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
                 return;
             }
 
-            var input = MixerInput.CreateSuccessor(track.Deck, _current.Input);
+            var input = MixerInput.CreateSuccessor(track.Deck, _current.Input, track.Gain);
             track.Input = input;
             _scheduled = track;
             _mixer.Add(input);
@@ -385,6 +399,45 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
             PromoteStartedSuccessor();
             return ReferenceEquals(track, _scheduled) && UnscheduleCore();
+        }
+    }
+
+    /// <summary>
+    /// Pojačanje pesme (normalizacija glasnoće) u dB; nula ne menja zvuk. Dok se pesma ne čuje (pripremljena, zakazana
+    /// a još nije krenula, utišana pauzom) važi odmah, a dok svira menja se glatko, za
+    /// <see cref="AudioEngineOptions.TrackGainRampDuration"/>. Važi i za deck-ove koje kasnije napravi seek. Za završenu
+    /// pesmu ne radi ništa.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Pojačanje nije konačno ili je van opsega <see cref="MinTrackGainDecibels"/>–<see cref="MaxTrackGainDecibels"/>.
+    /// </exception>
+    public void SetTrackGain(EngineTrack track, double gainDecibels)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+        if (!double.IsFinite(gainDecibels) || gainDecibels < MinTrackGainDecibels || gainDecibels > MaxTrackGainDecibels)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(gainDecibels),
+                gainDecibels,
+                $"Pojačanje pesme mora biti između {MinTrackGainDecibels} i {MaxTrackGainDecibels} dB.");
+        }
+
+        lock (_gate)
+        {
+            if (_isDisposed || !_tracks.Contains(track))
+            {
+                return;
+            }
+
+            PromoteStartedSuccessor();
+
+            var gain = Decibels.ToGain(gainDecibels);
+            track.SetGain(gainDecibels, gain);
+
+            if (track.Input is { } input)
+            {
+                input.TrackGain.FadeTo(gain, IsAudible(input) ? _trackGainRampFrames : 0);
+            }
         }
     }
 
@@ -675,7 +728,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     {
         // Pesma od sredine kreće sa fade-om, da ne klikne; posle pauze to radi fade pauze.
         var fadeIn = track.Deck.StartFrame > 0 && !wasPaused;
-        var input = new MixerInput(track.Deck, fadeIn ? 0f : 1f);
+        var input = new MixerInput(track.Deck, fadeIn ? 0f : 1f, track.Gain);
         if (fadeIn)
         {
             input.Fade.FadeTo(1f, _manualFadeFrames);
@@ -698,7 +751,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     private void SwapDeck(EngineTrack track, Deck deck)
     {
         var playing = _state == AudioEngineState.Playing;
-        var input = new MixerInput(deck, playing ? 0f : 1f);
+        var input = new MixerInput(deck, playing ? 0f : 1f, track.Gain);
         if (playing)
         {
             input.Fade.FadeTo(1f, _manualFadeFrames);
@@ -733,6 +786,10 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
             RemoveInput(oldInput);
         }
     }
+
+    // Poziva se samo dok se drži _gate. Ulaz se čuje: čita se, a izlaz nije utišan pauzom.
+    private bool IsAudible(MixerInput input) =>
+        input.HasStarted && !(_state == AudioEngineState.Paused && _pauseFader.Envelope.IsSilent);
 
     // Poziva se samo dok se drži _gate.
     private void ResumeCore()

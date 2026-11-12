@@ -4,12 +4,14 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using VuknamP.Core.Engine;
+using VuknamP.Core.Loudness;
 using VuknamP.Core.Media;
 using VuknamP.Core.Playlists;
 using VuknamP.Core.Settings;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Failures;
 using VuknamP.Playback.History;
+using VuknamP.Playback.Normalization;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Selection;
@@ -39,6 +41,12 @@ namespace VuknamP.Playback.Player;
 /// odmah, ako je još važeća.
 /// </para>
 /// <para>
+/// Normalizacija glasnoće: dok se pesma otvara, traži se i njena glasnoća (<see cref="ILoudnessProvider"/>). Ako je
+/// izmerena ranije (keš), pojačanje važi od prvog uzorka; inače pesma kreće sa 0 dB, a pojačanje se glatko menja kad
+/// merenje u pozadini završi. Merenje pesme koja je otišla se prekida. Promena podešavanja normalizacije važi odmah,
+/// i za pesmu koja svira.
+/// </para>
+/// <para>
 /// Pesma koja ne može da se pusti se samo preskače (razlog ide u log) i kontroler nastavlja u istom smeru.
 /// Posle zadatog broja neuspeha zaredom plejer pauzira i javlja <see cref="PausedAfterFailures"/>.
 /// </para>
@@ -58,11 +66,14 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private const string TrackEndedCommand = "TrackEnded";
     private const string TrackStartedCommand = "TrackStarted";
     private const string TrackTransitionChangedCommand = "TrackTransitionChanged";
+    private const string LoudnessMeasuredCommand = "LoudnessMeasured";
+    private const string NormalizationChangedCommand = "NormalizationChanged";
     private const string FlushCommand = "Flush";
     private const string DisposeCommand = "Dispose";
 
     private readonly IPlaybackEngine _engine;
     private readonly IMediaResolver _resolver;
+    private readonly ILoudnessProvider? _loudness;
     private readonly NextTrackSelector _selector;
     private readonly ISettings _settings;
     private readonly TimeProvider _timeProvider;
@@ -102,6 +113,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     /// <param name="startup">Plejliste i zapamćeno stanje; null je prvo pokretanje.</param>
     /// <param name="eventContext">Gde se dižu događaji (UI nit); null znači na niti kontrolera.</param>
     /// <param name="logger">Log za neuspele pesme i greške komandi.</param>
+    /// <param name="loudness">Glasnoća pesama za normalizaciju; null znači bez normalizacije (sve pesme sa 0 dB).</param>
     public PlayerController(
         IPlaybackEngine engine,
         IMediaResolver resolver,
@@ -110,7 +122,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         TimeProvider timeProvider,
         PlayerStartup? startup = null,
         SynchronizationContext? eventContext = null,
-        ILogger<PlayerController>? logger = null)
+        ILogger<PlayerController>? logger = null,
+        ILoudnessProvider? loudness = null)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -122,6 +135,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         _engine = engine;
         _resolver = resolver;
+        _loudness = loudness;
         _selector = selector;
         _settings = settings;
         _timeProvider = timeProvider;
@@ -384,7 +398,11 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _settings.Changed -= OnSettingsChanged;
         await _tick.DisposeAsync().ConfigureAwait(false);
 
-        _commands.Writer.TryWrite(new PlayerCommand(DisposeCommand, () => CancelNext()));
+        _commands.Writer.TryWrite(new PlayerCommand(DisposeCommand, () =>
+        {
+            CancelNext();
+            _current?.Loudness.Dispose();
+        }));
         _commands.Writer.Complete();
         await _loop.ConfigureAwait(false);
     }
@@ -464,6 +482,13 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         {
             TryPost(TrackTransitionChangedCommand, () => _engine.CrossfadeDuration = _settings.GetTrackTransitionOptions().Overlap);
         }
+
+        if (e.Affects(NormalizationEnabledSetting.Instance)
+            || e.Affects(NormalizationTargetSetting.Instance)
+            || e.Affects(NormalizationMaxBoostSetting.Instance))
+        {
+            TryPost(NormalizationChangedCommand, ApplyTrackGains);
+        }
     }
 
     private void PlayCore()
@@ -519,7 +544,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     {
         CancelNext();
         _engine.Stop();
-        _current = null;
+        ReplaceCurrent(null);
         _isPaused = false;
         _resumePosition = TimeSpan.Zero;
         _playCurrentOnStart = false;
@@ -550,7 +575,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     {
         CancelNext();
         _engine.Stop();
-        _current = null;
+        ReplaceCurrent(null);
         _isPaused = false;
         _resumePosition = TimeSpan.Zero;
         _playCurrentOnStart = true;
@@ -746,7 +771,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             LogTrackEndedWithError(_logger, current.Track.Location.ToString(), error);
         }
 
-        _current = null;
+        ReplaceCurrent(null);
         _isPaused = false;
         _resumePosition = TimeSpan.Zero;
         _clock.SetPlaybackActive(false);
@@ -829,12 +854,18 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     private async Task PrepareInBackgroundAsync(StartRequest request)
     {
+        // Pre prvog await-a, dok se još izvršava na niti kontrolera.
         var token = request.Token;
+        var measurement = request.Loudness;
         IEngineTrack engineTrack;
+        Task<TrackLoudness?> loudness;
 
         try
         {
             var media = await _resolver.ResolveAsync(request.Track.Location, token).ConfigureAwait(false);
+
+            // Merenje ide uporedo sa otvaranjem: glasnoća iz keša stiže odmah, a novo merenje traje dok pesma svira.
+            loudness = MeasureLoudnessAsync(media, measurement.Token);
             engineTrack = await _engine.PrepareAsync(media, request.StartPosition, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -849,13 +880,48 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             return;
         }
 
-        if (!TryPost(PreparedCommand, () => OnPrepared(request, engineTrack)))
+        // Glasnoća poznata pre početka važi od prvog uzorka; kasnija stiže kao posebna komanda, uvek posle ove.
+        // Merenje nikad ne baca izuzetak, pa završeno znači uspešno.
+        var isKnown = loudness.IsCompleted;
+        var known = isKnown ? loudness.Result : null;
+        if (!TryPost(PreparedCommand, () => OnPrepared(request, engineTrack, known)))
         {
             engineTrack.Dispose();
+            return;
+        }
+
+        if (!isKnown && await loudness.ConfigureAwait(false) is { } measured)
+        {
+            TryPost(LoudnessMeasuredCommand, () => OnLoudnessMeasured(measurement, engineTrack, measured));
         }
     }
 
-    private void OnPrepared(StartRequest request, IEngineTrack engineTrack)
+    /// <summary>Glasnoća pesme, ili null kad nema merača, kad merenje ne uspe ili je prekinuto; nikad ne baca izuzetak.</summary>
+    private async Task<TrackLoudness?> MeasureLoudnessAsync(PlayableMedia media, CancellationToken token)
+    {
+        if (_loudness is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _loudness.GetLoudnessAsync(media, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+#pragma warning disable CA1031 // Bez merenja pesma samo svira sa 0 dB; razlog ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogLoudnessFailed(_logger, media.FilePath, exception);
+            return null;
+        }
+    }
+
+    private void OnPrepared(StartRequest request, IEngineTrack engineTrack, TrackLoudness? loudness)
     {
         if (!ReferenceEquals(_next, request))
         {
@@ -871,6 +937,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
 
         request.EngineTrack = engineTrack;
+        request.Loudness.Result ??= loudness;
+
+        // Pesma se još ne čuje, pa pojačanje važi odmah, od prvog uzorka.
+        ApplyTrackGain(engineTrack, request.Loudness.Result);
         if (request.PlayWhenReady)
         {
             StartNow(request);
@@ -915,6 +985,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     {
         var engineTrack = request.EngineTrack!;
         request.EngineTrack = null;
+        var loudness = request.DetachLoudness();
         Release(request);
 
         try
@@ -925,12 +996,13 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         catch (InvalidOperationException exception)
         {
             engineTrack.Dispose();
+            loudness.Dispose();
             Fail(request, exception);
             return;
         }
 
         _isPaused = false;
-        Begin(request, engineTrack);
+        Begin(request, engineTrack, loudness);
     }
 
     /// <summary>Zakazana pesma je krenula sama u engine-u (gapless ili crossfade): postaje trenutna.</summary>
@@ -938,16 +1010,17 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     {
         var engineTrack = request.EngineTrack!;
         request.EngineTrack = null;
+        var loudness = request.DetachLoudness();
         Release(request);
 
         // Pauza ostaje: prelaz je mogao da počne dok se pesma još utišavala za pauzu.
-        Begin(request, engineTrack);
+        Begin(request, engineTrack, loudness);
     }
 
     /// <summary>Pesma svira u engine-u: postaje trenutna, a njeno stanje izbora se upisuje.</summary>
-    private void Begin(StartRequest request, IEngineTrack engineTrack)
+    private void Begin(StartRequest request, IEngineTrack engineTrack, LoudnessMeasurement loudness)
     {
-        _current = new CurrentPlayback(request.Track, engineTrack);
+        ReplaceCurrent(new CurrentPlayback(request.Track, engineTrack, loudness));
 
         if (request.CommitState is { } state)
         {
@@ -960,6 +1033,43 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _failures = _failures.RecordSuccess();
         _clock.SetPlaybackActive(!_isPaused);
         Publish();
+    }
+
+    /// <summary>Glasnoća je izmerena posle početka pripreme: pojačanje se menja, glatko ako se pesma već čuje.</summary>
+    private void OnLoudnessMeasured(LoudnessMeasurement measurement, IEngineTrack engineTrack, TrackLoudness loudness)
+    {
+        // Pesma je u međuvremenu otišla (odbačena, zamenjena, zaustavljena).
+        if (measurement.IsDisposed)
+        {
+            return;
+        }
+
+        measurement.Result = loudness;
+        ApplyTrackGain(engineTrack, loudness);
+    }
+
+    /// <summary>Podešavanja normalizacije su promenjena: važe odmah, za pesmu koja svira i za pripremljenu.</summary>
+    private void ApplyTrackGains()
+    {
+        if (_current is { } current)
+        {
+            ApplyTrackGain(current.EngineTrack, current.Loudness.Result);
+        }
+
+        if (_next is { EngineTrack: { } prepared } next)
+        {
+            ApplyTrackGain(prepared, next.Loudness.Result);
+        }
+    }
+
+    private void ApplyTrackGain(IEngineTrack engineTrack, TrackLoudness? loudness) =>
+        _engine.SetTrackGain(engineTrack, LoudnessNormalizer.GetGainDecibels(loudness, _settings.GetNormalizationOptions()));
+
+    /// <summary>Menja trenutnu pesmu; merenje glasnoće pesme koja više ne svira se prekida (ako još traje).</summary>
+    private void ReplaceCurrent(CurrentPlayback? current)
+    {
+        _current?.Loudness.Dispose();
+        _current = current;
     }
 
     private void HandleFailure(StartRequest request)
@@ -1185,6 +1295,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Premotavanje na {Position} nije uspelo; pesma svira dalje.")]
     private static partial void LogSeekFailed(ILogger logger, TimeSpan position, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Glasnoća pesme {Path} nije izmerena; svira bez normalizacije.")]
+    private static partial void LogLoudnessFailed(ILogger logger, string path, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Plejer je pauziran posle {Count} neuspelih pesama zaredom.")]
     private static partial void LogPausedAfterFailures(ILogger logger, int count);

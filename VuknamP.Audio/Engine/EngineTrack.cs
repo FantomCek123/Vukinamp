@@ -21,6 +21,7 @@ public sealed class EngineTrack : IEngineTrack
     private volatile Deck _deck;
     private volatile bool _isDone;
     private long _pendingSeekTicks = NoPendingSeek;
+    private double _gainDecibels;
 
     internal EngineTrack(AudioEngine engine, AudioSourceOpener opener, Deck deck)
     {
@@ -75,6 +76,12 @@ public sealed class EngineTrack : IEngineTrack
     /// <summary>Pesma je završena: odsvirana, zamenjena drugom, zaustavljena ili zatvorena. Ne može ponovo da se pusti.</summary>
     public bool IsDone => _isDone;
 
+    /// <summary>Pojačanje pesme (normalizacija glasnoće) u dB, poslednje zadato preko <see cref="AudioEngine.SetTrackGain"/>.</summary>
+    public double GainDecibels => Volatile.Read(ref _gainDecibels);
+
+    /// <summary>Isto pojačanje kao linearna vrednost, za nove ulaze miksera (seek); menja ga samo engine pod svojom bravom.</summary>
+    internal float Gain { get; private set; } = 1f;
+
     internal AudioSourceOpener Opener { get; }
 
     internal Deck Deck
@@ -88,6 +95,12 @@ public sealed class EngineTrack : IEngineTrack
 
     /// <summary>Zatvara pesmu odmah, bez fade-a; ako je svirala, engine staje.</summary>
     public void Dispose() => _engine.Release(this);
+
+    internal void SetGain(double decibels, float gain)
+    {
+        Volatile.Write(ref _gainDecibels, decibels);
+        Gain = gain;
+    }
 
     internal void SetPendingSeek(TimeSpan position) => Interlocked.Exchange(ref _pendingSeekTicks, position.Ticks);
 
