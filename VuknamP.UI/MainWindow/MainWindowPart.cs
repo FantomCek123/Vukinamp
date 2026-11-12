@@ -12,6 +12,9 @@ public enum MainWindowPart
 
     /// <summary>LCD vreme: klik prebacuje proteklo i preostalo vreme.</summary>
     Time,
+
+    /// <summary>Displej tranzicije: klik otvara prozor "Transition properties".</summary>
+    Transition,
     Volume,
     Balance,
     PositionBar,

@@ -11,6 +11,7 @@ public sealed class MainWindowLayoutTests
         MainWindowPart.MinimizeButton,
         MainWindowPart.CloseButton,
         MainWindowPart.Time,
+        MainWindowPart.Transition,
         MainWindowPart.Volume,
         MainWindowPart.Balance,
         MainWindowPart.PositionBar,
@@ -81,10 +82,22 @@ public sealed class MainWindowLayoutTests
 
     [Theory]
     [InlineData(5, 50)]
-    [InlineData(150, 45)]
+    [InlineData(105, 45)]
     [InlineData(270, 110)]
     public void HitTest_Background_IsNone(int x, int y) =>
         Assert.Equal(MainWindowPart.None, MainWindowLayout.HitTest(new Point(x, y)));
+
+    [Fact]
+    public void TransitionDisplay_IsBelowTitle_AndAboveSliders()
+    {
+        var transition = MainWindowLayout.Transition;
+
+        Assert.False(transition.IntersectsWith(MainWindowLayout.TitleDisplay));
+        Assert.False(transition.IntersectsWith(MainWindowLayout.Display));
+        Assert.True(transition.Top >= MainWindowLayout.TitleDisplay.Bottom);
+        Assert.True(transition.Bottom <= MainWindowLayout.Volume.Top);
+        Assert.Equal(MainWindowPart.Transition, MainWindowLayout.HitTest(new Point(transition.Left + 1, transition.Top + 1)));
+    }
 
     [Fact]
     public void TimeGlyphs_AreInsideTimeArea()

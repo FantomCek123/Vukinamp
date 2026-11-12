@@ -178,7 +178,7 @@ public sealed class PreferencesForm : Form
         {
             if (!_isPositioned)
             {
-                Location = CenterOver(owner);
+                Location = Windows.DialogPlacement.CenterOver(owner, Size);
                 _isPositioned = true;
             }
 
@@ -248,16 +248,6 @@ public sealed class PreferencesForm : Form
         };
         button.Click += onClick;
         return button;
-    }
-
-    private Point CenterOver(Form owner)
-    {
-        var area = Screen.FromControl(owner).WorkingArea;
-        var x = owner.Left + ((owner.Width - Width) / 2);
-        var y = owner.Top + ((owner.Height - Height) / 2);
-        return new Point(
-            Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - Width)),
-            Math.Clamp(y, area.Top, Math.Max(area.Top, area.Bottom - Height)));
     }
 
     private int IndexOfPage(string pageId)

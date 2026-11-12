@@ -19,6 +19,15 @@ public sealed record MainWindowState
     /// <summary>Pomak pokretnog natpisa ulevo, u pikselima skina.</summary>
     public int TitleOffset { get; init; }
 
+    /// <summary>Displej tranzicije, levo: plejliste koje se čuju i njihov udeo ("Rock 60% / Jazz 40%").</summary>
+    public string TransitionWeights { get; init; } = string.Empty;
+
+    /// <summary>Displej tranzicije, desno: sat tranzicije ("23/60 min").</summary>
+    public string TransitionClock { get; init; } = string.Empty;
+
+    /// <summary>Tranzicija je ručno pauzirana (displej je prigušen).</summary>
+    public bool TransitionPaused { get; init; }
+
     /// <summary>Položaj klizača glasnoće (0–1).</summary>
     public double VolumeFraction { get; init; } = 1;
 

@@ -49,6 +49,8 @@ public sealed class ShortcutCatalogTests
     [InlineData(Keys.Q, ShortcutScope.MainWindow, ShortcutAction.None)]
     [InlineData(Keys.Alt | Keys.E, ShortcutScope.PlaylistEditor, ShortcutAction.TogglePlaylistEditor)]
     [InlineData(Keys.Control | Keys.D, ShortcutScope.PlaylistEditor, ShortcutAction.ToggleDoubleSize)]
+    [InlineData(Keys.Control | Keys.T, ShortcutScope.MainWindow, ShortcutAction.ShowTransition)]
+    [InlineData(Keys.Control | Keys.T, ShortcutScope.PlaylistEditor, ShortcutAction.ShowTransition)]
     [InlineData(Keys.None, ShortcutScope.MainWindow, ShortcutAction.None)]
     [InlineData(Keys.Delete, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
     public void Find_UsesScope(Keys keys, ShortcutScope scope, ShortcutAction expected) =>

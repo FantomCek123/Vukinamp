@@ -15,6 +15,7 @@ using VuknamP.UI.PlaylistWindow;
 using VuknamP.UI.Preferences;
 using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
+using VuknamP.UI.TransitionWindow;
 using VuknamP.UI.Windows;
 
 namespace VuknamP.UI;
@@ -85,6 +86,7 @@ internal sealed class MainForm : Form
     private readonly TrackAdder _adder;
     private readonly PlaylistForm _playlistForm;
     private readonly PreferencesForm _preferencesForm;
+    private readonly TransitionForm _transitionForm;
     private readonly HoverToolTip _toolTip;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
@@ -166,6 +168,7 @@ internal sealed class MainForm : Form
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action), downloadStatus);
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);
+        _transitionForm = new TransitionForm(player, settings);
         ApplyZoom();
 
         var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
@@ -178,6 +181,8 @@ internal sealed class MainForm : Form
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
         _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
+        var transition = new ToolStripMenuItem(WithKey("Transition properties…", ShortcutAction.ShowTransition));
+        transition.Click += (_, _) => ShowTransition();
         var preferences = new ToolStripMenuItem(WithKey("Preferences…", ShortcutAction.ShowPreferences));
         preferences.Click += (_, _) => ShowPreferences();
         var shortcuts = new ToolStripMenuItem(WithKey("Keyboard shortcuts…", ShortcutAction.ShowShortcuts));
@@ -188,8 +193,8 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, clear, new ToolStripSeparator(), _playlistItem, _doubleSizeItem, new ToolStripSeparator(), preferences,
-            shortcuts, new ToolStripSeparator(), exit,
+            add, addUrl, clear, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, new ToolStripSeparator(),
+            preferences, shortcuts, new ToolStripSeparator(), exit,
         ]);
 
         _refreshTimer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMilliseconds };
@@ -262,6 +267,9 @@ internal sealed class MainForm : Form
             case ShortcutAction.ShowPreferences:
                 ShowPreferences();
                 return true;
+            case ShortcutAction.ShowTransition:
+                ShowTransition();
+                return true;
             default:
                 return false;
         }
@@ -278,6 +286,7 @@ internal sealed class MainForm : Form
             _toolTip.Dispose();
             _playlistForm.Dispose();
             _preferencesForm.Dispose();
+            _transitionForm.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }
@@ -618,6 +627,8 @@ internal sealed class MainForm : Form
 
     private void ShowPreferences() => _preferencesForm.Open(this);
 
+    private void ShowTransition() => _transitionForm.Open(this);
+
     private void ShowMenu(Point screen)
     {
         _doubleSizeItem.Checked = _isDoubleSize;
@@ -693,6 +704,9 @@ internal sealed class MainForm : Form
                 break;
             case MainWindowPart.Playlist:
                 TogglePlaylistWindow();
+                break;
+            case MainWindowPart.Transition:
+                ShowTransition();
                 break;
         }
     }
@@ -787,6 +801,9 @@ internal sealed class MainForm : Form
             PositionFraction = _dragging == MainWindowPart.PositionBar
                 ? _dragFraction
                 : snapshot.CanSeek ? SliderGeometry.PositionFraction(snapshot.Position, snapshot.Duration) : null,
+            TransitionWeights = TransitionText.FormatWeights(snapshot, TransitionText.ShortNameLength),
+            TransitionClock = TransitionText.FormatShortClock(snapshot.Transition.Elapsed, snapshot.Transition.Duration),
+            TransitionPaused = snapshot.Transition.IsPaused,
             Shuffle = snapshot.Modes.Shuffle,
             Repeat = snapshot.Modes.Repeat,
             PlaylistVisible = _playlistForm.Visible,

@@ -49,6 +49,12 @@ public static class MainWindowLayout
     /// <summary>Tekst naziva pesme (pokretni natpis) unutar okvira.</summary>
     public static Rectangle TitleText { get; } = new(111, 24, 154, 10);
 
+    /// <summary>
+    /// Displej tranzicije ispod naziva pesme (u Winampu mesto za kbps, kHz i mono/stereo): težine plejlisti i sat
+    /// tranzicije; klik otvara prozor "Transition properties".
+    /// </summary>
+    public static Rectangle Transition { get; } = new(109, 39, 158, 13);
+
     public static Rectangle Volume { get; } = new(107, 57, 68, 13);
 
     public static Size VolumeThumb { get; } = new(14, 11);
@@ -88,6 +94,7 @@ public static class MainWindowLayout
         (CloseButton, MainWindowPart.CloseButton),
         (TitleBar, MainWindowPart.TitleBar),
         (Time, MainWindowPart.Time),
+        (Transition, MainWindowPart.Transition),
         (Volume, MainWindowPart.Volume),
         (Balance, MainWindowPart.Balance),
         (PositionBar, MainWindowPart.PositionBar),

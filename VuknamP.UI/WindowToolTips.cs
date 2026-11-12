@@ -15,6 +15,7 @@ public static class WindowToolTips
         MainWindowPart.MinimizeButton => "Minimize",
         MainWindowPart.CloseButton => "Close",
         MainWindowPart.Time => "Click to switch between elapsed and remaining time",
+        MainWindowPart.Transition => With("Transition: playlist weights and time; click for transition properties", ShortcutAction.ShowTransition),
         MainWindowPart.Volume => WithKeys("Volume (mouse wheel)", "Up / Down"),
         MainWindowPart.Balance => "Balance (left / right speaker)",
         MainWindowPart.PositionBar => WithKeys("Seek: click or drag", "Left / Right"),

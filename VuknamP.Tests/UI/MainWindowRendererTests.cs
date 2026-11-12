@@ -90,6 +90,35 @@ public sealed class MainWindowRendererTests : IDisposable
     }
 
     [Fact]
+    public void Draw_TransitionDisplay_ShowsWeightsAndClock_PausedIsDimmer()
+    {
+        var area = MainWindowLayout.Transition;
+        var left = Rectangle.FromLTRB(area.Left, area.Top, area.Left + (area.Width / 2), area.Bottom);
+        var right = Rectangle.FromLTRB(area.Right - 40, area.Top, area.Right, area.Bottom);
+
+        using var empty = Render(new MainWindowState(), zoom: 1);
+        using var shown = Render(new MainWindowState { TransitionWeights = "Rock 60% / Jazz 40%", TransitionClock = "23/60 min" }, zoom: 1);
+        using var paused = Render(
+            new MainWindowState { TransitionWeights = "Rock 60% / Jazz 40%", TransitionClock = "23/60 min", TransitionPaused = true },
+            zoom: 1);
+
+        Assert.True(BrightestGreen(empty, area) < 120, "Prazan displej nema teksta.");
+        Assert.True(BrightestGreen(shown, left) > 150, "Težine se vide levo.");
+        Assert.True(BrightestGreen(shown, right) > 150, "Sat se vidi desno.");
+        Assert.True(BrightestGreen(paused, area) < BrightestGreen(shown, area), "Pauzirana tranzicija je prigušena.");
+    }
+
+    [Fact]
+    public void Draw_TransitionDisplay_PressedAndLongText_DoesNotThrow()
+    {
+        using var image = Render(
+            new MainWindowState { TransitionWeights = new string('x', 300), TransitionClock = "1:05/2:00 h", PressedPart = MainWindowPart.Transition },
+            zoom: 2);
+
+        Assert.Equal(MainWindowLayout.Size.Width * 2, image.Width);
+    }
+
+    [Fact]
     public void DefaultSkin_UnknownTimeGlyph_Throws()
     {
         using var image = new Bitmap(20, 20);
@@ -106,6 +135,20 @@ public sealed class MainWindowRendererTests : IDisposable
 
         Assert.Equal(0, _skin.MeasureTitle(graphics, string.Empty));
         Assert.True(_skin.MeasureTitle(graphics, "Dugačak naziv pesme") > _skin.MeasureTitle(graphics, "Kratak"));
+    }
+
+    private static int BrightestGreen(Bitmap image, Rectangle area)
+    {
+        var brightest = 0;
+        for (var y = area.Top; y < area.Bottom; y++)
+        {
+            for (var x = area.Left; x < area.Right; x++)
+            {
+                brightest = Math.Max(brightest, image.GetPixel(x, y).G);
+            }
+        }
+
+        return brightest;
     }
 
     private Bitmap Render(MainWindowState state, int zoom)

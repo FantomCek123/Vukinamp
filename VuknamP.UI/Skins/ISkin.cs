@@ -46,6 +46,12 @@ public interface ISkin : IDisposable
     /// <summary>Tekst natpisa sa levom ivicom na <paramref name="x"/>; pozivalac ograničava crtanje na <paramref name="bounds"/>.</summary>
     void DrawTitleText(Graphics graphics, string text, Rectangle bounds, float x);
 
+    /// <summary>
+    /// Displej tranzicije (funkcija koje Winamp nema, pa je skin crta sam): <paramref name="weights"/> levo, skraćen
+    /// kad ne staje, <paramref name="clock"/> desno. Pauzirana tranzicija je prigušena.
+    /// </summary>
+    void DrawTransitionDisplay(Graphics graphics, Rectangle bounds, string weights, string clock, bool isPaused, bool isPressed);
+
     /// <summary>Slajder sa klizačem; <paramref name="fraction"/> je položaj klizača (0 levo, 1 desno).</summary>
     void DrawSlider(Graphics graphics, SkinSlider slider, Rectangle track, Rectangle thumb, double fraction, bool isPressed);
 

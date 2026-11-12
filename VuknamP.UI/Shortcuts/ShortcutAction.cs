@@ -19,6 +19,7 @@ public enum ShortcutAction
     ToggleDoubleSize,
     ShowShortcuts,
     ShowPreferences,
+    ShowTransition,
     Enqueue,
     PlayNext,
     NextPlaylist,

@@ -27,6 +27,13 @@ public static class MainWindowRenderer
         skin.DrawStatus(graphics, state.Status, MainWindowLayout.StatusIndicator);
         DrawTime(graphics, skin, state.Time);
         DrawTitle(graphics, skin, state.Title, state.TitleOffset);
+        skin.DrawTransitionDisplay(
+            graphics,
+            MainWindowLayout.Transition,
+            state.TransitionWeights,
+            state.TransitionClock,
+            state.TransitionPaused,
+            state.PressedPart == MainWindowPart.Transition);
 
         skin.DrawSlider(
             graphics,

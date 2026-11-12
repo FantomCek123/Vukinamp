@@ -20,12 +20,14 @@ public static class ShortcutCatalog
         new(Keys.Alt | Keys.E, "Alt+E", "Playlist editor", "Shows or hides the playlist editor.", ShortcutScope.Everywhere, ShortcutAction.TogglePlaylistEditor),
         new(Keys.Control | Keys.D, "Ctrl+D", "Double size", "Switches both windows between normal and double size.", ShortcutScope.Everywhere, ShortcutAction.ToggleDoubleSize),
         new(Keys.Control | Keys.P, "Ctrl+P", "Preferences", "Opens the preferences: every setting, page by page, and this list.", ShortcutScope.Everywhere, ShortcutAction.ShowPreferences),
+        new(Keys.Control | Keys.T, "Ctrl+T", "Transition properties", "Opens the transition window: playlist weights over time, reset, pause, skip, and the transition settings.", ShortcutScope.Everywhere, ShortcutAction.ShowTransition),
         new(Keys.F1, "F1", "Keyboard shortcuts", "Shows this list.", ShortcutScope.Everywhere, ShortcutAction.ShowShortcuts),
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
         new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeDown),
         new(Keys.None, "Mouse wheel", "Volume", "Changes the volume by 5% per step.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Click the time", "Elapsed / remaining", "Switches the display between elapsed and remaining time.", ShortcutScope.MainWindow, ShortcutAction.None),
+        new(Keys.None, "Click the transition display", "Transition properties", "The line below the track title shows the playlist weights and the transition time; a click opens the transition window.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Drop files", "Play files", "Files, folders or YouTube links dropped on the main window are added to the playlist and played at once.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Drag a window", "Snap and dock", "Windows snap to each other and to the screen edges; docked windows move together.", ShortcutScope.MainWindow, ShortcutAction.None),
 

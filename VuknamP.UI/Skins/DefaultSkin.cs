@@ -24,6 +24,9 @@ public sealed class DefaultSkin : ISkin
     private const int TextInset = 2;
     private const int ScrollThumbGripInset = 2;
 
+    // Razmak između težina i sata na displeju tranzicije.
+    private const int TransitionGap = 4;
+
     // Najšira mera za tekst koji se ne prelama (natpis može biti duži od prostora).
     private const float UnboundedTextWidth = 10_000f;
 
@@ -70,6 +73,7 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color LcdText = Color.FromArgb(0x00, 0xE6, 0x5C);
     private static readonly Color LcdDim = Color.FromArgb(0x00, 0x7A, 0x32);
     private static readonly Color LcdGhost = Color.FromArgb(0x07, 0x17, 0x0D);
+    private static readonly Color LcdPressed = Color.FromArgb(0x0A, 0x22, 0x14);
     private static readonly Color TitleActiveTop = Color.FromArgb(0x3A, 0x48, 0x82);
     private static readonly Color TitleActiveBottom = Color.FromArgb(0x1A, 0x20, 0x44);
     private static readonly Color TitleInactiveTop = Color.FromArgb(0x3C, 0x3D, 0x46);
@@ -309,6 +313,33 @@ public sealed class DefaultSkin : ISkin
 
         using var brush = new SolidBrush(LcdText);
         graphics.DrawString(text, _titleFont, brush, new RectangleF(x, bounds.Y, UnboundedTextWidth, bounds.Height), _lineFormat);
+    }
+
+    public void DrawTransitionDisplay(Graphics graphics, Rectangle bounds, string weights, string clock, bool isPaused, bool isPressed)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+        ArgumentNullException.ThrowIfNull(weights);
+        ArgumentNullException.ThrowIfNull(clock);
+
+        // Pritisnut displej svetli, kao dugme; pauzirana tranzicija je prigušena.
+        Fill(graphics, isPressed ? LcdPressed : Lcd, bounds);
+        Bevel(graphics, bounds, WindowDark, WindowLight);
+
+        var text = Rectangle.Inflate(bounds, -TextInset, 0);
+        var color = isPaused ? LcdDim : LcdText;
+        using var brush = new SolidBrush(color);
+
+        var clockWidth = clock.Length == 0 ? 0 : (int)Math.Ceiling(graphics.MeasureString(clock, _titleFont, PointF.Empty, _lineFormat).Width);
+        if (clockWidth > 0)
+        {
+            graphics.DrawString(clock, _titleFont, brush, text, _listRightFormat);
+        }
+
+        var weightsArea = Rectangle.FromLTRB(text.Left, text.Top, text.Right - clockWidth - (clockWidth > 0 ? TransitionGap : 0), text.Bottom);
+        if (weights.Length > 0 && weightsArea.Width > 0)
+        {
+            graphics.DrawString(weights, _titleFont, brush, weightsArea, _listLeftFormat);
+        }
     }
 
     public void DrawSlider(Graphics graphics, SkinSlider slider, Rectangle track, Rectangle thumb, double fraction, bool isPressed)
