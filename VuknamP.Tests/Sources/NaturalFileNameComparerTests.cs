@@ -56,4 +56,12 @@ public sealed class NaturalFileNameComparerTests
 
         Assert.Equal(["1 - a.mp3", "2 - b.mp3", "3 - c.mp3", "10 - j.mp3", "11 - k.mp3"], names);
     }
+
+    [Fact]
+    public void OrderPaths_ByFileNameLikeExplorer_SkipsBlank()
+    {
+        var ordered = Comparer.OrderPaths([@"C:\B\10 x.mp3", " ", @"C:\A\9 y.mp3", @"D:\Album"]);
+
+        Assert.Equal([@"C:\A\9 y.mp3", @"C:\B\10 x.mp3", @"D:\Album"], ordered);
+    }
 }

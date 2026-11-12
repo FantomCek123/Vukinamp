@@ -24,6 +24,19 @@ public sealed class NaturalFileNameComparer : IComparer<string>
         return result != 0 ? result : Compare(Path.GetExtension(left), Path.GetExtension(right));
     }
 
+    /// <summary>
+    /// Putanje poređane kao u Exploreru (prevučeni fajlovi i folderi, izbor u dijalogu): po imenu bez ekstenzije, pa po
+    /// ekstenziji. Prazne se izostavljaju.
+    /// </summary>
+    public IReadOnlyList<string> OrderPaths(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var ordered = paths.Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
+        ordered.Sort(CompareFileNames);
+        return ordered;
+    }
+
     public int Compare(string? x, string? y)
     {
         if (ReferenceEquals(x, y))

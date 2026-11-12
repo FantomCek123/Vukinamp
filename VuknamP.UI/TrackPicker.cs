@@ -1,3 +1,4 @@
+using VuknamP.Core.Importing;
 using VuknamP.Core.Media;
 using VuknamP.Core.Tracks;
 using VuknamP.Sources.Folders;
@@ -7,6 +8,7 @@ namespace VuknamP.UI;
 /// <summary>
 /// Pesme za dodavanje: dijalog "Add" (jedno dugme za fajlove i foldere) i prevučene putanje. Izabrani fajlovi se
 /// dodaju kao fajlovi, a izabran folder kao folder (pesme direktno u njemu, bez podfoldera, poređane kao u Exploreru).
+/// Pesme pronalazi <see cref="ITrackImporter"/> (lanac uvoznika iz composition root-a).
 /// </summary>
 internal static class TrackPicker
 {
@@ -27,7 +29,7 @@ internal static class TrackPicker
     /// izabrani fajlovi ga zamene, a ako korisnik samo uđe u folder i klikne Open, dijalog vrati to nepostojeće ime u
     /// tom folderu i dodaje se ceo folder.
     /// </summary>
-    public static async Task<IReadOnlyList<Track>> PickAsync(IWin32Window owner)
+    public static async Task<IReadOnlyList<Track>> PickAsync(IWin32Window owner, ITrackImporter importer)
     {
         string[] selected;
         using (var dialog = new OpenFileDialog
@@ -52,24 +54,32 @@ internal static class TrackPicker
         var files = selected.Where(File.Exists).ToList();
         if (files.Count > 0)
         {
-            return await ImportAsync(owner, files);
+            return await ImportAsync(owner, importer, files);
         }
 
         var folder = selected
             .Select(path => Directory.Exists(path) ? path : Path.GetDirectoryName(path))
             .FirstOrDefault(path => path is not null && Directory.Exists(path));
 
-        return folder is null ? [] : await ImportAsync(owner, [folder]);
+        return folder is null ? [] : await ImportAsync(owner, importer, [folder]);
     }
 
-    /// <summary>Pesme iz prevučenih fajlova i foldera; poruka samo kad folder ne može da se pročita ili nema pesama.</summary>
-    public static async Task<IReadOnlyList<Track>> ImportAsync(IWin32Window owner, IReadOnlyList<string> paths)
+    /// <summary>
+    /// Pesme iz prevučenih fajlova i foldera, po redosledu imena kao u Exploreru. Poruka samo kad folder ne može da se
+    /// pročita ili nema pesama; nepodržani i nestali fajlovi se preskaču bez poruke.
+    /// </summary>
+    public static async Task<IReadOnlyList<Track>> ImportAsync(IWin32Window owner, ITrackImporter importer, IReadOnlyList<string> paths)
     {
-        var result = await PathTrackImporter.ImportAsync(paths);
+        var result = await importer.ImportAsync(NaturalFileNameComparer.Instance.OrderPaths(paths));
 
-        if (result.UnreadableFolders.Count > 0)
+        var unreadable = result.Issues
+            .Where(issue => issue.Problem == TrackImportProblem.Unreadable)
+            .Select(issue => issue.Source)
+            .ToList();
+
+        if (unreadable.Count > 0)
         {
-            ShowWarning(owner, FolderErrorText + string.Join(Environment.NewLine, result.UnreadableFolders));
+            ShowWarning(owner, FolderErrorText + string.Join(Environment.NewLine, unreadable));
         }
         else if (result.Tracks.Count == 0)
         {

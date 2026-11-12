@@ -63,6 +63,26 @@ public sealed partial class TrackMetadataLoader : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Stavlja u red samo pesme za koje se metapodaci još ne znaju (pri vraćanju sesije). Merilo je trajanje: M3U
+    /// plejlista programa ga čuva u #EXTINF za svaku pročitanu pesmu (i bez tagova), pa nepoznato trajanje znači da
+    /// pesma nikad nije pročitana, npr. program je zatvoren pre nego što su stigli podaci.
+    /// </summary>
+    public void EnqueueMissing(IEnumerable<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        Enqueue(tracks.Where(IsMissing));
+    }
+
+    /// <summary>Da li pesmi nedostaju metapodaci koje čitač daje (vidi <see cref="EnqueueMissing"/>).</summary>
+    public static bool IsMissing(Track track)
+    {
+        ArgumentNullException.ThrowIfNull(track);
+
+        return track.Duration is null;
+    }
+
     /// <summary>Čeka da red bude prazan i da poslednja grupa bude poslata (testovi).</summary>
     public async Task WhenIdleAsync(CancellationToken cancellationToken = default)
     {

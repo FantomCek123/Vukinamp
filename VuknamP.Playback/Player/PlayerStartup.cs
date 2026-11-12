@@ -1,3 +1,4 @@
+using VuknamP.Core.Tracks;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Session;
 
@@ -25,5 +26,36 @@ public sealed record PlayerStartup(PlaylistSet Playlists, PlaybackSessionState S
             : session.Playlists;
 
         return new PlayerStartup(playlists, session.State);
+    }
+
+    /// <summary>
+    /// Pesme koje plejer zna pri pokretanju, svaka jednom: iz plejlisti (po redosledu tranzicije), pa iz queue-a koje
+    /// nema ni u jednoj plejlisti. Pesma iz plejliste ima prednost, jer nosi metapodatke iz M3U, a sesija pamti samo
+    /// lokaciju. Poslednja puštena pesma (ako je među njima) je prva, da se njen naslov prvi učita.
+    /// </summary>
+    public IReadOnlyList<Track> GetKnownTracks()
+    {
+        var seen = new HashSet<TrackId>();
+        var tracks = new List<Track>();
+        foreach (var track in Playlists.Playlists.SelectMany(playlist => playlist.Tracks).Concat(Session.Selection.Queue.Tracks))
+        {
+            if (seen.Add(track.Id))
+            {
+                tracks.Add(track);
+            }
+        }
+
+        if (Session.Selection.History.Current is { } current)
+        {
+            var index = tracks.FindIndex(track => track.Id == current.Id);
+            if (index > 0)
+            {
+                var latest = tracks[index];
+                tracks.RemoveAt(index);
+                tracks.Insert(0, latest);
+            }
+        }
+
+        return tracks;
     }
 }

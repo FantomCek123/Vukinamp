@@ -13,6 +13,7 @@ using VuknamP.Playback.Player;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Sources.Importing;
 using VuknamP.Sources.Metadata;
 using VuknamP.Sources.Resolving;
 using VuknamP.UI.Settings;
@@ -89,12 +90,17 @@ internal static class Program
         saver.Start();
 
         // Metapodaci dodatih pesama (naslov, izvođač, trajanje) stižu u pozadini i idu plejeru kao izmena pesama.
+        // Pri pokretanju se čitaju samo pesme koje ih još nemaju (ostale ih nose iz M3U plejlisti programa).
         var metadata = new TrackMetadataLoader(TagLibMetadataReader.Instance, player.UpdateTracks);
+        metadata.EnqueueMissing(startup.GetKnownTracks());
+
+        // Izvori pesama; YouTube (korak 23) je nov član lanca.
+        var importer = new TrackImporterChain([LocalPathTrackImporter.Instance]);
 
         using var skin = new DefaultSkin();
         try
         {
-            mainForm = new MainForm(player, settings, skin, metadata, startup.Session.Windows);
+            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows);
             using (mainForm)
             {
                 Application.Run(mainForm);

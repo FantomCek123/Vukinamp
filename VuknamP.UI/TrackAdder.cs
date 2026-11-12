@@ -1,3 +1,4 @@
+using VuknamP.Core.Importing;
 using VuknamP.Core.Playlists;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
@@ -10,7 +11,7 @@ namespace VuknamP.UI;
 /// što svira (ako ništa ne svira, puštanje kreće); prevučene u glavni prozor puštaju se odmah. Metapodaci (naslov,
 /// izvođač, trajanje) se učitavaju u pozadini, posle dodavanja.
 /// </summary>
-internal sealed class TrackAdder(IPlayer player, TrackMetadataLoader metadata, Func<PlaylistId?> getTarget)
+internal sealed class TrackAdder(IPlayer player, ITrackImporter importer, TrackMetadataLoader metadata, Func<PlaylistId?> getTarget)
 {
     private bool _isPicking;
 
@@ -27,7 +28,7 @@ internal sealed class TrackAdder(IPlayer player, TrackMetadataLoader metadata, F
         _isPicking = true;
         try
         {
-            AddToPlaylist(await TrackPicker.PickAsync(owner), playlistId: null, insertIndex: null);
+            AddToPlaylist(await TrackPicker.PickAsync(owner, importer), playlistId: null, insertIndex: null);
         }
         finally
         {
@@ -40,7 +41,7 @@ internal sealed class TrackAdder(IPlayer player, TrackMetadataLoader metadata, F
     {
         ArgumentNullException.ThrowIfNull(owner);
 
-        AddToPlaylist(await TrackPicker.ImportAsync(owner, paths), playlistId, insertIndex);
+        AddToPlaylist(await TrackPicker.ImportAsync(owner, importer, paths), playlistId, insertIndex);
     }
 
     /// <summary>Prevučeno u glavni prozor: pesme se dodaju u izabranu plejlistu, a prva odmah svira.</summary>
@@ -48,7 +49,7 @@ internal sealed class TrackAdder(IPlayer player, TrackMetadataLoader metadata, F
     {
         ArgumentNullException.ThrowIfNull(owner);
 
-        var tracks = await TrackPicker.ImportAsync(owner, paths);
+        var tracks = await TrackPicker.ImportAsync(owner, importer, paths);
         if (AddToPlaylist(tracks, playlistId: null, insertIndex: null, startIfStopped: false) is { } target)
         {
             player.PlayTrack(tracks[0], target);
@@ -60,7 +61,7 @@ internal sealed class TrackAdder(IPlayer player, TrackMetadataLoader metadata, F
     {
         ArgumentNullException.ThrowIfNull(owner);
 
-        var tracks = await TrackPicker.ImportAsync(owner, paths);
+        var tracks = await TrackPicker.ImportAsync(owner, importer, paths);
         foreach (var track in tracks)
         {
             player.Enqueue(track);

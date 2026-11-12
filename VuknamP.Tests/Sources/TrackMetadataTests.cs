@@ -108,6 +108,23 @@ public sealed class TrackMetadataTests : IDisposable
         Assert.All(batches, count => Assert.InRange(count, 1, TrackMetadataLoader.MaxBatchSize));
     }
 
+    [Fact]
+    public async Task Loader_EnqueueMissing_ReadsOnlyTracksWithoutDuration()
+    {
+        var reader = new FakeReader(_ => new TrackMetadata { Title = "T", Duration = TimeSpan.FromMinutes(1) });
+        await using var loader = new TrackMetadataLoader(reader, _ => { });
+        var known = Song("known") with { Title = "From M3U", Duration = TimeSpan.FromMinutes(3) };
+        var untagged = Song("untagged") with { Duration = TimeSpan.FromMinutes(2) };
+        var missing = Song("missing") with { Title = "Title only" };
+
+        loader.EnqueueMissing([known, untagged, missing]);
+        await loader.WhenIdleAsync();
+
+        Assert.Equal([((LocalFileLocation)missing.Location).Path], reader.Reads);
+        Assert.False(TrackMetadataLoader.IsMissing(untagged));
+        Assert.True(TrackMetadataLoader.IsMissing(missing));
+    }
+
     private sealed class FakeReader(Func<string, TrackMetadata?> read) : ITrackMetadataReader
     {
         public ConcurrentQueue<string> Reads { get; } = new();

@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Text;
+using VuknamP.Core.Importing;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Session;
@@ -112,12 +113,20 @@ internal sealed class MainForm : Form
     private string? _notice;
     private TimeSpan _noticeUntil;
 
+    /// <param name="importer">Pronalazi pesme u dodatim i prevučenim fajlovima i folderima.</param>
     /// <param name="windows">Zapamćen raspored prozora (npr. otvoren prozor plejliste).</param>
-    public MainForm(IPlayer player, ISettings settings, ISkin skin, TrackMetadataLoader metadata, WindowLayout windows)
+    public MainForm(
+        IPlayer player,
+        ISettings settings,
+        ISkin skin,
+        ITrackImporter importer,
+        TrackMetadataLoader metadata,
+        WindowLayout windows)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(skin);
+        ArgumentNullException.ThrowIfNull(importer);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(windows);
 
@@ -139,7 +148,7 @@ internal sealed class MainForm : Form
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
-        _adder = new TrackAdder(player, metadata, () => _playlistForm?.TargetPlaylistId);
+        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId);
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action));
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);

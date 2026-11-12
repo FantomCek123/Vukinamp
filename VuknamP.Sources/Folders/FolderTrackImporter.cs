@@ -9,8 +9,8 @@ namespace VuknamP.Sources.Folders;
 /// </summary>
 /// <remarks>
 /// Čitanje foldera ide u pozadini (mrežni disk ume da bude spor) i može da se prekine. Skriveni i sistemski fajlovi
-/// i fajlovi bez prava pristupa se preskaču. Metapodaci (naslov, izvođač, trajanje) dolaze u koraku 21, kada uvoz
-/// postaje <c>ITrackImporter</c>.
+/// i fajlovi bez prava pristupa se preskaču. Pesme nemaju metapodatke; njih posle dodavanja čita
+/// <c>TrackMetadataLoader</c>. Zajednički ulaz za fajlove i foldere je <c>LocalPathTrackImporter</c>.
 /// </remarks>
 public static class FolderTrackImporter
 {
@@ -28,17 +28,16 @@ public static class FolderTrackImporter
     /// <exception cref="UnauthorizedAccessException">Folder ne sme da se čita.</exception>
     public static Task<IReadOnlyList<Track>> ImportAsync(string folderPath, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
-        if (!Path.IsPathFullyQualified(folderPath))
-        {
-            throw new ArgumentException($"Putanja foldera '{folderPath}' nije puna.", nameof(folderPath));
-        }
+        ValidatePath(folderPath);
 
         return Task.Run(() => Import(folderPath, cancellationToken), cancellationToken);
     }
 
-    private static IReadOnlyList<Track> Import(string folderPath, CancellationToken cancellationToken)
+    /// <summary>Isto kao <see cref="ImportAsync"/>, ali na niti pozivaoca (pozivalac je već u pozadini).</summary>
+    internal static IReadOnlyList<Track> Import(string folderPath, CancellationToken cancellationToken)
     {
+        ValidatePath(folderPath);
+
         if (!Directory.Exists(folderPath))
         {
             throw new DirectoryNotFoundException($"Folder '{folderPath}' ne postoji.");
@@ -57,5 +56,14 @@ public static class FolderTrackImporter
 
         files.Sort(NaturalFileNameComparer.Instance.CompareFileNames);
         return [.. files.Select(path => new Track(LocalFileLocation.FromPath(path)))];
+    }
+
+    private static void ValidatePath(string folderPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
+        if (!Path.IsPathFullyQualified(folderPath))
+        {
+            throw new ArgumentException($"Putanja foldera '{folderPath}' nije puna.", nameof(folderPath));
+        }
     }
 }
