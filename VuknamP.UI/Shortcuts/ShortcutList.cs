@@ -10,6 +10,8 @@ internal static class ShortcutList
     private const string NameColumn = "Action";
     private const string DescriptionColumn = "What it does";
 
+    private const int ColumnCount = 3;
+
     // Udeo širine spiska za taster i naziv; opis dobija ostatak.
     private const double KeyColumnShare = 0.25;
     private const double NameColumnShare = 0.2;
@@ -53,6 +55,12 @@ internal static class ShortcutList
     // Kolone prate širinu spiska, pa nema vodoravnog klizača; presečen opis se vidi u opisu koji iskače.
     private static void FitColumns(ListView list)
     {
+        // Spisak koji se zatvara prvo izgubi kolone, pa tek onda javi promenu veličine; tada nema šta da se uklapa.
+        if (list.IsDisposed || list.Disposing || list.Columns.Count < ColumnCount)
+        {
+            return;
+        }
+
         var width = Math.Max(0, list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
         var key = (int)(width * KeyColumnShare);
         var name = (int)(width * NameColumnShare);

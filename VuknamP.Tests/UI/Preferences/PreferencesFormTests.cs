@@ -52,6 +52,27 @@ public sealed class PreferencesFormTests
         });
     }
 
+    // Napuštanje strane prečica je rušilo program: spisak koji se zatvara javi promenu veličine kad kolona više nema.
+    [Fact]
+    public void LeavingShortcutsPage_DoesNotThrow()
+    {
+        RunOnSta(() =>
+        {
+            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
+            using var settings = new SettingsServiceScope(catalog);
+            using var form = new PreferencesForm(settings.Service) { Location = new Point(OffScreen, OffScreen) };
+            form.Show();
+
+            foreach (var page in form.Pages.Where(page => page.HasSettings))
+            {
+                Assert.True(form.SelectPage(PreferencesPages.ShortcutsId));
+                System.Windows.Forms.Application.DoEvents();
+                Assert.True(form.SelectPage(page.Id));
+                System.Windows.Forms.Application.DoEvents();
+            }
+        });
+    }
+
     private static void RunOnSta(Action action)
     {
         ExceptionDispatchInfo? failure = null;
@@ -59,6 +80,10 @@ public sealed class PreferencesFormTests
         {
             try
             {
+                // Izuzetak u obradi poruke prozora izlazi napolje i obara test, umesto da ga WinForms proguta.
+                System.Windows.Forms.Application.SetUnhandledExceptionMode(
+                    System.Windows.Forms.UnhandledExceptionMode.ThrowException,
+                    threadScope: true);
                 action();
             }
             catch (Exception exception)
