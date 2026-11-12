@@ -1,13 +1,15 @@
+using Microsoft.Win32;
 using VuknamP.Audio.Engine;
 using VuknamP.Audio.Loudness;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Loudness;
 using VuknamP.Infrastructure.Paths;
+using VuknamP.Infrastructure.Playlists.M3u;
+using VuknamP.Infrastructure.Session;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Picking;
 using VuknamP.Playback.Player;
-using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
@@ -21,7 +23,11 @@ namespace VuknamP.UI;
 /// <summary>Composition root: ovde se sve povezuje. Ostatak UI-ja vidi samo <see cref="IPlayer"/>.</summary>
 internal static class Program
 {
+    /// <summary>Ime plejliste koja se pravi kad sesija nema nijednu (prvo pokretanje).</summary>
     private const string DefaultPlaylistName = "Playlist";
+
+    /// <summary>Koliko se najviše čeka upis sesije kad se Windows gasi ili se korisnik odjavljuje.</summary>
+    private static readonly TimeSpan SessionEndingSaveTimeout = TimeSpan.FromSeconds(3);
 
     [STAThread]
     private static void Main()
@@ -32,9 +38,14 @@ internal static class Program
         var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(catalog, new JsonSettingsStore(paths.SettingsFile, catalog));
         var loudness = new LoudnessService(LoudnessAnalyzer.Instance, paths.LoudnessCacheFile);
+        using var sessionState = new JsonSessionStore(paths.SessionFile, SessionLocationCodecs.CreateDefault());
+        using var sessionStore = new SessionSnapshotStore(
+            sessionState,
+            new SessionPlaylistStore(paths.PlaylistsDirectory, M3uLocationCodecs.CreateDefault()));
 
         // Pre UI konteksta: čekanje na UI niti bez petlje poruka bi inače moglo da se zaglavi.
-        Task.WaitAll(settings.LoadAsync(), loudness.LoadAsync());
+        var sessionLoad = sessionStore.LoadAsync();
+        Task.WaitAll(settings.LoadAsync(), loudness.LoadAsync(), sessionLoad);
 
         var uiContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(uiContext);
@@ -44,8 +55,8 @@ internal static class Program
             new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(), SequentialTrackOrderPolicy.Instance));
         var resolver = new MediaResolverChain([LocalFileMediaResolver.Instance]);
 
-        // Vraćanje sesije (otvorene plejliste, stanje) je korak 20; do tada plejer kreće sa jednom praznom plejlistom.
-        var startup = new PlayerStartup(new PlaylistSet([Playlist.Create(DefaultPlaylistName)]), PlaybackSessionState.Initial);
+        // Plejer nastavlja tamo gde je stao: plejliste, queue, istorija, ciklusi, tranzicija, Shuffle i Repeat.
+        var startup = PlayerStartup.FromSession(sessionLoad.Result.Snapshot, DefaultPlaylistName);
         var player = new PlayerController(
             engine,
             resolver,
@@ -55,6 +66,22 @@ internal static class Program
             startup,
             uiContext,
             loudness: loudness);
+
+        // Periodično čuvanje (pad programa ne briše sesiju); interval je podešavanje i menja se odmah.
+        var saver = new PeriodicSessionSaver(sessionStore, player.GetSessionSnapshot, TimeProvider.System, settings.GetSessionSaveOptions());
+        void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+        {
+            if (e.Affects(SessionSaveIntervalSetting.Instance))
+            {
+                saver.UpdateOptions(settings.GetSessionSaveOptions());
+            }
+        }
+
+        void OnSessionEnding(object? sender, SessionEndingEventArgs e) => SaveBeforeSessionEnds(saver);
+
+        settings.Changed += OnSettingsChanged;
+        SystemEvents.SessionEnding += OnSessionEnding;
+        saver.Start();
 
         // Metapodaci dodatih pesama (naslov, izvođač, trajanje) stižu u pozadini i idu plejeru kao izmena pesama.
         var metadata = new TrackMetadataLoader(TagLibMetadataReader.Instance, player.UpdateTracks);
@@ -69,11 +96,33 @@ internal static class Program
         {
             // Gašenje bez UI konteksta: petlja poruka je završena, a nastavci ne smeju da čekaju na nju.
             SynchronizationContext.SetSynchronizationContext(null);
+            SystemEvents.SessionEnding -= OnSessionEnding;
+            settings.Changed -= OnSettingsChanged;
             metadata.DisposeAsync().AsTask().GetAwaiter().GetResult();
             player.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+            // Poslednji upis posle zaustavljanja kontrolera (stanje se više ne menja), dok je pesma još u engine-u (pozicija).
+            saver.DisposeAsync().AsTask().GetAwaiter().GetResult();
             loudness.DisposeAsync().AsTask().GetAwaiter().GetResult();
             engine.Dispose();
             settings.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    // Windows posle odgovora na ovo obaveštenje može da ugasi program bez izlaska iz petlje poruka.
+    private static void SaveBeforeSessionEnds(PeriodicSessionSaver saver)
+    {
+        try
+        {
+            saver.SaveNowAsync().Wait(SessionEndingSaveTimeout);
+        }
+        catch (AggregateException)
+        {
+            // Neuspeo upis ne sme da zadrži gašenje Windowsa; ostaje poslednji periodični upis.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Program se već gasi i poslednji upis je u toku.
         }
     }
 }

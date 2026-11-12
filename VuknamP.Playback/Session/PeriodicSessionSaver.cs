@@ -4,13 +4,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace VuknamP.Playback.Session;
 
 /// <summary>
-/// Periodično čuva stanje sesije (podrazumevano na 30 s), ne samo pri izlasku, pa pad programa ne briše
-/// sesiju ni tranziciju. Stanje se upisuje samo ako se promenilo od poslednjeg uspešnog upisa.
+/// Periodično čuva sesiju (stanje i plejliste; podrazumevano na 30 s), ne samo pri izlasku, pa pad programa ne briše
+/// sesiju ni tranziciju. Snimak se upisuje samo ako se promenio od poslednjeg uspešnog upisa.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Snimak stanja (<c>snapshot</c>) se poziva sa niti tajmera, pa mora biti bezbedan za čitanje sa druge niti:
 /// kontroler drži poslednje nepromenljivo stanje u polju koje se samo zamenjuje (npr. <see cref="Volatile"/>).
+/// Plejliste i stanje moraju biti iz istog trenutka, pa ih snimak daje zajedno.
 /// </para>
 /// <para>
 /// Upisi se ne preklapaju. Ako je prethodni upis još u toku kad tajmer otkuca, taj otkucaj se preskače.
@@ -20,15 +21,15 @@ namespace VuknamP.Playback.Session;
 /// </remarks>
 public sealed partial class PeriodicSessionSaver : IAsyncDisposable
 {
-    private readonly ISessionStore _store;
-    private readonly Func<PlaybackSessionState> _snapshot;
+    private readonly ISessionSnapshotStore _store;
+    private readonly Func<SessionSnapshot> _snapshot;
     private readonly ILogger _logger;
     private readonly ITimer _timer;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Lock _timerLock = new();
 
     private SessionSaveOptions _options;
-    private PlaybackSessionState? _lastSaved;
+    private SessionSnapshot? _lastSaved;
     private bool _isStarted;
     private int _isDisposed;
 
@@ -39,11 +40,11 @@ public sealed partial class PeriodicSessionSaver : IAsyncDisposable
     /// <param name="lastSaved">Stanje za koje se zna da je već zapisano (npr. upravo učitano), da se ne upisuje ponovo.</param>
     /// <param name="logger">Log za neuspele upise.</param>
     public PeriodicSessionSaver(
-        ISessionStore store,
-        Func<PlaybackSessionState> snapshot,
+        ISessionSnapshotStore store,
+        Func<SessionSnapshot> snapshot,
         TimeProvider timeProvider,
         SessionSaveOptions options,
-        PlaybackSessionState? lastSaved = null,
+        SessionSnapshot? lastSaved = null,
         ILogger<PeriodicSessionSaver>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(store);

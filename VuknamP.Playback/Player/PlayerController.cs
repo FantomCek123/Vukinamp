@@ -201,18 +201,16 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     /// Stanje za čuvanje sesije (<see cref="PeriodicSessionSaver"/>); bezbedno sa bilo koje niti.
     /// Sat tranzicije i pozicija u pesmi su sveži.
     /// </summary>
-    public PlaybackSessionState GetSessionState()
+    public PlaybackSessionState GetSessionState() => BuildSessionState(_published);
+
+    /// <summary>
+    /// Cela sesija za čuvanje (<see cref="PeriodicSessionSaver"/>): plejliste sa pesmama i stanje, iz istog objavljenog
+    /// stanja, pa se uvek slažu. Bezbedno sa bilo koje niti.
+    /// </summary>
+    public SessionSnapshot GetSessionSnapshot()
     {
         var state = _published;
-
-        return new PlaybackSessionState
-        {
-            Playlists = state.PlaylistFiles,
-            Transition = new TransitionClockState { Elapsed = GetClockElapsed(state), IsPaused = state.ClockPaused },
-            Modes = state.Modes,
-            Selection = state.Selection,
-            ResumePosition = state.EngineTrack?.Position ?? state.ResumePosition,
-        };
+        return new SessionSnapshot(state.Playlists, BuildSessionState(state));
     }
 
     public void Play() => Post(nameof(Play), PlayCore);
@@ -1377,6 +1375,16 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _published = BuildPublishedState();
         Raise(() => StateChanged?.Invoke(this, EventArgs.Empty));
     }
+
+    private PlaybackSessionState BuildSessionState(PublishedState state) =>
+        new()
+        {
+            Playlists = state.PlaylistFiles,
+            Transition = new TransitionClockState { Elapsed = GetClockElapsed(state), IsPaused = state.ClockPaused },
+            Modes = state.Modes,
+            Selection = state.Selection,
+            ResumePosition = state.EngineTrack?.Position ?? state.ResumePosition,
+        };
 
     private PublishedState BuildPublishedState()
     {

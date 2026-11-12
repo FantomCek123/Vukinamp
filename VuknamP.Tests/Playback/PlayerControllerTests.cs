@@ -961,6 +961,52 @@ public sealed class PlayerControllerTests
     }
 
     [Fact]
+    public async Task GetSessionSnapshot_HasPlaylistsAndStateFromSameMoment()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+        fixture.Controller.AddTracks(playlist.Id, Songs("n", 2));
+        await fixture.SettleAsync();
+
+        var snapshot = fixture.Controller.GetSessionSnapshot();
+
+        Assert.Same(fixture.Controller.Snapshot.Playlists, snapshot.Playlists);
+        Assert.Equal(5, snapshot.Playlists[0].Count);
+        Assert.Equal(fixture.Controller.GetSessionState(), snapshot.State);
+    }
+
+    [Fact]
+    public async Task GetSessionSnapshot_Unchanged_IsEqual()
+    {
+        await using var fixture = new Fixture(PlaylistOf("p", 3));
+
+        Assert.Equal(fixture.Controller.GetSessionSnapshot(), fixture.Controller.GetSessionSnapshot());
+    }
+
+    [Fact]
+    public void FromSession_WithoutPlaylists_CreatesOneEmptyPlaylist()
+    {
+        var session = new SessionSnapshot(PlaylistSet.Empty, PlaybackSessionState.Initial with { ResumePosition = TimeSpan.FromSeconds(5) });
+
+        var startup = PlayerStartup.FromSession(session, "Playlist");
+
+        var playlist = Assert.Single(startup.Playlists.Playlists);
+        Assert.Equal("Playlist", playlist.Name);
+        Assert.True(playlist.IsEmpty);
+        Assert.Same(session.State, startup.Session);
+    }
+
+    [Fact]
+    public void FromSession_WithPlaylists_KeepsThem()
+    {
+        var playlists = new PlaylistSet([PlaylistOf("p", 2)]);
+
+        var startup = PlayerStartup.FromSession(new SessionSnapshot(playlists, PlaybackSessionState.Initial), "Playlist");
+
+        Assert.Same(playlists, startup.Playlists);
+    }
+
+    [Fact]
     public async Task StateChanged_IsRaisedOnEventContext()
     {
         var context = new RecordingSynchronizationContext();

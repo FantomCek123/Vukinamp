@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Session;
 
 namespace VuknamP.Tests.Playback;
@@ -9,16 +10,16 @@ public sealed class PeriodicSessionSaverTests
     private static readonly TimeSpan JustBefore = Interval - TimeSpan.FromSeconds(1);
 
     /// <summary>Store u memoriji; <see cref="OnSave"/> može da baci izuzetak ili da zadrži upis.</summary>
-    private sealed class FakeStore : ISessionStore
+    private sealed class FakeStore : ISessionSnapshotStore
     {
-        public List<PlaybackSessionState> Saved { get; } = [];
+        public List<SessionSnapshot> Saved { get; } = [];
 
-        public Func<PlaybackSessionState, Task>? OnSave { get; set; }
+        public Func<SessionSnapshot, Task>? OnSave { get; set; }
 
-        public Task<SessionLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SessionLoadResult(PlaybackSessionState.Initial, SessionLoadSource.Initial, []));
+        public Task<SessionSnapshotLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SessionSnapshotLoadResult(SessionSnapshot.Initial, SessionLoadSource.Initial, []));
 
-        public async Task SaveAsync(PlaybackSessionState state, CancellationToken cancellationToken = default)
+        public async Task SaveAsync(SessionSnapshot state, CancellationToken cancellationToken = default)
         {
             if (OnSave is { } onSave)
             {
@@ -35,14 +36,14 @@ public sealed class PeriodicSessionSaverTests
 
         public FakeStore Store { get; } = new();
 
-        public PlaybackSessionState Current { get; set; } = State(1);
+        public SessionSnapshot Current { get; set; } = State(1);
 
-        public PeriodicSessionSaver Create(PlaybackSessionState? lastSaved = null) =>
+        public PeriodicSessionSaver Create(SessionSnapshot? lastSaved = null) =>
             new(Store, () => Current, Time, SessionSaveOptions.Default, lastSaved);
     }
 
-    private static PlaybackSessionState State(int seconds) =>
-        PlaybackSessionState.Initial with { ResumePosition = TimeSpan.FromSeconds(seconds) };
+    private static SessionSnapshot State(int seconds) =>
+        new(PlaylistSet.Empty, PlaybackSessionState.Initial with { ResumePosition = TimeSpan.FromSeconds(seconds) });
 
     [Fact]
     public async Task NotStarted_DoesNotSave()
@@ -66,7 +67,7 @@ public sealed class PeriodicSessionSaverTests
         Assert.Empty(fixture.Store.Saved);
 
         fixture.Time.Advance(TimeSpan.FromSeconds(1));
-        Assert.Equal<PlaybackSessionState>([fixture.Current], fixture.Store.Saved);
+        Assert.Equal<SessionSnapshot>([fixture.Current], fixture.Store.Saved);
     }
 
     [Fact]
@@ -92,7 +93,23 @@ public sealed class PeriodicSessionSaverTests
         fixture.Current = State(2);
         fixture.Time.Advance(Interval);
 
-        Assert.Equal<PlaybackSessionState>([State(1), State(2)], fixture.Store.Saved);
+        Assert.Equal<SessionSnapshot>([State(1), State(2)], fixture.Store.Saved);
+    }
+
+    [Fact]
+    public async Task ChangedPlaylists_WithSameState_AreSaved()
+    {
+        var fixture = new Fixture();
+        await using var saver = fixture.Create();
+        saver.Start();
+        fixture.Time.Advance(Interval);
+
+        var playlists = new PlaylistSet([Playlist.Create("A")]);
+        fixture.Current = new SessionSnapshot(playlists, fixture.Current.State);
+        fixture.Time.Advance(Interval);
+
+        Assert.Equal(2, fixture.Store.Saved.Count);
+        Assert.Same(playlists, fixture.Store.Saved[^1].Playlists);
     }
 
     [Fact]
@@ -155,7 +172,7 @@ public sealed class PeriodicSessionSaverTests
         await saver.SaveNowAsync();
 
         // Prvi upis (zadržan) i upis novog stanja posle oslobađanja; drugi otkucaj je preskočen.
-        Assert.Equal<PlaybackSessionState>([State(1), State(2)], fixture.Store.Saved);
+        Assert.Equal<SessionSnapshot>([State(1), State(2)], fixture.Store.Saved);
     }
 
     [Fact]
@@ -193,7 +210,7 @@ public sealed class PeriodicSessionSaverTests
         fixture.Current = State(2);
         fixture.Time.Advance(Interval * 2);
 
-        Assert.Equal<PlaybackSessionState>([State(1)], fixture.Store.Saved);
+        Assert.Equal<SessionSnapshot>([State(1)], fixture.Store.Saved);
     }
 
     [Fact]

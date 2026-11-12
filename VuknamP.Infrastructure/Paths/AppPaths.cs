@@ -4,7 +4,7 @@ namespace VuknamP.Infrastructure.Paths;
 
 /// <summary>
 /// Putanje podataka programa. Prenosivi režim: pored programa postoji <see cref="PortableMarkerFileName"/>,
-/// pa su podešavanja, sesija, keš, alati i logovi u folderu programa (radi i sa USB-a).
+/// pa su podešavanja, sesija, plejliste, keš, alati i logovi u folderu programa (radi i sa USB-a).
 /// Inače su u <c>%LOCALAPPDATA%\VuknamP</c>.
 /// </summary>
 public sealed class AppPaths : IAppPaths
@@ -14,6 +14,7 @@ public sealed class AppPaths : IAppPaths
     public const string SettingsFileName = "settings.json";
     public const string SessionFileName = "session.json";
     public const string LoudnessCacheFileName = "loudness.json";
+    public const string PlaylistsFolderName = "playlists";
     public const string CacheFolderName = "cache";
     public const string ToolsFolderName = "tools";
     public const string LogsFolderName = "logs";
@@ -25,6 +26,7 @@ public sealed class AppPaths : IAppPaths
         SettingsFile = Path.Combine(rootDirectory, SettingsFileName);
         SessionFile = Path.Combine(rootDirectory, SessionFileName);
         LoudnessCacheFile = Path.Combine(rootDirectory, LoudnessCacheFileName);
+        PlaylistsDirectory = Path.Combine(rootDirectory, PlaylistsFolderName);
         CacheDirectory = Path.Combine(rootDirectory, CacheFolderName);
         ToolsDirectory = Path.Combine(rootDirectory, ToolsFolderName);
         LogsDirectory = Path.Combine(rootDirectory, LogsFolderName);
@@ -39,6 +41,8 @@ public sealed class AppPaths : IAppPaths
     public string SessionFile { get; }
 
     public string LoudnessCacheFile { get; }
+
+    public string PlaylistsDirectory { get; }
 
     public string CacheDirectory { get; }
 

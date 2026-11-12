@@ -56,13 +56,14 @@ public sealed class AppPathsTests : IDisposable
         Assert.Equal(Path.Combine(paths.RootDirectory, "settings.json"), paths.SettingsFile);
         Assert.Equal(Path.Combine(paths.RootDirectory, "session.json"), paths.SessionFile);
         Assert.Equal(Path.Combine(paths.RootDirectory, "loudness.json"), paths.LoudnessCacheFile);
+        Assert.Equal(Path.Combine(paths.RootDirectory, "playlists"), paths.PlaylistsDirectory);
         Assert.Equal(Path.Combine(paths.RootDirectory, "cache"), paths.CacheDirectory);
         Assert.Equal(Path.Combine(paths.RootDirectory, "tools"), paths.ToolsDirectory);
         Assert.Equal(Path.Combine(paths.RootDirectory, "logs"), paths.LogsDirectory);
         foreach (var path in new[]
                  {
                      paths.RootDirectory, paths.SettingsFile, paths.SessionFile, paths.LoudnessCacheFile,
-                     paths.CacheDirectory, paths.ToolsDirectory, paths.LogsDirectory,
+                     paths.PlaylistsDirectory, paths.CacheDirectory, paths.ToolsDirectory, paths.LogsDirectory,
                  })
         {
             Assert.True(Path.IsPathFullyQualified(path), path);

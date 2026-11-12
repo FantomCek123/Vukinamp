@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
 using VuknamP.Core.Media;
 using VuknamP.Core.Playlists;
 using VuknamP.Core.Tracks;
@@ -487,28 +486,6 @@ public sealed class JsonSessionStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task PeriodicSave_ThenCrash_StateIsRecovered()
-    {
-        var time = new FakeTimeProvider();
-        var current = RichState().State;
-        using var store = CreateStore();
-        var signaling = new SignalingStore(store);
-        var saver = new PeriodicSessionSaver(signaling, () => current, time, SessionSaveOptions.Default);
-        saver.Start();
-
-        time.Advance(SessionSaveOptions.DefaultInterval);
-        await signaling.WaitForSaveAsync();
-
-        // "Pad": saver se nikad ne gasi, a nov store (novo pokretanje) čita ono što je periodično upisano.
-        using var restarted = CreateStore();
-        var result = await restarted.LoadAsync();
-
-        Assert.Equal(SessionLoadSource.Main, result.Source);
-        Assert.Equal(current.Transition, result.State.Transition);
-        Assert.Equal(current.Selection.History.Count, result.State.Selection.History.Count);
-    }
-
-    [Fact]
     public void Constructor_RelativePath_Throws()
     {
         Assert.Throws<ArgumentException>(() => new JsonSessionStore(SessionFileName, SessionLocationCodecs.CreateDefault()));
@@ -525,24 +502,5 @@ public sealed class JsonSessionStoreTests : IDisposable
     public void Constructor_NoCodecs_Throws()
     {
         Assert.Throws<ArgumentException>(() => new JsonSessionStore(SessionPath, []));
-    }
-
-    /// <summary>Prosleđuje upis pravom store-u i javlja kad je upis završen.</summary>
-    private sealed class SignalingStore(ISessionStore inner) : ISessionStore
-    {
-        private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
-
-        private readonly TaskCompletionSource _saved = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<SessionLoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
-            inner.LoadAsync(cancellationToken);
-
-        public async Task SaveAsync(PlaybackSessionState state, CancellationToken cancellationToken = default)
-        {
-            await inner.SaveAsync(state, cancellationToken);
-            _saved.TrySetResult();
-        }
-
-        public Task WaitForSaveAsync() => _saved.Task.WaitAsync(Timeout);
     }
 }

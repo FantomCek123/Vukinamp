@@ -8,7 +8,7 @@ namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
 /// Učitavanje i čuvanje plejlisti u M3U fajlove preko dijaloga. Učitani fajl postaje nova plejlista u programu (kopija:
-/// program je ne pamti kao vezu sa fajlom; to radi vraćanje sesije u koraku 20).
+/// program ne menja korisnikov fajl, već pesme plejlisti između pokretanja čuva u svom folderu, <c>IAppPaths.PlaylistsDirectory</c>).
 /// </summary>
 internal sealed class PlaylistFiles
 {

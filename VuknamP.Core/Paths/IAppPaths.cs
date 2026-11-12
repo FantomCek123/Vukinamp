@@ -23,6 +23,12 @@ public interface IAppPaths
     /// <summary>Keš izmerene glasnoće pesama (<c>loudness.json</c>), za normalizaciju.</summary>
     string LoudnessCacheFile { get; }
 
+    /// <summary>
+    /// M3U fajlovi otvorenih plejlisti (<c>playlists</c>): program u njima čuva pesme plejlisti između pokretanja,
+    /// a sesija pamti koji fajl pripada kojoj plejlisti.
+    /// </summary>
+    string PlaylistsDirectory { get; }
+
     /// <summary>Keš skinutih YouTube pesama.</summary>
     string CacheDirectory { get; }
 
