@@ -62,7 +62,7 @@ public sealed class YouTubeMediaResolverTests : IDisposable
         Assert.True(File.Exists(path));
         var call = Assert.Single(_ytDlp.Calls);
         Assert.Equal(
-            ["-f", "bestaudio[ext=m4a]", "--no-playlist", "--no-progress", "--no-mtime", "-o", path, "--", Video.WatchUrl.AbsoluteUri],
+            ["-f", "bestaudio[ext=m4a]", "--no-playlist", "--newline", "--progress-template", YtDlpProgress.Template, "--no-mtime", "-o", path, "--", Video.WatchUrl.AbsoluteUri],
             call.Arguments);
         Assert.Equal(YouTubeMediaResolver.DownloadTimeout, call.Timeout);
 
@@ -262,6 +262,173 @@ public sealed class YouTubeMediaResolverTests : IDisposable
         var chain = new MediaResolverChain([LocalFileMediaResolver.Instance, resolver]);
         Assert.Equal(YouTubeMediaResolver.DownloadLeadTime, chain.PreparationLeadTime);
         Assert.Equal(TimeSpan.Zero, new MediaResolverChain([LocalFileMediaResolver.Instance]).PreparationLeadTime);
+    }
+
+    [Fact]
+    public async Task FreshInfo_DownloadsWithoutNewQuery_ThenDeletesIt()
+    {
+        _cache.SaveInfo(Video.VideoId, "{\"id\":\"dQw4w9WgXcQ\"}");
+        using var resolver = CreateResolver();
+
+        await resolver.ResolveAsync(Video).WaitAsync(Timeout);
+
+        var arguments = Assert.Single(_ytDlp.Calls).Arguments;
+        Assert.Equal(["--load-info-json", _cache.GetInfoPath(Video.VideoId)], arguments.TakeLast(2));
+        Assert.DoesNotContain(Video.WatchUrl.AbsoluteUri, arguments);
+        Assert.False(File.Exists(_cache.GetInfoPath(Video.VideoId)));
+    }
+
+    [Fact]
+    public async Task StaleInfo_IsNotUsed()
+    {
+        _cache.SaveInfo(Video.VideoId, "{}");
+        File.SetLastWriteTimeUtc(_cache.GetInfoPath(Video.VideoId), _time.GetUtcNow().UtcDateTime - YouTubeAudioCache.StalePartialAge);
+        using var resolver = CreateResolver();
+
+        await resolver.ResolveAsync(Video).WaitAsync(Timeout);
+
+        Assert.Equal(Video.WatchUrl.AbsoluteUri, Assert.Single(_ytDlp.Calls).Arguments[^1]);
+    }
+
+    [Fact]
+    public async Task InfoDownloadFails_RetriesWithNewQuery()
+    {
+        _cache.SaveInfo(Video.VideoId, "{}");
+        _ytDlp.Handler = (arguments, _) => arguments.Contains("--load-info-json")
+            ? throw new YtDlpException(YtDlpErrorKind.Outdated, "yt-dlp: HTTP Error 403: Forbidden")
+            : Download(arguments);
+        using var resolver = CreateResolver();
+
+        var media = await resolver.ResolveAsync(Video).WaitAsync(Timeout);
+
+        Assert.True(File.Exists(media.FilePath));
+        Assert.Equal(2, _ytDlp.Calls.Count);
+        Assert.Equal(Video.WatchUrl.AbsoluteUri, _ytDlp.Calls.Last().Arguments[^1]);
+        Assert.False(File.Exists(_cache.GetInfoPath(Video.VideoId)));
+    }
+
+    [Fact]
+    public async Task State_FollowsDownload()
+    {
+        var release = new TaskCompletionSource();
+        _ytDlp.OutputLines = ["[download] Destination: x", YtDlpProgress.Marker + " 500 1000 NA"];
+        _ytDlp.Handler = async (arguments, _) =>
+        {
+            await release.Task;
+            return await Download(arguments);
+        };
+        using var resolver = CreateResolver();
+
+        Assert.Equal(MediaDownloadPhase.NotDownloaded, resolver.GetState(Video).Phase);
+        var before = resolver.Version;
+
+        var request = resolver.ResolveAsync(Video);
+        await WaitUntilAsync(() => resolver.GetState(Video).Phase == MediaDownloadPhase.Downloading);
+        Assert.Equal(new MediaDownloadState(MediaDownloadPhase.Downloading, 0.5), resolver.GetState(Video));
+        Assert.NotEqual(before, resolver.Version);
+
+        release.SetResult();
+        await request.WaitAsync(Timeout);
+        Assert.Equal(MediaDownloadPhase.Downloaded, resolver.GetState(Video).Phase);
+        Assert.Equal(MediaDownloadState.None, resolver.GetState(LocalFileLocation.FromPath(@"C:\Muzika\a.mp3")));
+    }
+
+    [Fact]
+    public async Task State_BeforeProgress_IsConnecting()
+    {
+        var release = new TaskCompletionSource();
+        _ytDlp.Handler = async (arguments, _) =>
+        {
+            await release.Task;
+            return await Download(arguments);
+        };
+        using var resolver = CreateResolver();
+
+        var request = resolver.ResolveAsync(Video);
+        await WaitUntilAsync(() => !_ytDlp.Calls.IsEmpty);
+
+        Assert.Equal(MediaDownloadPhase.Connecting, resolver.GetState(Video).Phase);
+        release.SetResult();
+        await request.WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task Trim_MakesTrackNotDownloadedAgain()
+    {
+        using var resolver = CreateResolver();
+        await resolver.ResolveAsync(Video).WaitAsync(Timeout);
+        await resolver.ResolveAsync(OtherVideo).WaitAsync(Timeout);
+        Assert.Equal(MediaDownloadPhase.Downloaded, resolver.GetState(Video).Phase);
+
+        // Pet novih pesama potiskuje prve dve iz zaštite poslednjih.
+        foreach (var id in new[] { "ccccccccccc", "ddddddddddd", "eeeeeeeeeee", "fffffffffff" })
+        {
+            await resolver.ResolveAsync(YouTubeLocation.FromVideoId(id)).WaitAsync(Timeout);
+        }
+
+        File.SetLastWriteTimeUtc(_cache.GetPath(Video.VideoId), DateTime.UtcNow - TimeSpan.FromDays(1));
+        _limit = 5 * AudioSize;
+        resolver.TrimCache();
+
+        Assert.Equal(MediaDownloadPhase.NotDownloaded, resolver.GetState(Video).Phase);
+    }
+
+    [Fact]
+    public async Task Prefetch_DownloadsWithoutWaiter_AndResolveJoins()
+    {
+        var release = new TaskCompletionSource();
+        _ytDlp.Handler = async (arguments, token) =>
+        {
+            await release.Task.WaitAsync(token);
+            return await Download(arguments);
+        };
+        using var resolver = CreateResolver();
+
+        resolver.Prefetch(Video);
+        await WaitUntilAsync(() => !_ytDlp.Calls.IsEmpty);
+
+        // Zahtev koji odustane ne prekida skidanje započeto unapred.
+        using (var cancellation = new CancellationTokenSource())
+        {
+            var abandoned = resolver.ResolveAsync(Video, cancellation.Token);
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(Timeout));
+        }
+
+        var request = resolver.ResolveAsync(Video);
+        release.SetResult();
+
+        Assert.True(File.Exists((await request.WaitAsync(Timeout)).FilePath));
+        Assert.Single(_ytDlp.Calls);
+    }
+
+    [Fact]
+    public async Task Prefetch_CachedOrLocal_DoesNothing()
+    {
+        using var resolver = CreateResolver();
+        await resolver.ResolveAsync(Video).WaitAsync(Timeout);
+
+        resolver.Prefetch(Video);
+        resolver.Prefetch(LocalFileLocation.FromPath(@"C:\Muzika\a.mp3"));
+
+        Assert.Single(_ytDlp.Calls);
+        Assert.Equal(0, resolver.ActiveDownloads);
+    }
+
+    [Fact]
+    public async Task Prefetch_Failure_IsQuiet_AndRetriedOnResolve()
+    {
+        var attempt = 0;
+        _ytDlp.Handler = (arguments, _) => Interlocked.Increment(ref attempt) == 1
+            ? throw new YtDlpException(YtDlpErrorKind.Transient, "yt-dlp: timed out")
+            : Download(arguments);
+        using var resolver = CreateResolver();
+
+        resolver.Prefetch(Video);
+        await WaitUntilAsync(() => resolver.ActiveDownloads == 0 && !_ytDlp.Calls.IsEmpty);
+
+        Assert.True(File.Exists((await resolver.ResolveAsync(Video).WaitAsync(Timeout)).FilePath));
+        Assert.Equal(2, _ytDlp.Calls.Count);
     }
 
     private YouTubeMediaResolver CreateResolver() => new(_ytDlp, _cache, () => _limit, _time);

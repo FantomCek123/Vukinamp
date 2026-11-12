@@ -3,6 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Text;
+using VuknamP.Core.Media;
 using VuknamP.Core.Importing;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
@@ -76,6 +77,7 @@ internal sealed class MainForm : Form
         CompositeFormat.Parse("Playback paused: {0} tracks in a row could not be played. Check the files, then press Play.");
 
     private readonly IPlayer _player;
+    private readonly IMediaDownloadStatus _downloadStatus;
     private readonly ISettings _settings;
     private readonly ISkin _skin;
     private readonly System.Windows.Forms.Timer _refreshTimer;
@@ -115,17 +117,24 @@ internal sealed class MainForm : Form
     private TimeSpan _titleShownAt;
     private float _titleWidth;
     private string? _notice;
+
+    // Natpis dok traje posao čiji se kraj ne zna unapred (čitanje YouTube linka); stoji dok se ne skloni.
+    private string? _busyNotice;
     private TimeSpan _noticeUntil;
 
     /// <param name="importer">Pronalazi pesme u dodatim i prevučenim fajlovima i folderima.</param>
     /// <param name="windows">Zapamćen raspored prozora (npr. otvoren prozor plejliste).</param>
+    /// <param name="downloadStatus">Stanje skidanja YouTube pesama (natpis dok se pesma skida, oznake u plejlisti).</param>
+    /// <param name="prefetcher">Skida pesmu dodatu preko "Add URL" unapred, dok nešto drugo svira.</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
         ISkin skin,
         ITrackImporter importer,
         TrackMetadataLoader metadata,
-        WindowLayout windows)
+        WindowLayout windows,
+        IMediaDownloadStatus downloadStatus,
+        IMediaPrefetcher prefetcher)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -133,6 +142,10 @@ internal sealed class MainForm : Form
         ArgumentNullException.ThrowIfNull(importer);
         ArgumentNullException.ThrowIfNull(metadata);
         ArgumentNullException.ThrowIfNull(windows);
+        ArgumentNullException.ThrowIfNull(downloadStatus);
+        ArgumentNullException.ThrowIfNull(prefetcher);
+
+        _downloadStatus = downloadStatus;
 
         _windowLayout = windows;
 
@@ -152,8 +165,8 @@ internal sealed class MainForm : Form
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
-        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, ShowNotice);
-        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action));
+        _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, SetBusyNotice, prefetcher);
+        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action), downloadStatus);
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);
         ApplyZoom();
@@ -208,6 +221,13 @@ internal sealed class MainForm : Form
 
         _notice = text;
         _noticeUntil = _clock.Elapsed + NoticeDuration;
+        RefreshView();
+    }
+
+    /// <summary>Natpis dok traje posao (npr. "Loading from YouTube…"); null ga sklanja.</summary>
+    public void SetBusyNotice(string? text)
+    {
+        _busyNotice = text;
         RefreshView();
     }
 
@@ -509,7 +529,7 @@ internal sealed class MainForm : Form
         return key.Length == 0 ? text : text + MenuKeySeparator + key;
     }
 
-    private static string GetTrackTitle(PlayerSnapshot snapshot)
+    private string GetTrackTitle(PlayerSnapshot snapshot)
     {
         if (snapshot.Track is not { } track)
         {
@@ -517,6 +537,14 @@ internal sealed class MainForm : Form
         }
 
         var name = TrackRowText.GetName(track);
+
+        // Dok se YouTube pesma skida, natpis kaže dokle je stiglo, da ne izgleda kao da plejer ne reaguje.
+        if (snapshot.Status == PlayerStatus.Loading
+            && TrackRowText.GetLoadingTitle(name, _downloadStatus.GetState(track.Location)) is { } loading)
+        {
+            return loading;
+        }
+
         var duration = snapshot.Duration ?? track.Duration;
         return duration is { } known && known > TimeSpan.Zero
             ? string.Format(CultureInfo.CurrentCulture, DurationTitleFormat, name, LcdTime.FormatDuration(known))
@@ -743,7 +771,7 @@ internal sealed class MainForm : Form
             _notice = null;
         }
 
-        var title = GetDragTitle(snapshot) ?? _notice ?? GetTrackTitle(snapshot);
+        var title = GetDragTitle(snapshot) ?? _notice ?? _busyNotice ?? GetTrackTitle(snapshot);
         if (!string.Equals(title, _title, StringComparison.Ordinal))
         {
             _title = title;
@@ -752,7 +780,7 @@ internal sealed class MainForm : Form
         }
 
         // Vrednost slajdera koji se vuče i obaveštenje stoje mirno, ne klize.
-        var titleOffset = _dragging == MainWindowPart.None && _notice is null
+        var titleOffset = _dragging == MainWindowPart.None && _notice is null && _busyNotice is null
             ? Marquee.GetOffset(_titleWidth, MainWindowLayout.TitleText.Width, now - _titleShownAt)
             : 0;
 

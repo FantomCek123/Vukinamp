@@ -65,7 +65,8 @@ internal static class Program
         using var toolDownloader = new HttpFileDownloader();
         using var tools = new ExternalToolManager(paths.ToolsDirectory, processRunner, toolDownloader);
         using var ytDlp = new YtDlpRunner(tools, processRunner);
-        using var youTube = new YouTubeMediaResolver(ytDlp, new YouTubeAudioCache(paths.CacheDirectory), settings.GetYouTubeCacheLimit);
+        var youTubeCache = new YouTubeAudioCache(paths.CacheDirectory);
+        using var youTube = new YouTubeMediaResolver(ytDlp, youTubeCache, settings.GetYouTubeCacheLimit);
         youTube.TrimCacheInBackground();
 
         var resolver = new MediaResolverChain([LocalFileMediaResolver.Instance, youTube]);
@@ -120,13 +121,13 @@ internal static class Program
         var importer = new TrackImporterChain(
         [
             LocalPathTrackImporter.Instance,
-            new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode),
+            new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode, youTubeCache),
         ]);
 
         using var skin = new DefaultSkin();
         try
         {
-            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows);
+            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube);
             using (mainForm)
             {
                 Application.Run(mainForm);

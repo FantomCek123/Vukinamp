@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using VuknamP.Audio.Decoding;
+using VuknamP.Core.Media;
 using VuknamP.Sources.Processes;
 using VuknamP.Sources.Tools;
 using VuknamP.Sources.YouTube;
 using VuknamP.Sources.YtDlp;
 using VuknamP.Tests.Infrastructure;
+using Xunit.Abstractions;
 
 namespace VuknamP.Tests.Sources;
 
@@ -12,7 +15,7 @@ namespace VuknamP.Tests.Sources;
 /// skidanje jednog kratkog javnog YouTube videa (prvi video na YouTube-u, 19 s) i otvaranje skinutog fajla. Radi samo
 /// uz promenljivu okruženja <c>VUKNAMP_NETWORK_TESTS=1</c> (ručna provera); inače se odmah završava.
 /// </summary>
-public sealed class RealToolsTests
+public sealed class RealToolsTests(ITestOutputHelper testOutput)
 {
     private const string EnableVariable = "VUKNAMP_NETWORK_TESTS";
     private const string ShortVideoUrl = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
@@ -43,18 +46,33 @@ public sealed class RealToolsTests
         Assert.NotNull(ToolVersionParser.Parse(output));
         Assert.True(await ytDlp.UpdateAsync(forced: false).WaitAsync(Timeout));
 
-        var importer = new YouTubeTrackImporter(ytDlp, () => YouTubePlaylistLinkMode.WholePlaylist);
+        var cache = new YouTubeAudioCache(directory.Combine("cache"));
+        var importer = new YouTubeTrackImporter(ytDlp, () => YouTubePlaylistLinkMode.WholePlaylist, cache);
+        var importClock = Stopwatch.StartNew();
         var imported = await importer.ImportAsync(ShortVideoUrl).WaitAsync(Timeout);
+        testOutput.WriteLine($"Uvoz: {importClock.Elapsed.TotalSeconds:F1} s");
         Assert.Empty(imported.Issues);
         var track = Assert.Single(imported.Tracks);
         Assert.False(string.IsNullOrWhiteSpace(track.Title));
         Assert.NotNull(track.Duration);
+        Assert.True(cache.HasFreshInfo(((YouTubeLocation)track.Location).VideoId));
 
-        var cache = new YouTubeAudioCache(directory.Combine("cache"));
         using var resolver = new YouTubeMediaResolver(ytDlp, cache, () => long.MaxValue);
-        var media = await resolver.ResolveAsync(track.Location).WaitAsync(Timeout);
+        var downloadClock = Stopwatch.StartNew();
+        var resolve = resolver.ResolveAsync(track.Location);
+        var sawProgress = false;
+        while (!resolve.IsCompleted)
+        {
+            sawProgress |= resolver.GetState(track.Location).Phase == MediaDownloadPhase.Downloading;
+            await Task.Delay(10);
+        }
+
+        var media = await resolve.WaitAsync(Timeout);
+        testOutput.WriteLine($"Skidanje iz sačuvanih podataka: {downloadClock.Elapsed.TotalSeconds:F1} s, napredak viđen: {sawProgress}");
 
         Assert.True(new FileInfo(media.FilePath).Length > 0);
+        Assert.Equal(MediaDownloadPhase.Downloaded, resolver.GetState(track.Location).Phase);
+        Assert.False(File.Exists(cache.GetInfoPath(((YouTubeLocation)track.Location).VideoId)));
         using var stream = AudioFileOpener.Open(media.FilePath);
         Assert.True(stream.TotalTime > TimeSpan.FromSeconds(10));
     }

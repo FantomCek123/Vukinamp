@@ -35,7 +35,9 @@ public sealed class ProcessRunner : IProcessRunner
         process.StandardInput.Close();
 
         // Čitanje bez tokena: posle gašenja procesa tokovi se sami završe, pa ostaje i izlaz do tog trenutka.
-        var output = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var output = request.StandardOutputLine is { } onLine
+            ? ReadLinesAsync(process.StandardOutput, onLine)
+            : process.StandardOutput.ReadToEndAsync(CancellationToken.None);
         var error = process.StandardError.ReadToEndAsync(CancellationToken.None);
 
         using var timeout = request.Timeout is { } limit
@@ -57,6 +59,18 @@ public sealed class ProcessRunner : IProcessRunner
             var (partialOutput, partialError) = await CollectPartialAsync(output, error).ConfigureAwait(false);
             return new ProcessRunResult(ProcessRunResult.KilledExitCode, partialOutput, partialError, TimedOut: true);
         }
+    }
+
+    private static async Task<string> ReadLinesAsync(StreamReader reader, Action<string> onLine)
+    {
+        var text = new StringBuilder();
+        while (await reader.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) is { } line)
+        {
+            text.AppendLine(line);
+            onLine(line);
+        }
+
+        return text.ToString();
     }
 
     private static ProcessStartInfo CreateStartInfo(ProcessRunRequest request)

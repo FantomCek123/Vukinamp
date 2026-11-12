@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Text;
+using VuknamP.Core.Media;
 using VuknamP.Core.Playlists;
 using VuknamP.Core.Settings;
 using VuknamP.Core.Tracks;
@@ -77,6 +78,8 @@ internal sealed class PlaylistForm : Form
     private readonly ToolStripMenuItem _dequeueItem;
     private readonly HoverToolTip _toolTip;
     private readonly System.Windows.Forms.Timer _progressTimer;
+    private readonly IMediaDownloadStatus _downloadStatus;
+    private int _drawnDownloadVersion;
 
     private int _zoom;
     private bool _isActive = true;
@@ -103,7 +106,8 @@ internal sealed class PlaylistForm : Form
         TrackAdder adder,
         int zoom,
         Action<string> notify,
-        Action<ShortcutAction> forward)
+        Action<ShortcutAction> forward,
+        IMediaDownloadStatus downloadStatus)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -111,6 +115,7 @@ internal sealed class PlaylistForm : Form
         ArgumentNullException.ThrowIfNull(adder);
         ArgumentNullException.ThrowIfNull(notify);
         ArgumentNullException.ThrowIfNull(forward);
+        ArgumentNullException.ThrowIfNull(downloadStatus);
         ArgumentOutOfRangeException.ThrowIfLessThan(zoom, 1);
 
         _player = player;
@@ -130,8 +135,9 @@ internal sealed class PlaylistForm : Form
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
         _tabs = new PlaylistTabStrip(skin) { Zoom = zoom };
-        _list = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyListText };
-        _queue = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyQueueText, Visible = _showQueue };
+        _downloadStatus = downloadStatus;
+        _list = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyListText, DownloadStatus = downloadStatus };
+        _queue = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyQueueText, Visible = _showQueue, DownloadStatus = downloadStatus };
         Controls.AddRange([_tabs, _list, _queue]);
 
         _removePlaylistItem = new ToolStripMenuItem("Remove playlist");
@@ -791,6 +797,15 @@ internal sealed class PlaylistForm : Form
         var currentIndex = snapshot.Track is { } track && snapshot.Status != PlayerStatus.Stopped && SelectedPlaylist is { } playlist
             ? playlist.IndexOf(track.Id)
             : -1;
+
+        // Napredak skidanja i promene keša: liste se crtaju ponovo samo kad se stanje promenilo.
+        var downloadVersion = _downloadStatus.Version;
+        if (downloadVersion != _drawnDownloadVersion)
+        {
+            _drawnDownloadVersion = downloadVersion;
+            _list.Invalidate();
+            _queue.Invalidate();
+        }
 
         var summary = PlaylistSummary.FormatProgress(items, currentIndex, snapshot.Position);
         var queueHeader = string.Format(CultureInfo.CurrentCulture, QueueHeaderFormat, _queue.ItemCount);

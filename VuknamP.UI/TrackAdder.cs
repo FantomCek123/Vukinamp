@@ -1,4 +1,5 @@
 using VuknamP.Core.Importing;
+using VuknamP.Core.Media;
 using VuknamP.Core.Playlists;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
@@ -11,13 +12,15 @@ namespace VuknamP.UI;
 /// što svira (ako ništa ne svira, puštanje kreće); prevučene u glavni prozor puštaju se odmah. Metapodaci (naslov,
 /// izvođač, trajanje) se učitavaju u pozadini, posle dodavanja.
 /// </summary>
-/// <param name="notify">Kratko obaveštenje u glavnom prozoru (npr. da se link čita sa YouTube-a, što traje nekoliko sekundi).</param>
+/// <param name="setBusy">Natpis u glavnom prozoru dok se link čita sa YouTube-a (traje nekoliko sekundi); null ga sklanja.</param>
+/// <param name="prefetcher">Skida pesmu iz "Add URL" unapred kad nešto drugo svira, da kasnije krene odmah.</param>
 internal sealed class TrackAdder(
     IPlayer player,
     ITrackImporter importer,
     TrackMetadataLoader metadata,
     Func<PlaylistId?> getTarget,
-    Action<string> notify)
+    Action<string?> setBusy,
+    IMediaPrefetcher prefetcher)
 {
     private const string LoadingLinkNotice = "Loading from YouTube…";
 
@@ -44,7 +47,10 @@ internal sealed class TrackAdder(
         }
     }
 
-    /// <summary>Dijalog "Add URL": pesme iz linka na kraj izabrane plejliste (ako ništa ne svira, puštanje kreće).</summary>
+    /// <summary>
+    /// Dijalog "Add URL": pesme iz linka na kraj izabrane plejliste. Ako ništa ne svira, odmah svira prva dodata pesma
+    /// (korisnik je baš nju dodao); ako nešto svira, ono se ne prekida, a jedan dodat video se odmah skida u pozadini.
+    /// </summary>
     public async void AddUrl(IWin32Window owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -59,7 +65,21 @@ internal sealed class TrackAdder(
         {
             if (TrackPicker.AskUrl(owner) is { } url)
             {
-                AddToPlaylist(await ImportAsync(owner, [url]), playlistId: null, insertIndex: null);
+                var tracks = await ImportAsync(owner, [url]);
+                var isStopped = player.Snapshot.Status == PlayerStatus.Stopped;
+                if (AddToPlaylist(tracks, playlistId: null, insertIndex: null, startIfStopped: false) is not { } target)
+                {
+                    return;
+                }
+
+                if (isStopped)
+                {
+                    player.PlayTrack(tracks[0], target);
+                }
+                else if (tracks.Count == 1)
+                {
+                    prefetcher.Prefetch(tracks[0].Location);
+                }
             }
         }
         finally
@@ -105,14 +125,25 @@ internal sealed class TrackAdder(
     /// <summary>Učitava metapodatke pesama koje su dodate drugim putem (npr. iz M3U fajla).</summary>
     public void LoadMetadata(IEnumerable<Track> tracks) => metadata.Enqueue(tracks);
 
-    private Task<IReadOnlyList<Track>> ImportAsync(IWin32Window owner, IReadOnlyList<string> sources)
+    private async Task<IReadOnlyList<Track>> ImportAsync(IWin32Window owner, IReadOnlyList<string> sources)
     {
-        if (sources.Any(source => !string.IsNullOrWhiteSpace(source) && !Path.IsPathFullyQualified(source)))
+        var hasLinks = sources.Any(source => !string.IsNullOrWhiteSpace(source) && !Path.IsPathFullyQualified(source));
+        if (hasLinks)
         {
-            notify(LoadingLinkNotice);
+            setBusy(LoadingLinkNotice);
         }
 
-        return TrackPicker.ImportAsync(owner, importer, sources);
+        try
+        {
+            return await TrackPicker.ImportAsync(owner, importer, sources);
+        }
+        finally
+        {
+            if (hasLinks)
+            {
+                setBusy(null);
+            }
+        }
     }
 
     // Vraća plejlistu u koju su pesme dodate, ili null kad nema ni pesama ni plejliste.

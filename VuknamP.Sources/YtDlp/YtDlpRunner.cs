@@ -70,7 +70,16 @@ public sealed partial class YtDlpRunner : IYtDlp, IDisposable
     /// Pokreće yt-dlp i vraća standardni izlaz. <paramref name="timeout"/> važi za jedno pokretanje (ponovni pokušaji
     /// imaju svoje). Neuspeh je <see cref="YtDlpException"/> sa vrstom greške; prekid je <see cref="OperationCanceledException"/>.
     /// </summary>
-    public async Task<string> RunAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken = default)
+    public Task<string> RunAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => RunAsync(arguments, timeout, outputLine: null, cancellationToken);
+
+    /// <inheritdoc cref="RunAsync(IReadOnlyList{string}, TimeSpan, CancellationToken)"/>
+    /// <param name="outputLine">Dobija svaki red standardnog izlaza čim stigne (napredak skidanja).</param>
+    public async Task<string> RunAsync(
+        IReadOnlyList<string> arguments,
+        TimeSpan timeout,
+        Action<string>? outputLine,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
@@ -84,7 +93,7 @@ public sealed partial class YtDlpRunner : IYtDlp, IDisposable
         while (true)
         {
             var generation = Volatile.Read(ref _updateGeneration);
-            var result = await RunOnceAsync(tools, arguments, timeout, cancellationToken).ConfigureAwait(false);
+            var result = await RunOnceAsync(tools, arguments, timeout, outputLine, cancellationToken).ConfigureAwait(false);
             if (result.Succeeded)
             {
                 return result.StandardOutput;
@@ -188,13 +197,19 @@ public sealed partial class YtDlpRunner : IYtDlp, IDisposable
         }
     }
 
-    private async Task<ProcessRunResult> RunOnceAsync((string YtDlp, string Deno) tools, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<ProcessRunResult> RunOnceAsync(
+        (string YtDlp, string Deno) tools,
+        IReadOnlyList<string> arguments,
+        TimeSpan timeout,
+        Action<string>? outputLine,
+        CancellationToken cancellationToken)
     {
         var request = new ProcessRunRequest(tools.YtDlp, BuildArguments(tools.Deno, arguments))
         {
             Timeout = timeout,
             Environment = CreateEnvironment(),
             WorkingDirectory = _tools.ToolsDirectory,
+            StandardOutputLine = outputLine,
         };
 
         using (await _gate.EnterSharedAsync(cancellationToken).ConfigureAwait(false))

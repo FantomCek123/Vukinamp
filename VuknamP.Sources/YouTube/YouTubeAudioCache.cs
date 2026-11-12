@@ -17,7 +17,13 @@ public sealed class YouTubeAudioCache
     /// <summary>Nastavak gotove pesme (yt-dlp skida <c>bestaudio[ext=m4a]</c>).</summary>
     public const string AudioExtension = ".m4a";
 
-    /// <summary>Ostaci prekinutog skidanja (<c>.part</c> i slično) stariji od ovoga se brišu.</summary>
+    /// <summary>Nastavak sačuvanih podataka o videu (yt-dlp JSON) koje uvoz ostavlja za skidanje.</summary>
+    public const string InfoExtension = ".info.json";
+
+    /// <summary>
+    /// Ostaci prekinutog skidanja (<c>.part</c> i slično) i sačuvani podaci o videu stariji od ovoga se brišu. Podaci
+    /// o videu sadrže privremene linkove za stream (važe nekoliko sati), pa se posle ovoliko i ne koriste.
+    /// </summary>
     public static readonly TimeSpan StalePartialAge = TimeSpan.FromHours(1);
 
     private readonly TimeProvider _timeProvider;
@@ -42,6 +48,57 @@ public sealed class YouTubeAudioCache
         ArgumentException.ThrowIfNullOrWhiteSpace(videoId);
 
         return Path.Combine(Directory, FilePrefix + Convert.ToHexStringLower(Encoding.ASCII.GetBytes(videoId)) + AudioExtension);
+    }
+
+    /// <summary>Gde uvoz čuva podatke o videu, da skidanje ne bi ponovo pitalo YouTube (<c>--load-info-json</c>).</summary>
+    public string GetInfoPath(string videoId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoId);
+
+        return Path.Combine(Directory, FilePrefix + Convert.ToHexStringLower(Encoding.ASCII.GetBytes(videoId)) + InfoExtension);
+    }
+
+    /// <summary>Da li postoje sveži podaci o videu (mlađi od <see cref="StalePartialAge"/>).</summary>
+    public bool HasFreshInfo(string videoId)
+    {
+        var path = GetInfoPath(videoId);
+        try
+        {
+            return File.Exists(path) && _timeProvider.GetUtcNow().UtcDateTime - File.GetLastWriteTimeUtc(path) < StalePartialAge;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Čuva podatke o videu (JSON od yt-dlp-a); neuspeh se preskače, jer skidanje radi i bez njih.</summary>
+    public void SaveInfo(string videoId, string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        try
+        {
+            System.IO.Directory.CreateDirectory(Directory);
+            File.WriteAllText(GetInfoPath(videoId), json);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Bez sačuvanih podataka skidanje samo traje nekoliko sekundi duže.
+        }
+    }
+
+    /// <summary>Briše sačuvane podatke o videu (iskorišćeni ili neispravni).</summary>
+    public void DeleteInfo(string videoId)
+    {
+        try
+        {
+            File.Delete(GetInfoPath(videoId));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Briše ih kasnije čišćenje keša.
+        }
     }
 
     /// <summary>Beleži da je pesma upravo korišćena; fajl koji je nestao ili je zaključan se preskače.</summary>

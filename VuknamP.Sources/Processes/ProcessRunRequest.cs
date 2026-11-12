@@ -38,4 +38,10 @@ public sealed record ProcessRunRequest
 
     /// <summary>Radni folder; null je radni folder programa.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>
+    /// Poziva se za svaki red standardnog izlaza čim stigne (npr. napredak skidanja), na niti koja čita izlaz; ceo
+    /// izlaz je i dalje u rezultatu. Null: izlaz se samo skuplja.
+    /// </summary>
+    public Action<string>? StandardOutputLine { get; init; }
 }

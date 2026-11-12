@@ -110,4 +110,18 @@ public sealed class ProcessRunnerTests
 
         Assert.Equal(["a"], request.Arguments);
     }
+
+    [Fact]
+    public async Task Run_ReportsEachOutputLineAsItArrives()
+    {
+        var runner = new ProcessRunner();
+        var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var request = new ProcessRunRequest(Cmd, ["/c", "echo one& echo two& echo three"]) { StandardOutputLine = lines.Enqueue };
+
+        var result = await runner.RunAsync(request).WaitAsync(Timeout);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["one", "two", "three"], lines.Select(line => line.Trim()));
+        Assert.Equal(3, result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+    }
 }

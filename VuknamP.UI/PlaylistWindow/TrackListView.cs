@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using VuknamP.Core.Media;
 using VuknamP.Core.Tracks;
 using VuknamP.UI.Skins;
 
@@ -156,6 +157,13 @@ public sealed class TrackListView : Control
     }
 
     /// <summary>Mesta pesama u queue-u (od 1), za oznaku "[n]" iza naziva, kao u Winampu.</summary>
+    /// <summary>
+    /// Stanje skidanja pesama koje se pre puštanja skidaju (YouTube): neskinute su bleđe, a dok se skidaju iza naziva
+    /// stoji procenat. Null: bez oznaka.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IMediaDownloadStatus? DownloadStatus { get; set; }
+
     public void SetQueuePositions(IReadOnlyDictionary<TrackId, int> positions)
     {
         ArgumentNullException.ThrowIfNull(positions);
@@ -504,7 +512,10 @@ public sealed class TrackListView : Control
                 graphics.FillRectangle(brush, row);
             }
 
-            var color = track.Id == _currentId ? style.CurrentText : style.Text;
+            var download = DownloadStatus?.GetState(track.Location) ?? MediaDownloadState.None;
+            var color = track.Id == _currentId ? style.CurrentText
+                : TrackRowText.IsDimmed(download) ? style.Hint
+                : style.Text;
             var durationArea = new Rectangle(row.Right - DurationColumnWidth - TextInset, row.Y, DurationColumnWidth, row.Height);
             var labelArea = new Rectangle(
                 row.X + TextInset,
@@ -517,6 +528,8 @@ public sealed class TrackListView : Control
             {
                 label = TrackRowText.AppendQueuePosition(label, queuePosition);
             }
+
+            label = TrackRowText.AppendDownloadState(label, download);
 
             _skin.DrawListText(graphics, label, labelArea, color, ListTextAlignment.Left);
             _skin.DrawListText(graphics, TrackRowText.GetDuration(track), durationArea, color, ListTextAlignment.Right);

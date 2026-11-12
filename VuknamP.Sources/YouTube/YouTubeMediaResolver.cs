@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using VuknamP.Core.Media;
@@ -7,15 +8,20 @@ namespace VuknamP.Sources.YouTube;
 
 /// <summary>
 /// YouTube pesma se pušta iz keša na disku: ako je već skinuta, odmah; inače je yt-dlp skida
-/// (<c>-f bestaudio[ext=m4a]</c>) u keš, pa je engine otvara kao lokalni fajl (seek radi kao kod lokalnih). Isti video se
-/// ne skida dvaput istovremeno: zahtevi dele jedno skidanje, a skidanje koje više niko ne čeka se prekida (ostatak
-/// <c>.part</c> yt-dlp nastavlja sledeći put). Pošto skidanje traje, kontroler sledeću pesmu priprema ranije
-/// (<see cref="PreparationLeadTime"/>), pa se sledeća YouTube pesma skida dok trenutna svira. Posle svakog skidanja keš
-/// se svodi na granicu iz podešavanja.
+/// (<c>-f bestaudio[ext=m4a]</c>) u keš, pa je engine otvara kao lokalni fajl (seek radi kao kod lokalnih). Kad je uvoz
+/// upravo pročitao podatke o videu, skidanje ih koristi (<c>--load-info-json</c>) i ne pita YouTube ponovo. Isti video
+/// se ne skida dvaput istovremeno: zahtevi dele jedno skidanje, a skidanje koje više niko ne čeka se prekida (osim
+/// onog započetog unapred, <see cref="Prefetch"/>). Pošto skidanje traje, kontroler sledeću pesmu priprema ranije
+/// (<see cref="PreparationLeadTime"/>). Napredak i stanje keša se vide preko <see cref="GetState"/>. Posle svakog
+/// skidanja keš se svodi na granicu iz podešavanja.
 /// </summary>
-public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
+/// <remarks>
+/// Puštanje pre kraja skidanja nije moguće bez sopstvenog dekodera: Media Foundation pri otvaranju YouTube m4a (DASH)
+/// fajla pročita ceo fajl (provereno eksperimentom), pa se pesma otvara tek kad je skinuta.
+/// </remarks>
+public sealed partial class YouTubeMediaResolver : IMediaResolver, IMediaDownloadStatus, IMediaPrefetcher, IDisposable
 {
-    /// <summary>Koliko ranije kontroler počinje pripremu sledeće pesme (skidanje pesme od nekoliko MB).</summary>
+    /// <summary>Koliko ranije kontroler počinje pripremu sledeće pesme (upit i skidanje pesme od nekoliko MB).</summary>
     public static readonly TimeSpan DownloadLeadTime = TimeSpan.FromSeconds(60);
 
     /// <summary>Najduže skidanje jedne pesme (spora veza, dugačak miks).</summary>
@@ -35,10 +41,12 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly Dictionary<string, Download> _downloads = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _isCached = new(StringComparer.Ordinal);
     private readonly LinkedList<string> _recent = new();
     private readonly Lock _lock = new();
     private readonly CancellationTokenSource _shutdown = new();
     private DateTimeOffset? _lastSignInNotice;
+    private int _version;
 
     /// <param name="getLimitBytes">Granica keša u bajtovima (podešavanje); čita se pri svakom čišćenju.</param>
     public YouTubeMediaResolver(
@@ -67,6 +75,8 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
 
     public TimeSpan PreparationLeadTime => DownloadLeadTime;
 
+    public int Version => Volatile.Read(ref _version);
+
     /// <summary>Broj skidanja u toku (testovi).</summary>
     public int ActiveDownloads
     {
@@ -80,6 +90,47 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
     }
 
     public bool CanResolve(MediaLocation location) => location is YouTubeLocation;
+
+    public MediaDownloadState GetState(MediaLocation location)
+    {
+        if (location is not YouTubeLocation video)
+        {
+            return MediaDownloadState.None;
+        }
+
+        lock (_lock)
+        {
+            if (_downloads.TryGetValue(video.VideoId, out var download) && !download.IsCancelled)
+            {
+                return download.Progress is { } progress
+                    ? new MediaDownloadState(MediaDownloadPhase.Downloading, progress)
+                    : new MediaDownloadState(MediaDownloadPhase.Connecting);
+            }
+        }
+
+        return IsCached(video.VideoId)
+            ? new MediaDownloadState(MediaDownloadPhase.Downloaded)
+            : new MediaDownloadState(MediaDownloadPhase.NotDownloaded);
+    }
+
+    public void Prefetch(MediaLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+
+        if (location is not YouTubeLocation video || _shutdown.IsCancellationRequested || IsCached(video.VideoId))
+        {
+            return;
+        }
+
+        var download = Join(video, _cache.GetPath(video.VideoId), pinned: true);
+
+        // Neuspeh se ne prijavljuje ovde (već je u logu); ponavlja se kad pesma zaista zatreba.
+        _ = download.Task.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
 
     public async Task<PlayableMedia> ResolveAsync(MediaLocation location, CancellationToken cancellationToken = default)
     {
@@ -100,7 +151,7 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
             return new PlayableMedia(path);
         }
 
-        var download = Join(video, path);
+        var download = Join(video, path, pinned: false);
         try
         {
             await download.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -131,6 +182,8 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
             var deleted = _cache.Trim(_getLimitBytes(), protectedPaths);
             if (deleted > 0)
             {
+                _isCached.Clear();
+                Changed();
                 LogTrimmed(_logger, deleted);
             }
         }
@@ -151,7 +204,11 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
         _shutdown.Dispose();
     }
 
-    private Download Join(YouTubeLocation video, string path)
+    private bool IsCached(string videoId) => _isCached.GetOrAdd(videoId, id => File.Exists(_cache.GetPath(id)));
+
+    private void Changed() => Interlocked.Increment(ref _version);
+
+    private Download Join(YouTubeLocation video, string path, bool pinned)
     {
         lock (_lock)
         {
@@ -163,9 +220,18 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
                 _downloads[video.VideoId] = download;
                 var started = download;
                 download.Task = Task.Run(() => DownloadAsync(video, started, previous), CancellationToken.None);
+                Changed();
             }
 
-            download.Waiters++;
+            if (pinned)
+            {
+                download.IsPinned = true;
+            }
+            else
+            {
+                download.Waiters++;
+            }
+
             return download;
         }
     }
@@ -175,10 +241,11 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
         lock (_lock)
         {
             download.Waiters--;
-            if (download.Waiters == 0 && !download.Task.IsCompleted)
+            if (download.Waiters == 0 && !download.IsPinned && !download.Task.IsCompleted)
             {
                 // Pesmu više niko ne čeka (preskočena, promenjen queue); skidanje se prekida.
                 download.Cancel();
+                Changed();
             }
         }
     }
@@ -191,8 +258,19 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
                 .ConfigureAwait(false);
             download.Token.ThrowIfCancellationRequested();
 
-            LogDownloading(_logger, video.VideoId);
-            await _ytDlp.RunAsync(BuildArguments(video, download.Path), DownloadTimeout, download.Token).ConfigureAwait(false);
+            var useInfo = _cache.HasFreshInfo(video.VideoId);
+            LogDownloading(_logger, video.VideoId, useInfo);
+            try
+            {
+                await RunDownloadAsync(video, download, useInfo).ConfigureAwait(false);
+            }
+            catch (YtDlpException exception) when (useInfo && exception.Kind != YtDlpErrorKind.BotCheck)
+            {
+                // Sačuvani linkovi su možda istekli; jednom ispočetka, sa novim upitom.
+                LogInfoFallback(_logger, video.VideoId, exception.Message);
+                _cache.DeleteInfo(video.VideoId);
+                await RunDownloadAsync(video, download, useInfo: false).ConfigureAwait(false);
+            }
 
             if (!File.Exists(download.Path))
             {
@@ -200,6 +278,8 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
             }
 
             _cache.Touch(download.Path);
+            _cache.DeleteInfo(video.VideoId);
+            _isCached[video.VideoId] = true;
             LogDownloaded(_logger, video.VideoId);
         }
         catch (YtDlpException exception)
@@ -222,6 +302,7 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
             }
 
             download.DisposeCancellation();
+            Changed();
         }
 
         // Novo skidanje je povećalo keš; ostale pesme se brišu tek posle uspeha, a nova je zaštićena.
@@ -229,17 +310,49 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
         TrimCache();
     }
 
-    private static List<string> BuildArguments(YouTubeLocation video, string path) =>
-    [
-        "-f", AudioFormat,
-        "--no-playlist",
-        "--no-progress",
-        "--no-mtime",
-        // '%' u putanji bi yt-dlp čitao kao deo šablona imena.
-        "-o", path.Replace("%", "%%", StringComparison.Ordinal),
-        "--",
-        video.WatchUrl.AbsoluteUri,
-    ];
+    private Task<string> RunDownloadAsync(YouTubeLocation video, Download download, bool useInfo)
+    {
+        download.Progress = null;
+        return _ytDlp.RunAsync(
+            BuildArguments(video, download.Path, useInfo ? _cache.GetInfoPath(video.VideoId) : null),
+            DownloadTimeout,
+            line =>
+            {
+                if (YtDlpProgress.TryParse(line, out var fraction))
+                {
+                    download.Progress = fraction;
+                    Changed();
+                }
+            },
+            download.Token);
+    }
+
+    private static List<string> BuildArguments(YouTubeLocation video, string path, string? infoPath)
+    {
+        List<string> arguments =
+        [
+            "-f", AudioFormat,
+            "--no-playlist",
+            "--newline",
+            "--progress-template", YtDlpProgress.Template,
+            "--no-mtime",
+            // '%' u putanji bi yt-dlp čitao kao deo šablona imena.
+            "-o", EscapeTemplate(path),
+        ];
+
+        if (infoPath is not null)
+        {
+            arguments.AddRange(["--load-info-json", infoPath]);
+        }
+        else
+        {
+            arguments.AddRange(["--", video.WatchUrl.AbsoluteUri]);
+        }
+
+        return arguments;
+    }
+
+    private static string EscapeTemplate(string path) => path.Replace("%", "%%", StringComparison.Ordinal);
 
     private static MediaOpenError ToMediaError(YtDlpErrorKind kind) =>
         kind == YtDlpErrorKind.Unavailable ? MediaOpenError.NotFound : MediaOpenError.Unavailable;
@@ -273,8 +386,11 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
         SignInRequired?.Invoke(this, EventArgs.Empty);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Skida se YouTube video {VideoId}.")]
-    private static partial void LogDownloading(ILogger logger, string videoId);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Skida se YouTube video {VideoId} (sačuvani podaci o videu: {UsesInfo}).")]
+    private static partial void LogDownloading(ILogger logger, string videoId, bool usesInfo);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Skidanje videa {VideoId} iz sačuvanih podataka nije uspelo ({Message}); pokušava se sa novim upitom.")]
+    private static partial void LogInfoFallback(ILogger logger, string videoId, string message);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "YouTube video {VideoId} je skinut u keš.")]
     private static partial void LogDownloaded(ILogger logger, string videoId);
@@ -288,6 +404,7 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
     private sealed class Download(string path, CancellationTokenSource cancellation)
     {
         private CancellationTokenSource? _cancellation = cancellation;
+        private double _progress = double.NaN;
 
         public string Path { get; } = path;
 
@@ -295,10 +412,19 @@ public sealed partial class YouTubeMediaResolver : IMediaResolver, IDisposable
 
         public Task Task { get; set; } = Task.CompletedTask;
 
-        // Menja se samo pod bravom resolvera.
+        // Menjaju se samo pod bravom resolvera.
         public int Waiters { get; set; }
 
+        public bool IsPinned { get; set; }
+
         public bool IsCancelled { get; private set; }
+
+        /// <summary>Skinuti deo (0–1), ili null dok bajtovi ne počnu da stižu; piše nit koja čita izlaz yt-dlp-a.</summary>
+        public double? Progress
+        {
+            get => Volatile.Read(ref _progress) is var value && double.IsNaN(value) ? null : value;
+            set => Volatile.Write(ref _progress, value ?? double.NaN);
+        }
 
         public void Cancel()
         {

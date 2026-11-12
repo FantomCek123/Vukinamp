@@ -74,4 +74,32 @@ public sealed class TrackListTextTests
         Assert.Equal("01:02:03", PlaylistSummary.FormatClock(new TimeSpan(1, 2, 3)));
         Assert.Equal("123:00:59", PlaylistSummary.FormatClock(TimeSpan.FromHours(123) + TimeSpan.FromSeconds(59.99)));
     }
+
+    [Fact]
+    public void DownloadState_MarksRowWhileDownloading()
+    {
+        Assert.Equal("1. A [\u2193 45%]", TrackRowText.AppendDownloadState("1. A", new MediaDownloadState(MediaDownloadPhase.Downloading, 0.459)));
+        Assert.Equal("1. A [\u2193 \u2026]", TrackRowText.AppendDownloadState("1. A", new MediaDownloadState(MediaDownloadPhase.Connecting)));
+        Assert.Equal("1. A", TrackRowText.AppendDownloadState("1. A", new MediaDownloadState(MediaDownloadPhase.Downloaded)));
+        Assert.Equal("1. A", TrackRowText.AppendDownloadState("1. A", new MediaDownloadState(MediaDownloadPhase.NotDownloaded)));
+        Assert.Equal("1. A", TrackRowText.AppendDownloadState("1. A", MediaDownloadState.None));
+    }
+
+    [Fact]
+    public void DownloadState_OnlyNotDownloadedIsDimmed()
+    {
+        Assert.True(TrackRowText.IsDimmed(new MediaDownloadState(MediaDownloadPhase.NotDownloaded)));
+        Assert.False(TrackRowText.IsDimmed(new MediaDownloadState(MediaDownloadPhase.Downloaded)));
+        Assert.False(TrackRowText.IsDimmed(new MediaDownloadState(MediaDownloadPhase.Downloading, 0.1)));
+        Assert.False(TrackRowText.IsDimmed(MediaDownloadState.None));
+    }
+
+    [Fact]
+    public void LoadingTitle_ShowsDownloadProgress()
+    {
+        Assert.Equal("Downloading 45%: A", TrackRowText.GetLoadingTitle("A", new MediaDownloadState(MediaDownloadPhase.Downloading, 0.45)));
+        Assert.Equal("Connecting to YouTube\u2026 A", TrackRowText.GetLoadingTitle("A", new MediaDownloadState(MediaDownloadPhase.Connecting)));
+        Assert.Null(TrackRowText.GetLoadingTitle("A", new MediaDownloadState(MediaDownloadPhase.Downloaded)));
+        Assert.Null(TrackRowText.GetLoadingTitle("A", MediaDownloadState.None));
+    }
 }

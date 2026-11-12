@@ -23,16 +23,26 @@ public sealed partial class YouTubeTrackImporter : ITrackImporter
 
     private readonly IYtDlp _ytDlp;
     private readonly Func<YouTubePlaylistLinkMode> _getPlaylistLinkMode;
+    private readonly YouTubeAudioCache? _cache;
     private readonly ILogger _logger;
 
     /// <param name="getPlaylistLinkMode">Podešavanje <c>youtube.playlistLink</c>; čita se pri svakom uvozu.</param>
-    public YouTubeTrackImporter(IYtDlp ytDlp, Func<YouTubePlaylistLinkMode> getPlaylistLinkMode, ILogger<YouTubeTrackImporter>? logger = null)
+    /// <param name="cache">
+    /// Keš u koji se čuvaju pročitani podaci o videu, da skidanje odmah posle uvoza ne pita YouTube ponovo (oko 7 s
+    /// manje); null: ne čuvaju se.
+    /// </param>
+    public YouTubeTrackImporter(
+        IYtDlp ytDlp,
+        Func<YouTubePlaylistLinkMode> getPlaylistLinkMode,
+        YouTubeAudioCache? cache = null,
+        ILogger<YouTubeTrackImporter>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(ytDlp);
         ArgumentNullException.ThrowIfNull(getPlaylistLinkMode);
 
         _ytDlp = ytDlp;
         _getPlaylistLinkMode = getPlaylistLinkMode;
+        _cache = cache;
         _logger = (ILogger?)logger ?? NullLogger.Instance;
     }
 
@@ -58,6 +68,12 @@ public sealed partial class YouTubeTrackImporter : ITrackImporter
         {
             var json = await _ytDlp.RunAsync(arguments, importPlaylist ? PlaylistTimeout : VideoTimeout, cancellationToken).ConfigureAwait(false);
             var tracks = YtDlpTrackReader.Read(json);
+            if (!importPlaylist && _cache is not null && tracks is [{ Location: VuknamP.Core.Media.YouTubeLocation video }])
+            {
+                // Pun odgovor za jedan video sadrži i linkove za stream; skidanje ih koristi umesto novog upita.
+                _cache.SaveInfo(video.VideoId, json);
+            }
+
             LogImported(_logger, tracks.Count, source);
             return TrackImportResult.FromTracks(tracks);
         }

@@ -143,4 +143,21 @@ public sealed class YouTubeTrackImporterTests
             [TrackImportProblem.NotFound, TrackImportProblem.Unsupported],
             result.Issues.Select(issue => issue.Problem));
     }
+
+    [Fact]
+    public async Task Video_SavesInfoForDownload_PlaylistDoesNot()
+    {
+        using var directory = new VuknamP.Tests.Infrastructure.TempDirectory();
+        var cache = new YouTubeAudioCache(directory.Combine("cache"));
+        var importer = new YouTubeTrackImporter(_ytDlp, () => _mode, cache);
+
+        _ytDlp.Handler = (_, _) => Task.FromResult(VideoJson);
+        await importer.ImportAsync(VideoUrl);
+        Assert.Equal(VideoJson, File.ReadAllText(cache.GetInfoPath("dQw4w9WgXcQ")));
+        Assert.True(cache.HasFreshInfo("dQw4w9WgXcQ"));
+
+        _ytDlp.Handler = (_, _) => Task.FromResult(PlaylistJson);
+        await importer.ImportAsync(PlaylistUrl);
+        Assert.False(File.Exists(cache.GetInfoPath("aaaaaaaaaaa")));
+    }
 }
