@@ -4,7 +4,7 @@ using VuknamP.Playback.Settings;
 
 namespace VuknamP.UI.Shortcuts;
 
-/// <summary>Radnje plejera koje su iste u oba prozora (Prev, Play, Pause, Stop, Next, premotavanje).</summary>
+/// <summary>Radnje plejera koje su iste u oba prozora (Prev, Play, Pause, Stop, Next, premotavanje, Mute).</summary>
 internal static class PlayerShortcuts
 {
     /// <summary>Izvršava radnju ako je radnja plejera; vraća da li je izvršena.</summary>
@@ -35,6 +35,9 @@ internal static class PlayerShortcuts
                 return true;
             case ShortcutAction.SeekForward:
                 player.SeekBy(settings.GetSeekStep());
+                return true;
+            case ShortcutAction.ToggleMute:
+                player.SetMuted(!player.Snapshot.IsMuted);
                 return true;
             default:
                 return false;

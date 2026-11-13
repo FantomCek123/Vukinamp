@@ -66,6 +66,7 @@ public static class MainWindowRenderer
 
         skin.DrawToggle(graphics, SkinToggle.Shuffle, MainWindowLayout.Shuffle, state.Shuffle, state.PressedPart == MainWindowPart.Shuffle);
         skin.DrawToggle(graphics, SkinToggle.Repeat, MainWindowLayout.Repeat, state.Repeat, state.PressedPart == MainWindowPart.Repeat);
+        skin.DrawToggle(graphics, SkinToggle.Mute, MainWindowLayout.Mute, state.Muted, state.PressedPart == MainWindowPart.Mute);
         skin.DrawToggle(
             graphics,
             SkinToggle.Playlist,

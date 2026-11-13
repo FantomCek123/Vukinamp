@@ -2,6 +2,7 @@ using VuknamP.Core.Tracks;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Selection;
+using VuknamP.Playback.Sleep;
 
 namespace VuknamP.Playback.Player;
 
@@ -35,6 +36,12 @@ public sealed record PlayerSnapshot
 
     /// <summary>Balans (−1 do 1).</summary>
     public float Balance { get; init; }
+
+    /// <summary>Zvuk je utišan (Mute); <see cref="Volume"/> je glasnoća koja se vraća.</summary>
+    public bool IsMuted { get; init; }
+
+    /// <summary>Uključen sleep timer; null kad nije uključen.</summary>
+    public SleepTimerSnapshot? SleepTimer { get; init; }
 
     public PlaybackModes Modes { get; init; }
 

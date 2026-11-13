@@ -17,6 +17,7 @@ using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Playback.Sleep;
 using VuknamP.Playback.TrackTransitions;
 using VuknamP.Playback.Transitions;
 
@@ -51,6 +52,12 @@ namespace VuknamP.Playback.Player;
 /// Pesma koja ne može da se pusti se samo preskače (razlog ide u log) i kontroler nastavlja u istom smeru.
 /// Posle zadatog broja neuspeha zaredom plejer pauzira i javlja <see cref="PausedAfterFailures"/>.
 /// </para>
+/// <para>
+/// Glasnoća u engine-u je položaj slajdera, puta deo koji ostavlja sleep timer dok utišava zvuk; Mute je nula, a
+/// slajder ostaje zapamćen. Sleep timer posle zadatog vremena (sat na zidu) poslednjih nekoliko sekundi spušta
+/// glasnoću, pa pauzira; utišan zvuk ostaje utišan do sledećeg puštanja. "Posle ove pesme" ne učitava sledeću
+/// unapred, pa pesma svira do svog kraja, a plejer zatim staje. U oba slučaja stiže <see cref="SleepTimerElapsed"/>.
+/// </para>
 /// </remarks>
 public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 {
@@ -59,6 +66,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     /// <summary>Koliko često kontroler proverava da li je vreme za učitavanje sledeće pesme.</summary>
     public static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Koliko često se glasnoća spušta dok se zvuk utišava pred istek sleep timer-a.</summary>
+    public static readonly TimeSpan SleepFadeStepInterval = TimeSpan.FromMilliseconds(50);
 
     private const long NoVersion = -1;
     private const string TickCommand = "Tick";
@@ -69,6 +79,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private const string TrackTransitionChangedCommand = "TrackTransitionChanged";
     private const string LoudnessMeasuredCommand = "LoudnessMeasured";
     private const string NormalizationChangedCommand = "NormalizationChanged";
+    private const string SleepTimerStepCommand = "SleepTimerStep";
     private const string FlushCommand = "Flush";
     private const string DisposeCommand = "Dispose";
 
@@ -95,7 +106,14 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private TimeSpan _resumePosition;
     private float _volume;
     private float _balance;
+    private bool _muted;
     private CurrentPlayback? _current;
+
+    // Sleep timer: zahtev, kad je uključen, tajmer utišavanja i deo glasnoće koji je ostao (1 bez utišavanja).
+    private SleepTimerRequest? _sleep;
+    private long _sleepStarted;
+    private ITimer? _sleepTimer;
+    private float _sleepGain = 1f;
     private bool _isPaused;
     private StartRequest? _next;
     private long _selectionVersion;
@@ -152,7 +170,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _playCurrentOnStart = true;
         _volume = startup.Session.Volume;
         _balance = startup.Session.Balance;
-        engine.Volume = _volume;
+        _muted = startup.Session.Muted;
+        ApplyEngineVolume();
         engine.Balance = _balance;
         _published = BuildPublishedState();
 
@@ -167,6 +186,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     public event EventHandler? StateChanged;
 
     public event EventHandler<PausedAfterFailuresEventArgs>? PausedAfterFailures;
+
+    public event EventHandler<SleepTimerElapsedEventArgs>? SleepTimerElapsed;
 
     public PlayerSnapshot Snapshot
     {
@@ -187,6 +208,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
                 IsSeeking = engineTrack?.IsSeeking ?? false,
                 Volume = state.Volume,
                 Balance = state.Balance,
+                IsMuted = state.Muted,
+                SleepTimer = GetSleepTimer(state),
                 Modes = state.Modes,
                 Queue = state.Selection.Queue,
                 Playlists = state.Playlists,
@@ -251,11 +274,42 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         ValidateRange(level, 0f, 1f);
         Post(nameof(SetVolume), () =>
         {
-            _engine.Volume = level;
+            // Pomeranje glasnoće vraća zvuk, kao u Windowsu.
             _volume = level;
+            _muted = false;
+            ApplyEngineVolume();
             Publish();
         });
     }
+
+    public void SetMuted(bool muted) => Post(nameof(SetMuted), () =>
+    {
+        if (_muted == muted)
+        {
+            return;
+        }
+
+        _muted = muted;
+        ApplyEngineVolume();
+        Publish();
+    });
+
+    public void StartSleepTimer(SleepTimerRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Post(nameof(StartSleepTimer), () => StartSleepTimerCore(request));
+    }
+
+    public void CancelSleepTimer() => Post(nameof(CancelSleepTimer), () =>
+    {
+        if (_sleep is null)
+        {
+            return;
+        }
+
+        StopSleepTimer();
+        Publish();
+    });
 
     public void SetBalance(float balance)
     {
@@ -481,6 +535,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         _commands.Writer.TryWrite(new PlayerCommand(DisposeCommand, () =>
         {
+            DisposeSleepTimer();
             CancelNext();
             _current?.Loudness.Dispose();
         }));
@@ -578,6 +633,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         {
             if (_isPaused)
             {
+                RestoreSleepGain();
                 _engine.Resume();
                 _isPaused = false;
                 _clock.SetPlaybackActive(true);
@@ -907,6 +963,15 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         _resumePosition = TimeSpan.Zero;
         _clock.SetPlaybackActive(false);
 
+        // Sleep timer "posle ove pesme": sledeća ne kreće, a Play posle toga pušta sledeću (ne ponavlja ovu).
+        if (_sleep is { Mode: SleepTimerMode.AfterTrack } && _next is not { PlayWhenReady: true })
+        {
+            CancelNext();
+            _playCurrentOnStart = false;
+            FinishSleepTimer();
+            return;
+        }
+
         // Korisnik je već tražio drugu pesmu, ili je sledeća pripremljena unapred.
         if (_next is { PlayWhenReady: true } || TryUsePreload())
         {
@@ -931,7 +996,12 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     private void OnTick()
     {
-        if (_current is not { } current || _isPaused || _next is not null || _noNextVersion == _selectionVersion)
+        // Uz sleep timer "posle ove pesme" sledeća se ne učitava, pa pesma svira do kraja, bez pretapanja.
+        if (_current is not { } current
+            || _isPaused
+            || _next is not null
+            || _noNextVersion == _selectionVersion
+            || _sleep is { Mode: SleepTimerMode.AfterTrack })
         {
             return;
         }
@@ -1122,7 +1192,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         try
         {
-            // Zakazana pesma tako kreće odmah, ne čekajući kraj trenutne.
+            // Zakazana pesma tako kreće odmah, ne čekajući kraj trenutne. Glasnoća utišana sleep timer-om se vraća.
+            RestoreSleepGain();
             _engine.Play(engineTrack);
         }
         catch (InvalidOperationException exception)
@@ -1374,6 +1445,130 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private StartRequest RepeatRequest(Track track, TimeSpan position) =>
         new(track, commitState: null, failureState: null, position, StartDirection.Forward, _selectionVersion, playWhenReady: true);
 
+    private void ApplyEngineVolume() => _engine.Volume = _muted ? 0f : _volume * _sleepGain;
+
+    private void StartSleepTimerCore(SleepTimerRequest request)
+    {
+        StopSleepTimer();
+        _sleep = request;
+        _sleepStarted = _timeProvider.GetTimestamp();
+
+        if (request.Mode == SleepTimerMode.AfterTime)
+        {
+            // Tajmer kreće tek kad treba početi utišavanje, pa do tada ne troši ništa.
+            _sleepTimer = _timeProvider.CreateTimer(
+                _ => TryPost(SleepTimerStepCommand, () => OnSleepTimerStep(request)),
+                null,
+                request.Duration - request.FadeDuration,
+                SleepFadeStepInterval);
+        }
+        else if (_next is { PlayWhenReady: false })
+        {
+            // Posle ove pesme: već učitana sledeća se odbacuje, da ne krene sama (gapless ili crossfade).
+            CancelNext();
+        }
+
+        Publish();
+    }
+
+    private void OnSleepTimerStep(SleepTimerRequest request)
+    {
+        // Zakasnela poruka tajmera koji je u međuvremenu isključen ili zamenjen.
+        if (!ReferenceEquals(_sleep, request))
+        {
+            return;
+        }
+
+        var remaining = request.Duration - _timeProvider.GetElapsedTime(_sleepStarted);
+        if (remaining <= TimeSpan.Zero)
+        {
+            FinishSleepTimer();
+            return;
+        }
+
+        var wasFading = _sleepGain < 1f;
+        _sleepGain = SleepFade.GetGain(remaining, request.FadeDuration);
+        ApplyEngineVolume();
+        if (wasFading != _sleepGain < 1f)
+        {
+            Publish();
+        }
+    }
+
+    /// <summary>Sleep timer je istekao: plejer pauzira (posle pesme je već stao), pa UI dobija obaveštenje.</summary>
+    private void FinishSleepTimer()
+    {
+        var sleep = _sleep!;
+        DisposeSleepTimer();
+        _sleep = null;
+
+        if (_current is not null)
+        {
+            if (!_isPaused)
+            {
+                // Utišavanje se završava u tišini (poslednji korak tajmera je bio malo pre isteka).
+                _sleepGain = 0f;
+                ApplyEngineVolume();
+                _engine.Pause();
+                _isPaused = true;
+                _clock.SetPlaybackActive(false);
+            }
+
+            // Utišan zvuk ostaje utišan do sledećeg puštanja: pauza se još utišava, pa bi vraćena glasnoća bila čujna.
+        }
+        else
+        {
+            // Pesma koja se upravo otvara (npr. posle preskočene) ne kreće posle isteka.
+            if (_next is { PlayWhenReady: true })
+            {
+                CancelNext();
+                _clock.SetPlaybackActive(false);
+            }
+
+            RestoreSleepGain();
+        }
+
+        Publish();
+        Raise(() => SleepTimerElapsed?.Invoke(this, new SleepTimerElapsedEventArgs(sleep.Mode)));
+    }
+
+    /// <summary>Isključuje sleep timer bez isteka; glasnoća utišana pred istek se odmah vraća.</summary>
+    private void StopSleepTimer()
+    {
+        DisposeSleepTimer();
+        _sleep = null;
+        RestoreSleepGain();
+    }
+
+    private void DisposeSleepTimer()
+    {
+        _sleepTimer?.Dispose();
+        _sleepTimer = null;
+    }
+
+    // Dok sleep timer utišava zvuk, ne vraća se (npr. pesma koja krene pretapanjem i dalje se utišava).
+    private void RestoreSleepGain()
+    {
+        if (_sleep is null && _sleepGain < 1f)
+        {
+            _sleepGain = 1f;
+            ApplyEngineVolume();
+        }
+    }
+
+    private SleepTimerSnapshot? GetSleepTimer(PublishedState state)
+    {
+        if (state.Sleep is not { } sleep)
+        {
+            return null;
+        }
+
+        TimeSpan? remaining = sleep.Mode == SleepTimerMode.AfterTime
+            ? Max(TimeSpan.Zero, sleep.Duration - _timeProvider.GetElapsedTime(state.SleepStarted))
+            : null;
+        return new SleepTimerSnapshot(sleep.Mode, remaining, state.SleepFading);
+    }
+
     private void Publish()
     {
         _published = BuildPublishedState();
@@ -1390,6 +1585,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             ResumePosition = state.EngineTrack?.Position ?? state.ResumePosition,
             Volume = state.Volume,
             Balance = state.Balance,
+            Muted = state.Muted,
         };
 
     private PublishedState BuildPublishedState()
@@ -1408,6 +1604,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             ResumePosition = _resumePosition,
             Volume = _volume,
             Balance = _balance,
+            Muted = _muted,
+            Sleep = _sleep,
+            SleepStarted = _sleepStarted,
+            SleepFading = _sleep is not null && _sleepGain < 1f,
             Modes = _modes,
             Selection = _selection,
             Playlists = _playlists,

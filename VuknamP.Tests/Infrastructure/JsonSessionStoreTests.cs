@@ -520,6 +520,31 @@ public sealed class JsonSessionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveThenLoad_RestoresMute()
+    {
+        using var store = CreateStore();
+        await store.SaveAsync(RichState().State with { Muted = true, Volume = 0.7f });
+
+        var result = await CreateStore().LoadAsync();
+
+        Assert.True(result.State.Muted);
+        Assert.Equal(0.7f, result.State.Volume);
+        Assert.Contains("\"muted\": true", await File.ReadAllTextAsync(SessionPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Load_OlderFileWithoutMute_IsNotMuted()
+    {
+        await WriteRawAsync("{ 'version': 1, 'volume': 0.5 }".Replace('\'', '"'));
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+
+        Assert.False(result.State.Muted);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
     public async Task Load_VolumeOrBalanceOutOfRange_UsesDefaultAndReportsIt()
     {
         await WriteRawAsync("{ 'version': 1, 'volume': 3.5, 'balance': -2 }".Replace('\'', '"'));

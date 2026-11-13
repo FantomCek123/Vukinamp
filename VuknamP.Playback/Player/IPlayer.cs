@@ -2,6 +2,7 @@ using VuknamP.Core.Playlists;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Session;
+using VuknamP.Playback.Sleep;
 
 namespace VuknamP.Playback.Player;
 
@@ -21,6 +22,9 @@ public interface IPlayer
 
     /// <summary>Plejer je pauzirao posle previše neuspelih pesama zaredom; UI prikazuje poruku.</summary>
     event EventHandler<PausedAfterFailuresEventArgs>? PausedAfterFailures;
+
+    /// <summary>Sleep timer je istekao; plejer je već pauziran ili stao. Stiže na UI niti, ako je zadata.</summary>
+    event EventHandler<SleepTimerElapsedEventArgs>? SleepTimerElapsed;
 
     /// <summary>Svež snimak stanja; čitanje je jeftino i bezbedno sa bilo koje niti.</summary>
     PlayerSnapshot Snapshot { get; }
@@ -53,6 +57,15 @@ public interface IPlayer
 
     /// <summary>Balans (−1 samo levi, 0 sredina, 1 samo desni).</summary>
     void SetBalance(float balance);
+
+    /// <summary>Utišava zvuk ili ga vraća; glasnoća ostaje zapamćena. Promena glasnoće isključuje Mute.</summary>
+    void SetMuted(bool muted);
+
+    /// <summary>Uključuje sleep timer (zamenjuje uključeni); kad istekne, stiže <see cref="SleepTimerElapsed"/>.</summary>
+    void StartSleepTimer(SleepTimerRequest request);
+
+    /// <summary>Isključuje sleep timer; ako je zvuk upravo utišavan, vraća se.</summary>
+    void CancelSleepTimer();
 
     void SetShuffle(bool enabled);
 

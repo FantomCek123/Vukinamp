@@ -23,8 +23,17 @@ public sealed class MainWindowLayoutTests
         MainWindowPart.Eject,
         MainWindowPart.Shuffle,
         MainWindowPart.Repeat,
+        MainWindowPart.Mute,
         MainWindowPart.Playlist,
     ];
+
+    [Fact]
+    public void Mute_IsWhereWinampHasEq_LeftOfPlaylistToggle()
+    {
+        Assert.Equal(new Rectangle(219, 58, 23, 12), MainWindowLayout.Mute);
+        Assert.True(MainWindowLayout.Mute.Right <= MainWindowLayout.PlaylistToggle.Left);
+        Assert.True(MainWindowLayout.Mute.Left > MainWindowLayout.Balance.Right);
+    }
 
     [Fact]
     public void Size_IsClassicMainWindow() => Assert.Equal(new Size(275, 116), MainWindowLayout.Size);

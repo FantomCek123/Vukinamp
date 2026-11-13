@@ -7,7 +7,8 @@ namespace VuknamP.Playback.Session;
 
 /// <summary>
 /// Celo stanje sesije koje se pamti između pokretanja: otvorene plejliste, sat tranzicije, Shuffle i Repeat,
-/// stanje izbora (queue, istorija, ciklusi, krediti), pozicija u poslednjoj pesmi, glasnoća, balans i raspored prozora.
+/// stanje izbora (queue, istorija, ciklusi, krediti), pozicija u poslednjoj pesmi, glasnoća, balans, Mute i raspored
+/// prozora.
 /// Nepromenljivo je, pa kontroler može da ga preda drugoj niti (periodično čuvanje) bez zaključavanja.
 /// </summary>
 /// <remarks>
@@ -112,6 +113,9 @@ public sealed record PlaybackSessionState
             field = value;
         }
     } = DefaultBalance;
+
+    /// <summary>Zvuk je utišan (Mute); glasnoća ostaje zapamćena i vraća se kad se Mute isključi.</summary>
+    public bool Muted { get; init; }
 
     /// <summary>Raspored prozora (pripada UI-ju; kontroler ga ne menja).</summary>
     public WindowLayout Windows

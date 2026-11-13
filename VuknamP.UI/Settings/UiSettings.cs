@@ -8,6 +8,11 @@ public static class UiSettings
     public static IReadOnlyList<ISettingDefinition> All { get; } =
     [
         ShowQueueSetting.Instance,
+        SleepTimerActionSetting.Instance,
+        MinimizeToTraySetting.Instance,
+        CloseToTraySetting.Instance,
+        AlwaysOnTopSetting.Instance,
+        PreventSleepSetting.Instance,
         FileAssociationSetting.Instance,
     ];
 }

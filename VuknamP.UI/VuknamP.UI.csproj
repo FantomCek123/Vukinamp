@@ -6,7 +6,15 @@
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>VuknamP</AssemblyName>
+    <ApplicationIcon>VuknamP.ico</ApplicationIcon>
+    <!-- Generisani COM (ITaskbarList3, dugmad na traci zadataka) radi sa pokazivačima; radi i posle trimovanja. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Ikona programa i za prozor i tray (isti fajl kao ikona exe-a). -->
+    <EmbeddedResource Include="VuknamP.ico" LogicalName="VuknamP.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- [LoggerMessage] generator (analizatori paketa ne prelaze sa projekta na projekat) -->

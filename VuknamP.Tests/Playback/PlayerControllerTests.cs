@@ -26,7 +26,7 @@ namespace VuknamP.Tests.Playback;
 /// Kontroler sa lažnim engine-om i pravim pravilima izbora. Lažni engine priprema odmah, pa posle
 /// <see cref="PlayerController.FlushAsync"/> su sve komande (i završene pripreme) obrađene.
 /// </summary>
-public sealed class PlayerControllerTests
+public sealed partial class PlayerControllerTests
 {
     private const int TrackFailureOptionsDefault = TrackFailureOptions.DefaultConsecutiveFailures;
 

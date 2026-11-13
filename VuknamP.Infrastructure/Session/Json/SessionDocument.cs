@@ -23,5 +23,7 @@ internal sealed record SessionDocument
 
     public float? Balance { get; init; }
 
+    public bool? Muted { get; init; }
+
     public WindowsDocument? Windows { get; init; }
 }

@@ -236,6 +236,16 @@ public sealed class DefaultSkin : ISkin
         var led = new Rectangle(bounds.X + 3, bounds.Y + ((bounds.Height - 4) / 2), 4, 4);
         Fill(graphics, isOn ? LedOn : LedOff, led);
 
+        var textArea = Rectangle.FromLTRB(led.Right + 1, bounds.Top, bounds.Right - 1, bounds.Bottom);
+        var color = isPressed ? GlyphPressed : Glyph;
+
+        // Mute je uzak (mesto Winamp dugmeta "EQ"), pa umesto natpisa ima znak zvučnika.
+        if (toggle == SkinToggle.Mute)
+        {
+            DrawSpeaker(graphics, color, textArea, isPressed ? 1 : 0);
+            return;
+        }
+
         var label = toggle switch
         {
             SkinToggle.Shuffle => ShuffleLabel,
@@ -244,8 +254,21 @@ public sealed class DefaultSkin : ISkin
             _ => throw new ArgumentOutOfRangeException(nameof(toggle), toggle, "Nepoznato dugme."),
         };
 
-        var textArea = Rectangle.FromLTRB(led.Right + 1, bounds.Top, bounds.Right - 1, bounds.Bottom);
-        DrawCenteredText(graphics, label, _labelFont, isPressed ? GlyphPressed : Glyph, textArea);
+        DrawCenteredText(graphics, label, _labelFont, color, textArea);
+    }
+
+    // Zvučnik sa jednim talasom, centriran u oblasti.
+    private static void DrawSpeaker(Graphics graphics, Color color, Rectangle area, int shift)
+    {
+        var center = new PointF(area.X + (area.Width / 2f) + shift, area.Y + (area.Height / 2f) + shift);
+        Fill(graphics, color, new RectangleF(center.X - 4, center.Y - 1.5f, 2, 3));
+        Polygon(graphics, color, center, (-2f, -1.5f), (1f, -4f), (1f, 4f), (-2f, 1.5f));
+
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = new Pen(color, 1f);
+        graphics.DrawArc(pen, center.X - 1.5f, center.Y - 3f, 5f, 6f, -50f, 100f);
+        graphics.SmoothingMode = smoothing;
     }
 
     public void DrawStatus(Graphics graphics, PlayerStatus status, Rectangle bounds)

@@ -15,6 +15,7 @@ public static class ShortcutCatalog
         new(Keys.B, "B", "Next", "Plays the next track: queue first, then the playlists.", ShortcutScope.Everywhere, ShortcutAction.Next),
         new(Keys.Left, "Left", "Seek backward", "Seeks back by the seek step (Settings, default 5 seconds).", ShortcutScope.Everywhere, ShortcutAction.SeekBackward),
         new(Keys.Right, "Right", "Seek forward", "Seeks forward by the seek step.", ShortcutScope.Everywhere, ShortcutAction.SeekForward),
+        new(Keys.M, "M", "Mute", "Turns the sound off or back on; the volume is kept. Moving the volume also turns mute off.", ShortcutScope.Everywhere, ShortcutAction.ToggleMute),
         new(Keys.L, "L", "Add files", "Opens the Add dialog: pick files, or open a folder and click Open.", ShortcutScope.Everywhere, ShortcutAction.AddFiles),
         new(Keys.Control | Keys.L, "Ctrl+L", "Add URL", "Adds a YouTube video or playlist link (a link on the clipboard is filled in).", ShortcutScope.Everywhere, ShortcutAction.AddUrl),
         new(Keys.Alt | Keys.E, "Alt+E", "Playlist editor", "Shows or hides the playlist editor.", ShortcutScope.Everywhere, ShortcutAction.TogglePlaylistEditor),
@@ -25,6 +26,7 @@ public static class ShortcutCatalog
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
         new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeDown),
+        new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps the VuknamP windows above other windows; pressed again, turns it off.", ShortcutScope.MainWindow, ShortcutAction.ToggleAlwaysOnTop),
         new(Keys.None, "Mouse wheel", "Volume", "Changes the volume by 5% per step.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Click the time", "Elapsed / remaining", "Switches the display between elapsed and remaining time.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Click the transition display", "Transition properties", "The line below the track title shows the playlist weights and the transition time; a click opens the transition window.", ShortcutScope.MainWindow, ShortcutAction.None),

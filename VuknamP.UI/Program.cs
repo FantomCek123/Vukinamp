@@ -29,9 +29,11 @@ using VuknamP.Sources.YtDlp;
 using VuknamP.UI.Errors;
 using VuknamP.UI.Instances;
 using VuknamP.UI.MediaControls;
+using VuknamP.UI.Power;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Shell;
 using VuknamP.UI.Skins;
+using VuknamP.UI.Taskbar;
 
 namespace VuknamP.UI;
 
@@ -254,6 +256,13 @@ internal static partial class Program
                 // vidi u prikazu Windowsa. Vezane su za glavni prozor, pa mu se ručka pravi ovde.
                 using var mediaDisplay = SystemMediaControlsDisplay.TryCreate(mainForm.Handle, logging.CreateLogger<SystemMediaControlsDisplay>());
                 using var mediaControls = mediaDisplay is null ? null : new MediaControlsBridge(player, mediaDisplay);
+
+                // Prev, Play/Pause i Next u pregledu prozora na traci zadataka (dodaju se kad Windows napravi dugme).
+                using var taskbarButtons = new TaskbarThumbButtons(mainForm.Handle, logging.CreateLogger<TaskbarThumbButtons>());
+                mainForm.AttachTaskbarButtons(taskbarButtons);
+
+                // Računar ne ide u spavanje dok muzika svira (podešavanje); zahtev važi za UI nit.
+                using var sleepPrevention = new SleepPrevention(player, settings, WindowsExecutionState.Instance);
 
                 // Fajlovi sa komandne linije i iz drugih pokretanja stižu na UI nit, kad petlja poruka krene.
                 var form = mainForm;

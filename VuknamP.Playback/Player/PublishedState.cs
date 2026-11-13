@@ -4,6 +4,7 @@ using VuknamP.Core.Tracks;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
+using VuknamP.Playback.Sleep;
 
 namespace VuknamP.Playback.Player;
 
@@ -29,6 +30,16 @@ internal sealed record PublishedState
     public float Volume { get; init; }
 
     public float Balance { get; init; }
+
+    public bool Muted { get; init; }
+
+    /// <summary>Uključen sleep timer; null kad nije uključen.</summary>
+    public SleepTimerRequest? Sleep { get; init; }
+
+    /// <summary>Monotoni trenutak uključivanja sleep timer-a (<see cref="TimeProvider.GetTimestamp"/>).</summary>
+    public long SleepStarted { get; init; }
+
+    public bool SleepFading { get; init; }
 
     public PlaybackModes Modes { get; init; }
 

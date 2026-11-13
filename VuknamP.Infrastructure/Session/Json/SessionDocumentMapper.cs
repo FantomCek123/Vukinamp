@@ -88,6 +88,7 @@ internal sealed class SessionDocumentMapper
             ResumePosition = state.ResumePosition,
             Volume = state.Volume,
             Balance = state.Balance,
+            Muted = state.Muted,
             Windows = FormatWindows(state.Windows),
         };
     }
@@ -117,6 +118,7 @@ internal sealed class SessionDocumentMapper
                 document.Volume, PlaybackSessionState.MinVolume, PlaybackSessionState.MaxVolume, PlaybackSessionState.DefaultVolume, "glasnoća", issues),
             Balance = InRange(
                 document.Balance, PlaybackSessionState.MinBalance, PlaybackSessionState.MaxBalance, PlaybackSessionState.DefaultBalance, "balans", issues),
+            Muted = document.Muted ?? false,
             Windows = ParseWindows(document.Windows, issues),
         };
     }

@@ -4,6 +4,7 @@ using VuknamP.Playback.Player;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Session;
+using VuknamP.Playback.Sleep;
 
 namespace VuknamP.Tests.UI;
 
@@ -26,6 +27,12 @@ internal sealed class RecordingPlayer : IPlayer
     public event EventHandler? StateChanged;
 
     public event EventHandler<PausedAfterFailuresEventArgs>? PausedAfterFailures
+    {
+        add { }
+        remove { }
+    }
+
+    public event EventHandler<SleepTimerElapsedEventArgs>? SleepTimerElapsed
     {
         add { }
         remove { }
@@ -76,6 +83,12 @@ internal sealed class RecordingPlayer : IPlayer
     public void SetVolume(float level) => Commands.Add(nameof(SetVolume));
 
     public void SetBalance(float balance) => Commands.Add(nameof(SetBalance));
+
+    public void SetMuted(bool muted) => Commands.Add(nameof(SetMuted) + " " + muted);
+
+    public void StartSleepTimer(SleepTimerRequest request) => Commands.Add(nameof(StartSleepTimer) + " " + request.Mode);
+
+    public void CancelSleepTimer() => Commands.Add(nameof(CancelSleepTimer));
 
     public void SetShuffle(bool enabled) => Commands.Add(nameof(SetShuffle));
 

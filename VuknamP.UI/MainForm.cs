@@ -12,10 +12,16 @@ using VuknamP.Sources.Metadata;
 using VuknamP.UI.Errors;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
+using VuknamP.Playback.Sleep;
 using VuknamP.UI.Preferences;
+using VuknamP.UI.Settings;
+using VuknamP.UI.Shell;
 using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
+using VuknamP.UI.SleepTimer;
+using VuknamP.UI.Taskbar;
 using VuknamP.UI.TransitionWindow;
+using VuknamP.UI.Tray;
 using VuknamP.UI.Windows;
 
 namespace VuknamP.UI;
@@ -35,6 +41,12 @@ namespace VuknamP.UI;
 /// prebacuje proteklo i preostalo vreme. Pozadina i naslovna traka pomeraju prozor; desni klik otvara meni. Prevučeni
 /// fajlovi se puštaju odmah. Prozor plejliste se lepi za glavni (snap), a zalepljen se kreće sa njim i ostaje zalepljen
 /// i posle Ctrl+D. Tastatura: <see cref="ShortcutCatalog"/>.
+/// </para>
+/// <para>
+/// Windows: ikona u tray-u dok program radi (levi klik vraća prozor, desni otvara meni), minimizovanje i zatvaranje
+/// mogu da skriju prozor u tray (podešavanja), "uvek na vrhu", dugmad Prev, Play/Pause i Next u pregledu na traci
+/// zadataka, a naslov prozora i opis ikone u tray-u su trenutna pesma. Program se zatvara stavkom "Exit", sleep
+/// timer-om ili gašenjem Windowsa.
 /// </para>
 /// </remarks>
 internal sealed class MainForm : Form
@@ -58,6 +70,7 @@ internal sealed class MainForm : Form
     // Windows poruke, odgovori na WM_NCHITTEST i stilovi prozora.
     private const int WmNcHitTest = 0x0084;
     private const int WmContextMenu = 0x007B;
+    private const int WmCommand = 0x0111;
     private const int HtClient = 1;
     private const int HtCaption = 2;
     private const int WsMinimizeBox = 0x00020000;
@@ -73,6 +86,9 @@ internal sealed class MainForm : Form
     private static readonly CompositeFormat BalanceLeftFormat = CompositeFormat.Parse("Balance: {0}% left");
     private static readonly CompositeFormat BalanceRightFormat = CompositeFormat.Parse("Balance: {0}% right");
     private static readonly CompositeFormat SeekFormat = CompositeFormat.Parse("Seek to: {0} / {1} ({2}%)");
+    private const string PlayText = "Play";
+    private const string PauseText = "Pause";
+    private const string SleepTimerEndedText = "Sleep timer ended";
     private const string SignInRequiredText =
         "YouTube is asking to confirm that you are not a bot, so YouTube tracks cannot be played right now. "
         + "This usually passes on its own: wait a while (or change the network), then try again.";
@@ -86,6 +102,18 @@ internal sealed class MainForm : Form
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _doubleSizeItem;
     private readonly ToolStripMenuItem _playlistItem;
+    private readonly ToolStripMenuItem _alwaysOnTopItem;
+    private readonly ToolStripMenuItem _muteItem;
+    private readonly ContextMenuStrip _trayMenu;
+    private readonly ToolStripMenuItem _trayPlayPauseItem;
+    private readonly ToolStripMenuItem _trayMuteItem;
+    private readonly TrayIcon _trayIcon;
+    private readonly Icon _icon;
+    private readonly Font _boldMenuFont;
+    private readonly SleepTimerMenu _sleepTimerMenu;
+    private readonly SleepTimerMenu _traySleepTimerMenu;
+    private TaskbarThumbButtons? _taskbarButtons;
+    private bool _isExitRequested;
     private readonly TrackAdder _adder;
     private readonly PlaylistForm _playlistForm;
     private readonly PreferencesForm _preferencesForm;
@@ -159,6 +187,9 @@ internal sealed class MainForm : Form
         _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAlias;
 
         Text = ProductTitle;
+        _icon = AppIcon.Load();
+        Icon = _icon;
+        TopMost = settings.GetValue(AlwaysOnTopSetting.Instance);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
         AllowDrop = true;
@@ -199,15 +230,49 @@ internal sealed class MainForm : Form
         preferences.Click += (_, _) => ShowPreferences();
         var shortcuts = new ToolStripMenuItem(WithKey("Keyboard shortcuts…", ShortcutAction.ShowShortcuts));
         shortcuts.Click += (_, _) => ShortcutsDialog.Show(this);
+        _alwaysOnTopItem = new ToolStripMenuItem(WithKey("Always on top", ShortcutAction.ToggleAlwaysOnTop));
+        _alwaysOnTopItem.Click += (_, _) => ToggleAlwaysOnTop();
+        _muteItem = new ToolStripMenuItem(WithKey("Mute", ShortcutAction.ToggleMute));
+        _muteItem.Click += (_, _) => ToggleMute();
+        _sleepTimerMenu = new SleepTimerMenu(player, settings, () => Visible ? this : null, ShowNotice);
         var exit = new ToolStripMenuItem("Exit");
-        exit.Click += (_, _) => Close();
+        exit.Click += (_, _) => ExitApplication();
 
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, clear, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, new ToolStripSeparator(),
-            preferences, shortcuts, new ToolStripSeparator(), exit,
+            add, addUrl, clear, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
+            new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
+            new ToolStripSeparator(), exit,
         ]);
+
+        // Meni ikone u tray-u: osnovne komande plejera i izlaz, i kad je prozor skriven.
+        _boldMenuFont = new Font(_menu.Font, FontStyle.Bold);
+        var show = new ToolStripMenuItem("Show VuknamP") { Font = _boldMenuFont };
+        show.Click += (_, _) => BringToForeground();
+        _trayPlayPauseItem = new ToolStripMenuItem(PlayText);
+        _trayPlayPauseItem.Click += (_, _) => _player.PlayPause();
+        var trayPrevious = new ToolStripMenuItem("Previous");
+        trayPrevious.Click += (_, _) => _player.Previous();
+        var trayNext = new ToolStripMenuItem("Next");
+        trayNext.Click += (_, _) => _player.Next();
+        var trayStop = new ToolStripMenuItem("Stop");
+        trayStop.Click += (_, _) => _player.Stop();
+        _trayMuteItem = new ToolStripMenuItem("Mute");
+        _trayMuteItem.Click += (_, _) => ToggleMute();
+        _traySleepTimerMenu = new SleepTimerMenu(player, settings, () => Visible ? this : null, ShowNotice);
+        var trayExit = new ToolStripMenuItem("Exit");
+        trayExit.Click += (_, _) => ExitApplication();
+
+        _trayMenu = new ContextMenuStrip();
+        _trayMenu.Items.AddRange(
+        [
+            show, new ToolStripSeparator(), _trayPlayPauseItem, trayPrevious, trayNext, trayStop, new ToolStripSeparator(),
+            _trayMuteItem, _traySleepTimerMenu.Root, new ToolStripSeparator(), trayExit,
+        ]);
+        _trayMenu.Opening += (_, _) => UpdateTrayMenu();
+        _trayIcon = new TrayIcon(_trayMenu, ProductTitle);
+        _trayIcon.RestoreRequested += (_, _) => BringToForeground();
 
         _refreshTimer = new System.Windows.Forms.Timer { Interval = RefreshIntervalMilliseconds };
         _refreshTimer.Tick += (_, _) => RefreshView();
@@ -215,6 +280,8 @@ internal sealed class MainForm : Form
 
         _player.StateChanged += OnPlayerStateChanged;
         _player.PausedAfterFailures += OnPausedAfterFailures;
+        _player.SleepTimerElapsed += OnSleepTimerElapsed;
+        _settings.Changed += OnSettingsChanged;
     }
 
     // Prozor bez okvira i dalje ima sistemski meni i minimizovanje (klik na traku zadataka, Alt+Space).
@@ -302,9 +369,34 @@ internal sealed class MainForm : Form
             case ShortcutAction.ShowTransition:
                 ShowTransition();
                 return true;
+            case ShortcutAction.ToggleAlwaysOnTop:
+                ToggleAlwaysOnTop();
+                return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Dugmad u pregledu prozora na traci zadataka (composition root ih pravi kad prozor dobije ručku); prozor im
+    /// prosleđuje poruke Windowsa i stanje plejera.
+    /// </summary>
+    public void AttachTaskbarButtons(TaskbarThumbButtons buttons)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        _taskbarButtons = buttons;
+    }
+
+    /// <summary>Zatvara program (Exit u menijima, sleep timer); zatvaranje u tray ovde ne važi.</summary>
+    public void ExitApplication()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _isExitRequested = true;
+        Close();
     }
 
     protected override void Dispose(bool disposing)
@@ -313,8 +405,16 @@ internal sealed class MainForm : Form
         {
             _player.StateChanged -= OnPlayerStateChanged;
             _player.PausedAfterFailures -= OnPausedAfterFailures;
+            _player.SleepTimerElapsed -= OnSleepTimerElapsed;
+            _settings.Changed -= OnSettingsChanged;
             _refreshTimer.Dispose();
+            _trayIcon.Dispose();
+            _trayMenu.Dispose();
             _menu.Dispose();
+            _boldMenuFont.Dispose();
+            _sleepTimerMenu.Dispose();
+            _traySleepTimerMenu.Dispose();
+            _icon.Dispose();
             _toolTip.Dispose();
             _playlistForm.Dispose();
             _preferencesForm.Dispose();
@@ -328,8 +428,18 @@ internal sealed class MainForm : Form
 
     protected override void WndProc(ref Message m)
     {
+        // Windows je napravio dugme prozora na traci zadataka (i posle povratka iz tray-a): dodaju se Prev, Play, Next.
+        if (m.Msg == TaskbarThumbButtons.ButtonCreatedMessage)
+        {
+            _taskbarButtons?.OnButtonCreated(TaskbarButtons.ShowsPause(_player.Snapshot.Status));
+        }
+
         switch (m.Msg)
         {
+            case WmCommand when TaskbarButtons.TryGetClicked(m.WParam, out var button):
+                TaskbarButtons.Execute(_player, button);
+                return;
+
             case WmNcHitTest:
                 base.WndProc(ref m);
 
@@ -376,9 +486,30 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        ArgumentNullException.ThrowIfNull(e);
+
+        // X i Alt+F4 uz "Close to tray" samo skrivaju prozor; Exit, sleep timer i gašenje Windowsa zatvaraju program.
+        if (e.CloseReason == CloseReason.UserClosing && !_isExitRequested && _settings.GetValue(CloseToTraySetting.Instance))
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+
         // Prozor plejliste se zatvara zajedno sa glavnim; to nije korisnikov izbor i ne sme da uđe u sesiju.
         _isClosing = true;
         base.OnFormClosing(e);
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+
+        // Minimizovan prozor uz "Minimize to tray" nestaje sa trake zadataka (ostaje ikona u tray-u).
+        if (WindowState == FormWindowState.Minimized && Visible && _settings.GetValue(MinimizeToTraySetting.Instance))
+        {
+            BeginInvoke(HideMinimized);
+        }
     }
 
     protected override void OnMove(EventArgs e)
@@ -724,6 +855,8 @@ internal sealed class MainForm : Form
     {
         _doubleSizeItem.Checked = _isDoubleSize;
         _playlistItem.Checked = _playlistForm.Visible;
+        _alwaysOnTopItem.Checked = TopMost;
+        _muteItem.Checked = _player.Snapshot.IsMuted;
         _menu.Show(screen);
     }
 
@@ -799,6 +932,81 @@ internal sealed class MainForm : Form
             case MainWindowPart.Transition:
                 ShowTransition();
                 break;
+            case MainWindowPart.Mute:
+                ToggleMute();
+                break;
+        }
+    }
+
+    private void ToggleMute() => _player.SetMuted(!_player.Snapshot.IsMuted);
+
+    // "Uvek na vrhu" je podešavanje (vidi se i u Preferences); prozor ga primenjuje kad stigne obaveštenje o promeni.
+    private void ToggleAlwaysOnTop() =>
+        _settings.Set(AlwaysOnTopSetting.Instance, !_settings.GetValue(AlwaysOnTopSetting.Instance));
+
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        if (!e.Affects(AlwaysOnTopSetting.Instance) || IsDisposed)
+        {
+            return;
+        }
+
+        if (InvokeRequired)
+        {
+            BeginInvoke(ApplyAlwaysOnTop);
+        }
+        else
+        {
+            ApplyAlwaysOnTop();
+        }
+    }
+
+    // Prozori u vlasništvu glavnog (plejlista, dijalozi) uvek su iznad njega, pa ostaju na vrhu zajedno sa njim.
+    private void ApplyAlwaysOnTop()
+    {
+        if (!IsDisposed)
+        {
+            TopMost = _settings.GetValue(AlwaysOnTopSetting.Instance);
+        }
+    }
+
+    // Minimizovanje sakriva i prozore u vlasništvu glavnog, a vraćanje ih vraća, pa se prozor u tray skriva minimizovan.
+    private void HideToTray()
+    {
+        WindowState = FormWindowState.Minimized;
+        Hide();
+    }
+
+    private void HideMinimized()
+    {
+        if (!IsDisposed && WindowState == FormWindowState.Minimized)
+        {
+            Hide();
+        }
+    }
+
+    private void UpdateTrayMenu()
+    {
+        var snapshot = _player.Snapshot;
+        _trayPlayPauseItem.Text = TaskbarButtons.ShowsPause(snapshot.Status) ? PauseText : PlayText;
+        _trayMuteItem.Checked = snapshot.IsMuted;
+    }
+
+    private void OnSleepTimerElapsed(object? sender, SleepTimerElapsedEventArgs e)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (_settings.GetValue(SleepTimerActionSetting.Instance) == SleepTimerAction.Exit)
+        {
+            // Posle obrade obaveštenja, da zatvaranje ne ide usred tuđeg posla na UI niti.
+            BeginInvoke(ExitApplication);
+        }
+        else
+        {
+            ShowNotice(SleepTimerEndedText);
         }
     }
 
@@ -863,11 +1071,15 @@ internal sealed class MainForm : Form
 
         var snapshot = _player.Snapshot;
 
+        // Naslov prozora (i trake zadataka) i opis ikone u tray-u: trenutna pesma.
         var windowTitle = snapshot.Track is { } track ? TrackRowText.GetName(track) + WindowTitleSeparator + ProductTitle : ProductTitle;
         if (!string.Equals(Text, windowTitle, StringComparison.Ordinal))
         {
             Text = windowTitle;
+            _trayIcon.Text = windowTitle;
         }
+
+        _taskbarButtons?.Update(TaskbarButtons.ShowsPause(snapshot.Status));
 
         var state = BuildState(snapshot);
         if (state != _drawn)
@@ -915,6 +1127,7 @@ internal sealed class MainForm : Form
             Shuffle = snapshot.Modes.Shuffle,
             Repeat = snapshot.Modes.Repeat,
             PlaylistVisible = _playlistForm.Visible,
+            Muted = snapshot.IsMuted,
             PressedPart = _dragging != MainWindowPart.None
                 ? _dragging
                 : _isPressedOver ? _pressed : MainWindowPart.None,

@@ -1,6 +1,6 @@
 namespace VuknamP.UI.PlaylistWindow;
 
-/// <summary>Mali dijalog za unos jednog reda teksta (ime plejliste).</summary>
+/// <summary>Mali dijalog za unos jednog reda teksta (ime plejliste, broj minuta za sleep timer).</summary>
 internal static class TextPrompt
 {
     private const string OkText = "OK";
@@ -12,13 +12,13 @@ internal static class TextPrompt
     private const int Gap = 8;
 
     /// <summary>Vraća uneto ime (bez razmaka na krajevima) ili null ako je korisnik odustao ili ostavio prazno.</summary>
-    public static string? Ask(IWin32Window owner, string title, string label, string initial)
+    public static string? Ask(IWin32Window? owner, string title, string label, string initial)
     {
         using var form = new Form
         {
             Text = title,
             FormBorderStyle = FormBorderStyle.FixedDialog,
-            StartPosition = FormStartPosition.CenterParent,
+            StartPosition = owner is null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent,
             MinimizeBox = false,
             MaximizeBox = false,
             ShowInTaskbar = false,

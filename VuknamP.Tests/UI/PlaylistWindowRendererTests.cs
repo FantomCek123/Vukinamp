@@ -124,4 +124,35 @@ public sealed class PlaylistWindowRendererTests : IDisposable
         var led = new Point(toggle.X + 4, toggle.Y + (toggle.Height / 2));
         Assert.NotEqual(off.GetPixel(led.X, led.Y).ToArgb(), on.GetPixel(led.X, led.Y).ToArgb());
     }
+
+    [Fact]
+    public void MuteToggle_IsDrawnInMainWindow_AndLitWhenMuted()
+    {
+        Bitmap Render(bool muted)
+        {
+            var image = new Bitmap(MainWindowLayout.Size.Width, MainWindowLayout.Size.Height);
+            using var graphics = Graphics.FromImage(image);
+            MainWindowRenderer.Draw(graphics, _skin, new MainWindowState { Muted = muted });
+            return image;
+        }
+
+        using var off = Render(false);
+        using var on = Render(true);
+
+        var toggle = MainWindowLayout.Mute;
+        var led = new Point(toggle.X + 4, toggle.Y + (toggle.Height / 2));
+        Assert.NotEqual(off.GetPixel(led.X, led.Y).ToArgb(), on.GetPixel(led.X, led.Y).ToArgb());
+
+        // Znak zvučnika je nacrtan desno od sijalice (ima svetlih piksela znaka).
+        var hasLabel = false;
+        for (var x = led.X + 4; x < toggle.Right - 1 && !hasLabel; x++)
+        {
+            for (var y = toggle.Top + 1; y < toggle.Bottom - 1 && !hasLabel; y++)
+            {
+                hasLabel = off.GetPixel(x, y).GetBrightness() > 0.5f;
+            }
+        }
+
+        Assert.True(hasLabel);
+    }
 }

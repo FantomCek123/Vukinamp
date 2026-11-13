@@ -44,6 +44,9 @@ public sealed record MainWindowState
     /// <summary>Prozor plejliste je otvoren (dugme "PL" je upaljeno).</summary>
     public bool PlaylistVisible { get; init; }
 
+    /// <summary>Zvuk je utišan (dugme "MUTE" je upaljeno).</summary>
+    public bool Muted { get; init; }
+
     /// <summary>Deo koji je pritisnut mišem i prikazuje se pritisnut.</summary>
     public MainWindowPart PressedPart { get; init; }
 
