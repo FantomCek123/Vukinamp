@@ -25,6 +25,8 @@ public static class SettingValueText
             (_, TimeSpan duration) => DurationText.Format(duration, provider),
             (IChoiceSetting choice, _) => choice.Choices.FirstOrDefault(c => Equals(c.Value, value))?.DisplayName
                 ?? Convert.ToString(value, provider) ?? string.Empty,
+            (IDynamicChoiceSetting choice, string text) => choice.GetChoices(text).FirstOrDefault(c => Equals(c.Value, text))?.DisplayName
+                ?? text,
             _ => Convert.ToString(value, provider) ?? string.Empty,
         };
     }

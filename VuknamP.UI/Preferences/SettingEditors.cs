@@ -15,6 +15,7 @@ public static class SettingEditors
         [SettingValueKind.WholeNumber] = definition => definition is IIntegerSetting setting ? new IntegerSettingEditor(setting) : null,
         [SettingValueKind.Duration] = definition => definition is IDurationSetting setting ? new DurationSettingEditor(setting) : null,
         [SettingValueKind.Choice] = definition => definition is IChoiceSetting setting ? new ChoiceSettingEditor(setting) : null,
+        [SettingValueKind.DynamicChoice] = definition => definition is IDynamicChoiceSetting setting ? new DynamicChoiceSettingEditor(setting) : null,
     };
 
     public static ISettingEditor Create(ISettingDefinition definition)

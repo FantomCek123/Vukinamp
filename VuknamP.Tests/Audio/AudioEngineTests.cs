@@ -78,6 +78,53 @@ public sealed class AudioEngineTests : IDisposable
     }
 
     [Fact]
+    public void New_WithOutputDevice_UsesItsSampleRateAndOpensOnIt()
+    {
+        const string Device = "{usb-dac}";
+        var factory = new FakeAudioOutputFactory { SampleRate = 48_000 };
+        factory.AvailableDevices.Add(Device);
+        factory.DeviceSampleRates[Device] = 96_000;
+        using var engine = new AudioEngine(factory, _time, new AudioEngineOptions { OutputDeviceId = Device });
+
+        Assert.Equal(96_000, engine.SampleRate);
+        Assert.Equal(Device, factory.CurrentDevice);
+        Assert.Equal(Device, engine.OutputDeviceId);
+        Assert.False(engine.IsUsingFallbackDevice);
+    }
+
+    [Fact]
+    public void New_WithMissingOutputDevice_UsesDefaultDeviceAndRate()
+    {
+        var factory = new FakeAudioOutputFactory { SampleRate = 44_100 };
+        using var engine = new AudioEngine(factory, _time, new AudioEngineOptions { OutputDeviceId = "{missing}" });
+
+        Assert.Equal(44_100, engine.SampleRate);
+        Assert.Null(factory.CurrentDevice);
+        Assert.True(engine.IsUsingFallbackDevice);
+    }
+
+    [Fact]
+    public void OutputDeviceId_Change_MovesOutputKeepingSampleRate()
+    {
+        const string Device = "{usb-dac}";
+        _factory.AvailableDevices.Add(Device);
+        _factory.DeviceSampleRates[Device] = 96_000;
+        var rate = _engine.SampleRate;
+
+        _engine.OutputDeviceId = Device;
+        _time.Advance(AudioOutputManager.RecoveryDelay);
+
+        Assert.Equal(Device, _factory.CurrentDevice);
+        Assert.Equal(rate, _engine.SampleRate);
+    }
+
+    [Fact]
+    public void Options_BlankOutputDevice_IsDefault()
+    {
+        Assert.Null(new AudioEngineOptions { OutputDeviceId = " " }.OutputDeviceId);
+    }
+
+    [Fact]
     public void New_WithoutDevice_UsesDefaultRateAndWaitsForDevice()
     {
         var factory = new FakeAudioOutputFactory { HasDevice = false };

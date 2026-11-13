@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using VuknamP.Audio.Settings;
 using VuknamP.Sources.Settings;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Settings;
@@ -13,7 +14,7 @@ namespace VuknamP.Tests.UI.Preferences;
 public sealed class SettingsEditSessionTests : IAsyncDisposable
 {
     private readonly SettingsService _settings = new(
-        new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]),
+        new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]),
         new FakeSettingsStore(),
         new FakeTimeProvider());
 

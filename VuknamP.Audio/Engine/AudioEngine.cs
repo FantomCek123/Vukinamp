@@ -111,7 +111,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         _ownedFactory = ownsFactory ? outputFactory as IDisposable : null;
 
         SampleRate = Math.Clamp(
-            outputFactory.GetDeviceSampleRate() ?? MixFormat.DefaultSampleRate,
+            outputFactory.GetDeviceSampleRate(_options.OutputDeviceId) ?? MixFormat.DefaultSampleRate,
             MixFormat.MinSampleRate,
             MixFormat.MaxSampleRate);
         _manualFadeFrames = ToFrames(_options.ManualFadeDuration);
@@ -128,7 +128,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
             new FloatWaveProvider(limiter),
             outputFactory,
             timeProvider,
-            loggerFactory.CreateLogger<AudioOutputManager>());
+            loggerFactory.CreateLogger<AudioOutputManager>(),
+            _options.OutputDeviceId);
 
         _maintenanceTimer = timeProvider.CreateTimer(_ => Maintain(), null, MaintenanceInterval, MaintenanceInterval);
     }
@@ -190,6 +191,20 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
     /// <summary>Koliko puta je izlaz ponovo otvoren posle otkaza ili promene uređaja.</summary>
     public long OutputRecoveryCount => _output.RecoveryCount;
+
+    /// <summary>
+    /// Izabrani izlazni uređaj (Id; null ili prazno je podrazumevani Windows uređaj). Dok izabrani nije dostupan, zvuk
+    /// ide na podrazumevani, a kad se vrati, ponovo na njega. Promena važi odmah, bez prekida pesme; frekvencija
+    /// miksera ostaje ista (WASAPI konvertuje).
+    /// </summary>
+    public string? OutputDeviceId
+    {
+        get => _output.PreferredDeviceId;
+        set => _output.PreferredDeviceId = value;
+    }
+
+    /// <summary>Izabrani uređaj nije dostupan, pa zvuk ide na podrazumevani.</summary>
+    public bool IsUsingFallbackDevice => _output.IsUsingFallbackDevice;
 
     /// <summary>Položaj slajdera glasnoće (0–1); pretvara se u pojačanje preko <see cref="VolumeCurve"/>.</summary>
     public float Volume

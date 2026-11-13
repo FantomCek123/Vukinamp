@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using VuknamP.Audio.Engine;
 using VuknamP.Audio.Loudness;
+using VuknamP.Audio.Settings;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Logging;
 using VuknamP.Infrastructure.Loudness;
@@ -118,7 +119,7 @@ internal static partial class Program
         InstanceMessageServer instanceServer,
         Action onRunning)
     {
-        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
+        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(
             catalog,
             new JsonSettingsStore(paths.SettingsFile, catalog, logging.CreateLogger<JsonSettingsStore>()),
@@ -143,7 +144,8 @@ internal static partial class Program
         var uiContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(uiContext);
 
-        var engine = new AudioEngine(loggerFactory: logging);
+        // Izabrani izlazni uređaj (dok nije dostupan, podrazumevani); po njemu se bira i frekvencija miksera.
+        var engine = new AudioEngine(new AudioEngineOptions { OutputDeviceId = settings.GetOutputDeviceId() }, logging);
         var selector = new NextTrackSelector(
             new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(), SequentialTrackOrderPolicy.Instance));
 
@@ -201,6 +203,11 @@ internal static partial class Program
             if (e.Affects(YouTubeCacheSizeSetting.Instance))
             {
                 youTube.TrimCacheInBackground();
+            }
+
+            if (e.Affects(OutputDeviceSetting.Instance))
+            {
+                engine.OutputDeviceId = settings.GetOutputDeviceId();
             }
 
             if (e.Affects(FileAssociationSetting.Instance))

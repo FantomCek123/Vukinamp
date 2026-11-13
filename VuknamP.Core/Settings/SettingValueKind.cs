@@ -14,4 +14,10 @@ public enum SettingValueKind
 
     /// <summary>Izbor jedne od ponuđenih vrednosti (<see cref="ChoiceSetting{T}"/>, <see cref="IChoiceSetting"/>).</summary>
     Choice,
+
+    /// <summary>
+    /// Izbor iz spiska koji se zna tek dok program radi, npr. audio uređaji (<see cref="DynamicChoiceSetting"/>,
+    /// <see cref="IDynamicChoiceSetting"/>). Vrednost je tekst (Id), pa ostaje i kad ponuđene vrednosti trenutno nema.
+    /// </summary>
+    DynamicChoice,
 }

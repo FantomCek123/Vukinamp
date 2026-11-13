@@ -72,6 +72,16 @@ public sealed record AudioEngineOptions
         init => field = value ?? throw new ArgumentNullException(nameof(value));
     } = LimiterOptions.Default;
 
+    /// <summary>
+    /// Izlazni uređaj pri pokretanju (Id iz podešavanja); null ili prazno je podrazumevani Windows uređaj. Po njemu se
+    /// bira i frekvencija miksera. Kasnije se menja preko <see cref="AudioEngine.OutputDeviceId"/>.
+    /// </summary>
+    public string? OutputDeviceId
+    {
+        get;
+        init => field = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
     private static TimeSpan ValidateFade(TimeSpan value)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(value, MinFadeDuration);

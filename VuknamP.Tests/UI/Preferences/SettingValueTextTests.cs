@@ -1,4 +1,5 @@
 using System.Globalization;
+using VuknamP.Audio.Settings;
 using VuknamP.Sources.Settings;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Settings;
@@ -36,7 +37,7 @@ public sealed class SettingValueTextTests
     [Fact]
     public void EveryDefault_HasText()
     {
-        foreach (var definition in PlaybackSettings.All.Concat(YouTubeSettings.All).Concat(UiSettings.All))
+        foreach (var definition in PlaybackSettings.All.Concat(AudioSettings.All).Concat(YouTubeSettings.All).Concat(UiSettings.All))
         {
             Assert.False(string.IsNullOrWhiteSpace(Format(definition, definition.DefaultValue)));
         }

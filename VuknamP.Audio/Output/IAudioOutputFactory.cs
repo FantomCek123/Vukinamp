@@ -2,7 +2,7 @@ using NAudio.Wave;
 
 namespace VuknamP.Audio.Output;
 
-/// <summary>Pravi audio izlaz na trenutnom uređaju i javlja promene uređaja (u testovima lažni izlaz).</summary>
+/// <summary>Pravi audio izlaz na zadatom ili podrazumevanom uređaju i javlja promene uređaja (u testovima lažni izlaz).</summary>
 public interface IAudioOutputFactory
 {
     /// <summary>
@@ -11,10 +11,16 @@ public interface IAudioOutputFactory
     /// </summary>
     event EventHandler<AudioDeviceChangedEventArgs>? DeviceChanged;
 
-    /// <summary>Frekvencija kojom uređaj miksuje zvuk; <see langword="null"/> ako uređaja nema.</summary>
-    int? GetDeviceSampleRate();
+    /// <summary>
+    /// Frekvencija kojom uređaj <paramref name="deviceId"/> miksuje zvuk (null ili nedostupan: podrazumevani uređaj);
+    /// <see langword="null"/> ako uređaja nema.
+    /// </summary>
+    int? GetDeviceSampleRate(string? deviceId);
 
-    /// <summary>Pravi izlaz na trenutnom uređaju (još bez <c>Init</c>).</summary>
-    /// <exception cref="AudioOutputException">Nema izlaznog uređaja.</exception>
-    IWavePlayer Create();
+    /// <summary>Da li je uređaj <paramref name="deviceId"/> sada uključen i priključen.</summary>
+    bool IsDeviceAvailable(string deviceId);
+
+    /// <summary>Pravi izlaz (još bez <c>Init</c>) na uređaju <paramref name="deviceId"/>, a za null na podrazumevanom.</summary>
+    /// <exception cref="AudioOutputException">Uređaj nije dostupan, odnosno nema nijednog izlaznog uređaja.</exception>
+    IWavePlayer Create(string? deviceId);
 }

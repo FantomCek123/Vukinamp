@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using VuknamP.Audio.Settings;
 using VuknamP.Sources.Settings;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Settings;
@@ -10,7 +11,7 @@ namespace VuknamP.Tests.UI.Preferences;
 
 public sealed class PreferencesPagesTests
 {
-    private static readonly SettingsCatalog Catalog = new([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
+    private static readonly SettingsCatalog Catalog = new([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
 
     [Fact]
     public void Pages_FollowGroupOrder_ThenShortcuts()

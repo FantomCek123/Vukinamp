@@ -5,8 +5,8 @@ using NAudio.Wave;
 namespace VuknamP.Audio.Output;
 
 /// <summary>
-/// Pravi WASAPI izlaz na podrazumevanom Windows uređaju za multimediju i javlja promene uređaja
-/// (izbor određenog uređaja dolazi u koraku 28).
+/// Pravi WASAPI izlaz na izabranom uređaju ili na podrazumevanom Windows uređaju za multimediju i javlja promene
+/// uređaja.
 /// </summary>
 public sealed class WasapiOutputFactory : IAudioOutputFactory, IDisposable
 {
@@ -30,13 +30,21 @@ public sealed class WasapiOutputFactory : IAudioOutputFactory, IDisposable
 
     public event EventHandler<AudioDeviceChangedEventArgs>? DeviceChanged;
 
-    public int? GetDeviceSampleRate()
+    public int? GetDeviceSampleRate(string? deviceId)
     {
+        var device = TryGetActiveDevice(deviceId) ?? TryGetDefaultDevice();
+        if (device is null)
+        {
+            return null;
+        }
+
         try
         {
-            using var device = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, DeviceRole);
-            using var client = device.AudioClient;
-            return client.MixFormat.SampleRate;
+            using (device)
+            using (var client = device.AudioClient)
+            {
+                return client.MixFormat.SampleRate;
+            }
         }
         catch (COMException)
         {
@@ -44,22 +52,26 @@ public sealed class WasapiOutputFactory : IAudioOutputFactory, IDisposable
         }
     }
 
+    public bool IsDeviceAvailable(string deviceId)
+    {
+        ArgumentNullException.ThrowIfNull(deviceId);
+
+        using var device = TryGetActiveDevice(deviceId);
+        return device is not null;
+    }
+
     /// <summary>
     /// Deljeni režim (ostali programi i dalje sviraju), sa event sinhronizacijom.
     /// Ako uređaj miksuje u drugoj frekvenciji od izvora, WASAPI sam konvertuje.
     /// </summary>
-    public IWavePlayer Create()
+    public IWavePlayer Create(string? deviceId)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
 
-        MMDevice device;
-        try
+        var device = deviceId is null ? TryGetDefaultDevice() : TryGetActiveDevice(deviceId);
+        if (device is null)
         {
-            device = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, DeviceRole);
-        }
-        catch (COMException exception)
-        {
-            throw new AudioOutputException("Nema izlaznog audio uređaja.", exception);
+            throw new AudioOutputException(deviceId is null ? "Nema izlaznog audio uređaja." : $"Audio uređaj '{deviceId}' nije dostupan.");
         }
 
         return new WasapiOut(device, AudioClientShareMode.Shared, useEventSync: true, DefaultLatencyMilliseconds);
@@ -75,5 +87,43 @@ public sealed class WasapiOutputFactory : IAudioOutputFactory, IDisposable
         _isDisposed = true;
         _enumerator.UnregisterEndpointNotificationCallback(_notificationClient);
         _enumerator.Dispose();
+    }
+
+    private MMDevice? TryGetDefaultDevice()
+    {
+        try
+        {
+            return _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, DeviceRole);
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
+    // Samo uključen i priključen izlazni uređaj; Windows pamti i izvučene, ali na njima izlaz ne može da se otvori.
+    private MMDevice? TryGetActiveDevice(string? deviceId)
+    {
+        if (string.IsNullOrEmpty(deviceId))
+        {
+            return null;
+        }
+
+        MMDevice? device = null;
+        try
+        {
+            device = _enumerator.GetDevice(deviceId);
+            if (device.DataFlow == DataFlow.Render && device.State == DeviceState.Active)
+            {
+                return device;
+            }
+        }
+        catch (Exception exception) when (exception is COMException or ArgumentException)
+        {
+            // Nepoznat Id (uređaj uklonjen iz Windowsa) se ponaša kao nepriključen uređaj.
+        }
+
+        device?.Dispose();
+        return null;
     }
 }
