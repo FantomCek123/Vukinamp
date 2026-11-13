@@ -1,0 +1,95 @@
+using VuknamP.Infrastructure.Session;
+using VuknamP.Playback.Session;
+
+namespace VuknamP.Tests.Infrastructure;
+
+/// <summary>Raspored prozora u <c>session.json</c>: upis, čitanje, stariji fajl i neispravne vrednosti.</summary>
+public sealed class SessionWindowLayoutTests : IDisposable
+{
+    private readonly TempDirectory _directory = new();
+
+    public void Dispose() => _directory.Dispose();
+
+    private string SessionPath => _directory.Combine("data", "session.json");
+
+    [Fact]
+    public async Task SaveThenLoad_RestoresWholeLayout()
+    {
+        var windows = new WindowLayout
+        {
+            PlaylistVisible = true,
+            DoubleSize = false,
+            MainLocation = new WindowPoint(-1500, 120),
+            PlaylistLocation = new WindowPoint(-1500, 236),
+            PlaylistSize = new WindowSize(320, 400),
+            PreferencesLocation = new WindowPoint(300, 200),
+            TransitionLocation = new WindowPoint(2200, 50),
+        };
+        using var store = CreateStore();
+
+        await store.SaveAsync(PlaybackSessionState.Initial with { Windows = windows });
+        var result = await store.LoadAsync();
+
+        Assert.Equal(windows, result.State.Windows);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task Default_RoundTrips()
+    {
+        using var store = CreateStore();
+
+        await store.SaveAsync(PlaybackSessionState.Initial);
+
+        Assert.Equal(WindowLayout.Default, (await store.LoadAsync()).State.Windows);
+    }
+
+    [Fact]
+    public async Task OlderFile_OnlyPlaylistVisible_RestDefaultWithoutIssues()
+    {
+        await WriteRawAsync("""{ "version": 1, "windows": { "playlistVisible": true } }""");
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+
+        Assert.Equal(WindowLayout.Default with { PlaylistVisible = true }, result.State.Windows);
+        Assert.True(result.State.Windows.DoubleSize);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task InvalidValues_DroppedWithIssues_RestKept()
+    {
+        await WriteRawAsync("""
+            {
+              "version": 1,
+              "windows": {
+                "doubleSize": false,
+                "main": { "x": 5000000, "y": 0 },
+                "playlist": { "x": 10, "y": 20 },
+                "playlistSize": { "width": 0, "height": 400 },
+                "preferences": { "x": 1, "y": -2000000 }
+              }
+            }
+            """);
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+        var windows = result.State.Windows;
+
+        Assert.False(windows.DoubleSize);
+        Assert.Null(windows.MainLocation);
+        Assert.Equal(new WindowPoint(10, 20), windows.PlaylistLocation);
+        Assert.Null(windows.PlaylistSize);
+        Assert.Null(windows.PreferencesLocation);
+        Assert.Equal(3, result.Issues.Length);
+    }
+
+    private JsonSessionStore CreateStore() => new(SessionPath, SessionLocationCodecs.CreateDefault());
+
+    private async Task WriteRawAsync(string json)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(SessionPath)!);
+        await File.WriteAllTextAsync(SessionPath, json);
+    }
+}

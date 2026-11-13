@@ -63,6 +63,9 @@ internal sealed class MainForm : Form
     private const int WsMinimizeBox = 0x00020000;
     private const int WsSysMenu = 0x00080000;
     private const int LowWordMask = 0xFFFF;
+
+    // Windows minimizovan prozor drži na (−32000, −32000); taj položaj se ne pamti.
+    private const int MinimizedCoordinate = -32000;
     private const int HighWordShift = 16;
 
     private static readonly CompositeFormat DurationTitleFormat = CompositeFormat.Parse("{0} ({1})");
@@ -101,6 +104,7 @@ internal sealed class MainForm : Form
 
     // Raspored prozora za sesiju; čita ga nit periodičnog čuvanja, pa se samo zamenjuje.
     private volatile WindowLayout _windowLayout;
+    private bool _isLayoutTracked;
     private bool _isClosing;
 
     // Dugme pritisnuto mišem i da li je miš još iznad njega.
@@ -162,6 +166,7 @@ internal sealed class MainForm : Form
 
         _toolTip = new HoverToolTip(this);
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
+        _isDoubleSize = windows.DoubleSize;
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
 
         _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, SetBusyNotice, ShowNotice, prefetcher);
@@ -170,6 +175,13 @@ internal sealed class MainForm : Form
         _preferencesForm = new PreferencesForm(settings);
         _transitionForm = new TransitionForm(player, settings);
         ApplyZoom();
+        RestoreWindows(windows);
+
+        // Raspored za sesiju prati svako pomeranje i promenu veličine (čuva se periodično, samo kad se promeni).
+        _playlistForm.LocationChanged += (_, _) => UpdateWindowLayout();
+        _playlistForm.SizeChanged += (_, _) => UpdateWindowLayout();
+        _preferencesForm.LocationChanged += (_, _) => UpdateWindowLayout();
+        _transitionForm.LocationChanged += (_, _) => UpdateWindowLayout();
 
         var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
         add.Click += (_, _) => _adder.Add(this);
@@ -357,6 +369,9 @@ internal sealed class MainForm : Form
         {
             _playlistForm.ShowBelow(this);
         }
+
+        _isLayoutTracked = true;
+        UpdateWindowLayout();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -370,6 +385,7 @@ internal sealed class MainForm : Form
     {
         base.OnMove(e);
         FollowWithPlaylist(_lastBounds, _playlistForm.Bounds);
+        UpdateWindowLayout();
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -618,19 +634,74 @@ internal sealed class MainForm : Form
 
     private void OnPlaylistVisibleChanged()
     {
-        // Minimizovanje i zatvaranje glavnog prozora sakrivaju i prozor plejliste, ali raspored ostaje kakav je bio.
-        if (!_isClosing && WindowState != FormWindowState.Minimized)
-        {
-            _windowLayout = _windowLayout with { PlaylistVisible = _playlistForm.Visible };
-        }
-
+        UpdateWindowLayout();
         RefreshView();
     }
+
+    // Zapamćen raspored iz prošlog pokretanja. Prozor zapamćen na monitoru koji više nije priključen se premešta na
+    // radnu površinu. Glavni prozor ide prvi, da njegovo pomeranje ne povuče prozor plejliste.
+    private void RestoreWindows(WindowLayout windows)
+    {
+        if (windows.MainLocation is { } main)
+        {
+            StartPosition = FormStartPosition.Manual;
+            Location = WindowRestore.Fit(ToPoint(main), Size);
+        }
+
+        if (windows.PlaylistSize is { } size)
+        {
+            _playlistForm.Restore(location: null, new Size(size.Width, size.Height));
+        }
+
+        if (windows.PlaylistLocation is { } playlist)
+        {
+            _playlistForm.Restore(WindowRestore.Fit(ToPoint(playlist), _playlistForm.Size), skinSize: null);
+        }
+
+        if (windows.PreferencesLocation is { } preferences)
+        {
+            _preferencesForm.RestoreLocation(WindowRestore.Fit(ToPoint(preferences), _preferencesForm.Size));
+        }
+
+        if (windows.TransitionLocation is { } transition)
+        {
+            _transitionForm.RestoreLocation(WindowRestore.Fit(ToPoint(transition), _transitionForm.Size));
+        }
+    }
+
+    // Novi raspored za sesiju iz stanja prozora. Minimizovanje i zatvaranje glavnog prozora sakrivaju i ostale (i
+    // pomeraju glavni van ekrana), ali raspored ostaje kakav je bio pre toga.
+    private void UpdateWindowLayout()
+    {
+        // Pre prikaza (vraćanje rasporeda) prozori još nisu gde treba, a plejlista nije otvorena.
+        if (!_isLayoutTracked || _isClosing || WindowState == FormWindowState.Minimized || Left <= MinimizedCoordinate)
+        {
+            return;
+        }
+
+        var layout = _windowLayout;
+        var playlistLocation = _playlistForm.SavedLocation;
+        _windowLayout = layout with
+        {
+            PlaylistVisible = _playlistForm.Visible,
+            DoubleSize = _isDoubleSize,
+            MainLocation = ToWindowPoint(Location),
+            PlaylistLocation = playlistLocation is { } point ? ToWindowPoint(point) : layout.PlaylistLocation,
+            PlaylistSize = playlistLocation is null ? layout.PlaylistSize : new WindowSize(_playlistForm.SkinSize.Width, _playlistForm.SkinSize.Height),
+            PreferencesLocation = _preferencesForm.SavedLocation is { } preferences ? ToWindowPoint(preferences) : layout.PreferencesLocation,
+            TransitionLocation = _transitionForm.SavedLocation is { } transition ? ToWindowPoint(transition) : layout.TransitionLocation,
+        };
+    }
+
+    private static Point ToPoint(WindowPoint point) => new(point.X, point.Y);
+
+    private static WindowPoint ToWindowPoint(Point point) => new(point.X, point.Y);
 
     private void ToggleDoubleSize()
     {
         _isDoubleSize = !_isDoubleSize;
         ApplyZoom();
+        UpdateWindowLayout();
     }
 
     private void TogglePlaylistWindow()

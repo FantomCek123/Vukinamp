@@ -181,6 +181,16 @@ public sealed class TransitionForm : Form
     /// <summary>Podešavanja tranzicije prikazana u prozoru, redom.</summary>
     public IReadOnlyList<ISettingDefinition> SettingDefinitions => [.. _editors.Select(editor => editor.Definition)];
 
+    /// <summary>Položaj za sesiju; null dok prozor nije nijednom otvoren ni vraćen.</summary>
+    public Point? SavedLocation => _isPositioned ? Location : null;
+
+    /// <summary>Zapamćen položaj (već proveren da se vidi); prozor se tu otvara umesto na sredini.</summary>
+    public void RestoreLocation(Point location)
+    {
+        Location = location;
+        _isPositioned = true;
+    }
+
     /// <summary>Prikazuje prozor iznad <paramref name="owner"/>-a (prvi put centriran); otvoren prozor samo dolazi napred.</summary>
     public void Open(Form owner)
     {

@@ -29,6 +29,7 @@ public static class PlaybackSettings
         PauseAfterFailuresSetting.Instance,
         SessionSaveIntervalSetting.Instance,
         SeekStepSetting.Instance,
+        ResumePositionSetting.Instance,
     ];
 
     /// <summary>Kriva, trajanje i naglost prelaza.</summary>
@@ -86,6 +87,13 @@ public static class PlaybackSettings
     {
         ArgumentNullException.ThrowIfNull(settings);
         return settings.GetValue(SeekStepSetting.Instance);
+    }
+
+    /// <summary>Da li Play posle pokretanja nastavlja poslednju pesmu od zapamćene pozicije.</summary>
+    public static bool GetResumePositionOnStartup(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.GetValue(ResumePositionSetting.Instance);
     }
 
     public static SessionSaveOptions GetSessionSaveOptions(this ISettings settings)

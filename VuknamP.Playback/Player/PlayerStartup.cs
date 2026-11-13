@@ -29,6 +29,13 @@ public sealed record PlayerStartup(PlaylistSet Playlists, PlaybackSessionState S
     }
 
     /// <summary>
+    /// Isti početak, ali poslednja pesma kreće od početka (podešavanje "Resume last track position on startup"
+    /// isključeno). Ostalo stanje (pesma, queue, tranzicija) ostaje.
+    /// </summary>
+    public PlayerStartup WithoutResumePosition() =>
+        Session.ResumePosition == TimeSpan.Zero ? this : this with { Session = Session with { ResumePosition = TimeSpan.Zero } };
+
+    /// <summary>
     /// Pesme koje plejer zna pri pokretanju, svaka jednom: iz plejlisti (po redosledu tranzicije), pa iz queue-a koje
     /// nema ni u jednoj plejlisti. Pesma iz plejliste ima prednost, jer nosi metapodatke iz M3U, a sesija pamti samo
     /// lokaciju. Poslednja puštena pesma (ako je među njima) je prva, da se njen naslov prvi učita.

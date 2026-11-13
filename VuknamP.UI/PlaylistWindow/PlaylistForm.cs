@@ -82,6 +82,7 @@ internal sealed class PlaylistForm : Form
     private int _drawnDownloadVersion;
 
     private int _zoom;
+    private bool _isPlaced;
     private bool _isActive = true;
     private bool _showQueue;
     private PlaylistWindowPart _pressed;
@@ -203,14 +204,39 @@ internal sealed class PlaylistForm : Form
         }
     }
 
-    /// <summary>Prvi put se otvara zalepljen ispod glavnog prozora.</summary>
+    /// <summary>Veličina prozora u pikselima skina (ne zavisi od uvećanja); pamti se u sesiji.</summary>
+    public Size SkinSize => SkinClientSize;
+
+    /// <summary>Položaj za sesiju; null dok prozor nije nijednom otvoren ni vraćen (tada nema smislenog položaja).</summary>
+    public Point? SavedLocation => _isPlaced ? Location : null;
+
+    /// <summary>
+    /// Zapamćen položaj (pikseli ekrana) i veličina (pikseli skina; manja od najmanje se povećava). Posle ovoga
+    /// <see cref="ShowBelow"/> ne pomera prozor.
+    /// </summary>
+    public void Restore(Point? location, Size? skinSize)
+    {
+        if (skinSize is { } size)
+        {
+            ApplySizes(size);
+        }
+
+        if (location is { } point)
+        {
+            Location = point;
+            _isPlaced = true;
+        }
+    }
+
+    /// <summary>Prvi put (bez zapamćenog položaja) se otvara zalepljen ispod glavnog prozora.</summary>
     public void ShowBelow(Form main)
     {
         ArgumentNullException.ThrowIfNull(main);
 
-        if (!IsHandleCreated)
+        if (!_isPlaced)
         {
             Location = new Point(main.Left, main.Bottom);
+            _isPlaced = true;
         }
 
         if (!Visible)

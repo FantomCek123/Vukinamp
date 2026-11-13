@@ -2,13 +2,32 @@ namespace VuknamP.Playback.Session;
 
 /// <summary>
 /// Raspored prozora koji se pamti između pokretanja. Pripada UI-ju: kontroler ga ne zna, a pri čuvanju ga dodaje
-/// composition root (<see cref="SessionSnapshot.WithWindows"/>). Položaj i veličina prozora dolaze u koraku 29.
+/// composition root (<see cref="SessionSnapshot.WithWindows"/>). Položaj koji nije zapamćen (null) znači podrazumevano
+/// mesto (prvo pokretanje, stariji fajl sesije).
 /// </summary>
 public sealed record WindowLayout
 {
-    /// <summary>Prvo pokretanje: prozor plejliste je zatvoren.</summary>
+    /// <summary>Prvo pokretanje: prozor plejliste je zatvoren, glavni prozor je dvostruke veličine i na sredini ekrana.</summary>
     public static WindowLayout Default { get; } = new();
 
     /// <summary>Da li je prozor plejliste otvoren (dugme PL).</summary>
     public bool PlaylistVisible { get; init; }
+
+    /// <summary>"Double size" (Ctrl+D) u glavnom prozoru; podrazumevano uključeno.</summary>
+    public bool DoubleSize { get; init; } = true;
+
+    /// <summary>Položaj glavnog prozora.</summary>
+    public WindowPoint? MainLocation { get; init; }
+
+    /// <summary>Položaj prozora plejliste (i kad je zatvoren, za sledeće otvaranje).</summary>
+    public WindowPoint? PlaylistLocation { get; init; }
+
+    /// <summary>Veličina prozora plejliste u pikselima skina.</summary>
+    public WindowSize? PlaylistSize { get; init; }
+
+    /// <summary>Položaj prozora Preferences.</summary>
+    public WindowPoint? PreferencesLocation { get; init; }
+
+    /// <summary>Položaj prozora Transition properties.</summary>
+    public WindowPoint? TransitionLocation { get; init; }
 }

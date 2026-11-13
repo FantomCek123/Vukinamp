@@ -188,6 +188,16 @@ public sealed class PreferencesForm : Form
         Activate();
     }
 
+    /// <summary>Položaj za sesiju; null dok dijalog nije nijednom otvoren ni vraćen.</summary>
+    public Point? SavedLocation => _isPositioned ? Location : null;
+
+    /// <summary>Zapamćen položaj (već proveren da se vidi); dijalog se tu otvara umesto na sredini.</summary>
+    public void RestoreLocation(Point location)
+    {
+        Location = location;
+        _isPositioned = true;
+    }
+
     /// <summary>Strane dijaloga, redom kao u spisku levo.</summary>
     public IReadOnlyList<PreferencesPage> Pages => _pages;
 

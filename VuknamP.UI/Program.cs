@@ -166,6 +166,10 @@ internal static partial class Program
 
         // Plejer nastavlja tamo gde je stao: plejliste, queue, istorija, ciklusi, tranzicija, Shuffle i Repeat.
         var startup = PlayerStartup.FromSession(sessionLoad.Result.Snapshot, DefaultPlaylistName);
+        if (!settings.GetResumePositionOnStartup())
+        {
+            startup = startup.WithoutResumePosition();
+        }
         var player = new PlayerController(
             engine,
             resolver,

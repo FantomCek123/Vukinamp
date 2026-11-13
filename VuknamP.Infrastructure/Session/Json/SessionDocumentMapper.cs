@@ -88,7 +88,7 @@ internal sealed class SessionDocumentMapper
             ResumePosition = state.ResumePosition,
             Volume = state.Volume,
             Balance = state.Balance,
-            Windows = new WindowsDocument { PlaylistVisible = state.Windows.PlaylistVisible },
+            Windows = FormatWindows(state.Windows),
         };
     }
 
@@ -117,8 +117,71 @@ internal sealed class SessionDocumentMapper
                 document.Volume, PlaybackSessionState.MinVolume, PlaybackSessionState.MaxVolume, PlaybackSessionState.DefaultVolume, "glasnoća", issues),
             Balance = InRange(
                 document.Balance, PlaybackSessionState.MinBalance, PlaybackSessionState.MaxBalance, PlaybackSessionState.DefaultBalance, "balans", issues),
-            Windows = new WindowLayout { PlaylistVisible = document.Windows?.PlaylistVisible ?? false },
+            Windows = ParseWindows(document.Windows, issues),
         };
+    }
+
+    private static WindowsDocument FormatWindows(WindowLayout windows) => new()
+    {
+        PlaylistVisible = windows.PlaylistVisible,
+        DoubleSize = windows.DoubleSize,
+        Main = FormatPoint(windows.MainLocation),
+        Playlist = FormatPoint(windows.PlaylistLocation),
+        PlaylistSize = windows.PlaylistSize is { } size ? new SizeDocument { Width = size.Width, Height = size.Height } : null,
+        Preferences = FormatPoint(windows.PreferencesLocation),
+        Transition = FormatPoint(windows.TransitionLocation),
+    };
+
+    private static PointDocument? FormatPoint(WindowPoint? point) =>
+        point is null ? null : new PointDocument { X = point.X, Y = point.Y };
+
+    // Nedostajući položaj (stariji fajl) je podrazumevan bez prijave; neispravan se prijavljuje i izostavlja.
+    private static WindowLayout ParseWindows(WindowsDocument? document, ICollection<string> issues)
+    {
+        if (document is null)
+        {
+            return WindowLayout.Default;
+        }
+
+        WindowSize? playlistSize = null;
+        if (document.PlaylistSize is { } size)
+        {
+            if (WindowSize.IsValid(size.Width, size.Height))
+            {
+                playlistSize = new WindowSize(size.Width, size.Height);
+            }
+            else
+            {
+                issues.Add($"Neispravna veličina prozora plejliste ({size.Width}×{size.Height}); koristi se podrazumevana.");
+            }
+        }
+
+        return new WindowLayout
+        {
+            PlaylistVisible = document.PlaylistVisible,
+            DoubleSize = document.DoubleSize ?? WindowLayout.Default.DoubleSize,
+            MainLocation = ParsePoint(document.Main, "glavni prozor", issues),
+            PlaylistLocation = ParsePoint(document.Playlist, "prozor plejliste", issues),
+            PlaylistSize = playlistSize,
+            PreferencesLocation = ParsePoint(document.Preferences, "Preferences", issues),
+            TransitionLocation = ParsePoint(document.Transition, "Transition properties", issues),
+        };
+    }
+
+    private static WindowPoint? ParsePoint(PointDocument? document, string what, ICollection<string> issues)
+    {
+        if (document is null)
+        {
+            return null;
+        }
+
+        if (WindowPoint.IsValid(document.X, document.Y))
+        {
+            return new WindowPoint(document.X, document.Y);
+        }
+
+        issues.Add($"Neispravan položaj prozora ({what}: {document.X}, {document.Y}); koristi se podrazumevani.");
+        return null;
     }
 
     // Nedostajuća vrednost (stariji fajl) je podrazumevana bez prijave; neispravna se prijavljuje.
