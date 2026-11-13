@@ -26,8 +26,10 @@ using VuknamP.Sources.Tools;
 using VuknamP.Sources.YouTube;
 using VuknamP.Sources.YtDlp;
 using VuknamP.UI.Errors;
+using VuknamP.UI.Instances;
 using VuknamP.UI.MediaControls;
 using VuknamP.UI.Settings;
+using VuknamP.UI.Shell;
 using VuknamP.UI.Skins;
 
 namespace VuknamP.UI;
@@ -43,13 +45,32 @@ internal static partial class Program
     /// <summary>Koliko se najviše čeka upis sesije kad se Windows gasi ili se korisnik odjavljuje.</summary>
     private static readonly TimeSpan SessionEndingSaveTimeout = TimeSpan.FromSeconds(3);
 
+    private const string UnresponsiveInstanceText =
+        "VuknamP is already running but is not responding. Wait a moment and try again, or close it in Task Manager.";
+
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        var paths = AppPaths.ForCurrentProcess();
+
+        // Samo jedna instanca nad istim podacima. Provera je pre loga i učitavanja: drugo pokretanje ("Open with",
+        // dvoklik na fajl) samo preda putanje prvom, koje izdiže svoj prozor, i odmah izađe.
+        var sources = CommandLineSources.Normalize(args, Environment.CurrentDirectory);
+        var instanceKey = InstanceKey.ForCurrentUser(paths.RootDirectory);
+        using var instance = InstanceStartup.Start(instanceKey, sources, InstanceStartup.DefaultTimeout);
+        if (instance.Role != InstanceRole.Primary)
+        {
+            if (instance.Role == InstanceRole.Unresponsive)
+            {
+                UserMessages.ShowError(owner: null, UnresponsiveInstanceText);
+                Environment.ExitCode = StartupFailedExitCode;
+            }
+
+            return;
+        }
 
         // Log prvi, da i greške pri pokretanju (podešavanja, sesija, zvuk) imaju gde da se upišu.
-        var paths = AppPaths.ForCurrentProcess();
         using var logging = new FileLoggerFactory(new FileLoggerOptions(paths.LogsDirectory)
         {
             MinimumLevel = FileLoggerOptions.ParseLevel(Environment.GetEnvironmentVariable(FileLoggerOptions.LevelEnvironmentVariable)),
@@ -61,10 +82,19 @@ internal static partial class Program
         errors.Install();
         LogStartup(logger, paths, logging.MinimumLevel);
 
+        // Kanal za druga pokretanja kreće odmah, da ne čekaju dok se sesija učitava; zahtevi čekaju glavni prozor.
+        // Izvori sa komandne linije ove instance idu istim putem, pa se spajaju sa onima koji stignu odmah posle.
+        using var instanceServer = new InstanceMessageServer(instanceKey.PipeName, logging.CreateLogger<InstanceMessageServer>());
+        instanceServer.Start();
+        if (sources.Count > 0)
+        {
+            instanceServer.Enqueue(sources);
+        }
+
         var isRunning = false;
         try
         {
-            Run(paths, logging, logger, errors, () => isRunning = true);
+            Run(paths, logging, logger, errors, instanceServer, () => isRunning = true);
             LogStopped(logger);
         }
 #pragma warning disable CA1031 // Poslednja odbrana: svaka greška ide u log i u poruku korisniku.
@@ -80,7 +110,13 @@ internal static partial class Program
         }
     }
 
-    private static void Run(AppPaths paths, FileLoggerFactory logging, ILogger logger, UnhandledErrorHandler errors, Action onRunning)
+    private static void Run(
+        AppPaths paths,
+        FileLoggerFactory logging,
+        ILogger logger,
+        UnhandledErrorHandler errors,
+        InstanceMessageServer instanceServer,
+        Action onRunning)
     {
         var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(
@@ -145,6 +181,10 @@ internal static partial class Program
         SessionSnapshot TakeSnapshot() =>
             player.GetSessionSnapshot().WithWindows(mainForm?.WindowLayout ?? startup.Session.Windows);
 
+        // "Open with" za audio fajlove (podešavanje); pri pokretanju se ispravlja putanja ako je program premešten.
+        var associations = FileAssociations.ForCurrentProcess(logging.CreateLogger<FileAssociations>());
+        associations.OnStartup(settings.GetValue(FileAssociationSetting.Instance));
+
         var saver = new PeriodicSessionSaver(
             sessionStore,
             TakeSnapshot,
@@ -161,6 +201,11 @@ internal static partial class Program
             if (e.Affects(YouTubeCacheSizeSetting.Instance))
             {
                 youTube.TrimCacheInBackground();
+            }
+
+            if (e.Affects(FileAssociationSetting.Instance))
+            {
+                associations.Apply(settings.GetValue(FileAssociationSetting.Instance));
             }
         }
 
@@ -199,6 +244,10 @@ internal static partial class Program
                 using var mediaDisplay = SystemMediaControlsDisplay.TryCreate(mainForm.Handle, logging.CreateLogger<SystemMediaControlsDisplay>());
                 using var mediaControls = mediaDisplay is null ? null : new MediaControlsBridge(player, mediaDisplay);
 
+                // Fajlovi sa komandne linije i iz drugih pokretanja stižu na UI nit, kad petlja poruka krene.
+                var form = mainForm;
+                instanceServer.SetHandler(form.OpenSources, uiContext);
+
                 onRunning();
                 Application.Run(mainForm);
             }
@@ -208,6 +257,9 @@ internal static partial class Program
             // Gašenje bez UI konteksta: petlja poruka je završena, a nastavci ne smeju da čekaju na nju.
             // Svaki korak ide sam: greška jednog ide u log i ne preskače ostale (npr. poslednji upis sesije).
             SynchronizationContext.SetSynchronizationContext(null);
+
+            // Prvo prestaje prijem: novo pokretanje tada čeka da se ova instanca zatvori i postaje prva.
+            ShutdownStep(logger, nameof(instanceServer), instanceServer.Dispose);
             errors.SaveSession = null;
             SystemEvents.SessionEnding -= OnSessionEnding;
             youTube.SignInRequired -= OnSignInRequired;

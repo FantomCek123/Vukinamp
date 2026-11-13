@@ -226,6 +226,26 @@ internal sealed class MainForm : Form
         RefreshView();
     }
 
+    /// <summary>
+    /// Izvori sa komandne linije ("Open with", dvoklik na fajl, druga instanca): prozor se izdiže, a pesme se dodaju u
+    /// izabranu plejlistu i prva odmah svira (kao prevučene u glavni prozor). Bez izvora se samo izdiže prozor.
+    /// </summary>
+    public void OpenSources(IReadOnlyList<string> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+
+        if (IsDisposed || _isClosing)
+        {
+            return;
+        }
+
+        BringToForeground();
+        if (sources.Count > 0)
+        {
+            _adder.PlayPaths(this, sources);
+        }
+    }
+
     /// <summary>Natpis dok traje posao (npr. "Loading from YouTube…"); null ga sklanja.</summary>
     public void SetBusyNotice(string? text)
     {
@@ -709,6 +729,23 @@ internal sealed class MainForm : Form
                 ShowTransition();
                 break;
         }
+    }
+
+    // Druga instanca je ovom procesu dozvolila da izdigne prozor (AllowSetForegroundWindow), pa Activate uspeva i kad
+    // je u fokusu bio drugi program. Minimizovan prozor se vraća (prozor plejliste ide sa njim, jer mu pripada).
+    private void BringToForeground()
+    {
+        if (!Visible)
+        {
+            Show();
+        }
+
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+
+        Activate();
     }
 
     private void ChangeVolume(float delta) =>
