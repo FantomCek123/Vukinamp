@@ -551,7 +551,8 @@ internal sealed class PlaylistForm : Form
                 Hide();
                 return true;
             case ShortcutAction.AddFiles:
-                _adder.Add(this);
+                // Kao u glavnom prozoru: pretraga programa umesto Windows dijaloga.
+                _forward(ShortcutAction.ShowSearch);
                 return true;
             case ShortcutAction.AddUrl:
                 _adder.AddUrl(this);
@@ -850,7 +851,7 @@ internal sealed class PlaylistForm : Form
                 Hide();
                 break;
             case PlaylistWindowPart.AddButton:
-                _adder.Add(this);
+                _forward(ShortcutAction.ShowSearch);
                 break;
             case PlaylistWindowPart.RemoveButton:
                 RemoveSelected();

@@ -1,6 +1,6 @@
 # Provera koraka 34: prozor "Video" do kraja
 
-Šta se proverava: novi izgled prozora (okvir kao plejlista, donja traka sa dugmadima), lepljenje i veličine (Normal, Half, Double size), ceo ekran sa trakom komandi, naziv pesme na slici, meni prozora, snimak slike, uvek na vrhu, pretapanje slike pri crossfade-u, ostatak strane "Video" i pamćenje prozora između pokretanja.
+Šta se proverava: novi izgled prozora (okvir kao plejlista, donja traka sa dugmadima), lepljenje i jedna veličina prozora, ceo ekran sa trakom komandi, naziv pesme na slici, meni prozora, snimak slike, uvek na vrhu, pretapanje slike pri crossfade-u, ostatak strane "Video" i pamćenje prozora između pokretanja.
 
 Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drugi crossfade-om) i jedna obična MP3 pesma.
 
@@ -9,7 +9,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 ## 1. Izgled i dugmad
 
 1. Pusti MP4 spot.
-2. **Očekivano:** prozor "Video" je sada u istom stilu kao plejlista: gore tamnoplava traka "VIDEO" sa dugmetom ×, dole uska traka sa četiri dugmeta (ceo ekran, mali pravougaonik = 1×, veći = 2×, tri crte = meni) i desno opis snimka, npr. "H.264, 1920×1080, 25 fps".
+2. **Očekivano:** prozor "Video" je sada u istom stilu kao plejlista: gore tamnoplava traka "VIDEO" sa dugmadima za minimizovanje i ×, dole uska traka sa dva dugmeta (ceo ekran, tri crte = meni) i desno opis snimka, npr. "H.264, 1920×1080, 25 fps". Prozor je desno uz glavni prozor, kao na slici `slike za claude code/velicina videa.png`.
 3. Zadrži miš iznad svakog dugmeta: iskoči opis sa prečicom.
 4. Ctrl+D u glavnom prozoru: okvir prozora "Video" se smanji ili uveća zajedno sa ostalim prozorima.
 
@@ -17,9 +17,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 1. Uhvati prozor za naslovnu traku i prevuci ga blizu glavnog prozora ili plejliste: kad priđe na ~10 piksela, "zalepi" se uz ivicu. Isto uz ivice ekrana.
 2. Zalepi ga desno uz glavni prozor, pa pomeri glavni prozor: "Video" ide zajedno sa njim.
-3. Vuci bilo koju ivicu ili ugao: veličina se menja, slika zadržava oblik (crne trake).
-4. Dugme 1× (ili **Alt+1**): prozor ima veličinu videa (spot 1280×720 → slika 1280×720). Spot veći od ekrana se smanji da stane.
-5. Dugme 2× (**Alt+2**): dvostruko; **Alt+3** (meni: Half size): pola. Prozor se pomeri ako bi izašao sa ekrana.
+3. Veličina je uvek ista (ivice se ne vuku); jedina druga veličina je ceo ekran. Slika zadržava oblik (crne trake gde ne popunjava prozor).
 
 ## 3. Ceo ekran
 
@@ -41,7 +39,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 ## 5. Meni prozora
 
-1. Desni klik na sliku (ili dugme sa tri crte): Fullscreen, Normal size, Half size, Double size, Aspect ratio (Auto, 16:9, 4:3, Stretch), Audio delay (trenutna vrednost, Increase, Decrease, Reset), Take snapshot, Always on top, Video options….
+1. Desni klik na sliku (ili dugme sa tri crte): Fullscreen, Aspect ratio (Auto, 16:9, 4:3, Stretch), Audio delay (trenutna vrednost, Increase, Decrease, Reset), Take snapshot, Always on top, Video options….
 2. Aspect ratio > Stretch: slika popunjava ceo prozor (razvučena). 4:3 na spotu 16:9: slika je uža. Auto vraća pravi oblik. Taster **A** ide redom kroz sve četiri. Izbor se pamti (Preferences > Video > Aspect ratio).
 3. "Video options…" otvara Preferences na strani "Video".
 
@@ -54,9 +52,9 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 ## 7. Uvek na vrhu
 
-1. Ctrl+A dok je prozor "Video" u fokusu (ili meni > Always on top): prozor ostaje iznad drugih programa. Ponovo Ctrl+A isključuje.
-2. Isto podešavanje je u Preferences > Video > "Video window always on top" i pamti se.
-3. Ctrl+A u glavnom prozoru i dalje menja "Always on top" celog programa (to je drugo podešavanje).
+1. Podrazumevano je isključeno.
+2. Ctrl+A (u glavnom prozoru ili u prozoru "Video") ili meni > Always on top: **svi** prozori VuknamP-a (glavni, plejlista, "Video", pretraga) ostaju iznad drugih programa. Ponovo Ctrl+A isključuje.
+3. Isto podešavanje je u Preferences > Windows > "Always on top" i pamti se; na strani "Video" više nema posebnog.
 
 ## 8. Pretapanje slike pri crossfade-u
 
@@ -67,11 +65,16 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 ## 9. Veličina pri novoj pesmi
 
-1. Podrazumevano (Preferences > Video > "Window size when a track starts" = Half size): svaki novi spot otvori prozor na polovini svoje veličine (spot 1920×1080 → slika 960×540).
-2. Izaberi "Full screen": svaki novi spot krene preko celog ekrana (i ako si izašao sa celog ekrana u prethodnom).
-3. "Keep the size I gave it": prozor zadržava veličinu koju si mu dao.
-4. Dok gledaš preko celog ekrana, sledeći spot ostaje na celom ekranu i uz Half size.
-5. Sa "Show video" = "Never" sva video podešavanja su posivljena.
+1. Podrazumevano (Preferences > Video > "When a track with video starts" = "Show it in the Video window"): spot ide u prozor stalne veličine pored glavnog.
+2. Izaberi "Show it in full screen": svaki novi spot krene preko celog ekrana (i ako si izašao sa celog ekrana u prethodnom).
+3. Dok gledaš preko celog ekrana, sledeći spot ostaje na celom ekranu i uz prvi izbor.
+4. Sa "Show video" = "Never" sva video podešavanja su posivljena.
+
+## 9d. Meniji, prečice i dodavanje fajlova
+
+1. Desni klik na glavni prozor: prečica stoji u svojoj koloni desno, sa razmakom od naziva ("Undo" … "Ctrl+Z"). Isto u menijima plejliste i prozora "Video".
+2. **N** pušta sledeću pesmu, **B** prethodnu (Z više ne radi ništa).
+3. Meni > "Add files or folder…", dugme Eject (strelica nagore) u glavnom prozoru, dugme "+" u plejlisti i taster **L**: otvara se prozor "Search" (ne Windows dijalog). Enter pušta izabrano, desni klik > Add to playlist dodaje bez puštanja.
 
 ## 9a. Minimizovanje
 
@@ -84,7 +87,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 1. Prevuci AVI, MKV, MOV, WMV ili WMA fajl u glavni prozor: svira, a za video fajlove se otvara prozor "Video".
 2. AVI sa starim kodekom koga Windows nema (npr. neki DivX/Xvid sa AC3 zvukom bez dekodera) se preskoči; u logu piše razlog.
-3. Dijalog "Add files" (L) prikazuje i nove tipove.
+3. Pretraga (L ili Ctrl+F) pušta i nove tipove (Enter).
 
 ## 9c. Više fajlova iz pretrage mišem
 
@@ -95,7 +98,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 ## 10. Pamćenje
 
-1. Pomeri prozor "Video" i promeni mu veličinu, ostavi ga otvorenog i zatvori VuknamP (Exit).
-2. Pokreni ponovo: prozor "Video" je otvoren na istom mestu i iste veličine (sa nazivom pesme dok ništa ne svira).
+1. Pomeri prozor "Video", ostavi ga otvorenog i zatvori VuknamP (Exit).
+2. Pokreni ponovo: prozor "Video" je otvoren na istom mestu (sa nazivom pesme dok ništa ne svira).
 3. Zatvori ga krstićem, zatvori VuknamP i pokreni ponovo: prozor je zatvoren.
 4. Zatvori VuknamP dok je "Video" na celom ekranu: posle pokretanja je u prozoru, na mestu gde je bio pre celog ekrana.

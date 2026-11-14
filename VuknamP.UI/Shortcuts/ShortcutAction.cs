@@ -34,10 +34,6 @@ public enum ShortcutAction
     AudioDelayReset,
     ToggleFullscreen,
     ExitFullscreen,
-    VideoNormalSize,
-    VideoDoubleSize,
-    VideoHalfSize,
     CycleAspectRatio,
     TakeSnapshot,
-    ToggleVideoAlwaysOnTop,
 }

@@ -9,8 +9,6 @@ public enum VideoWindowPart
     MinimizeButton,
     Video,
     FullscreenButton,
-    NormalSizeButton,
-    DoubleSizeButton,
     MenuButton,
     Info,
 }

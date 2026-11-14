@@ -14,6 +14,7 @@ using VuknamP.Playback.Settings;
 using VuknamP.Tests.Infrastructure;
 using VuknamP.Tests.Settings;
 using VuknamP.Tests.Video;
+using VuknamP.UI.Settings;
 using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
 using VuknamP.UI.VideoWindow;
@@ -212,7 +213,7 @@ public sealed class VideoPresenterTests
     }
 
     [Fact]
-    public void Menu_HasVideoOptions_AndSizesOnlyWithVideo()
+    public void Menu_HasVideoOptions_NoSizes_ShortcutsInOwnColumn()
     {
         var opened = 0;
         RunOnSta(
@@ -220,15 +221,14 @@ public sealed class VideoPresenterTests
             {
                 scope.Presenter.Menu.UpdateItems();
                 var items = scope.Presenter.Menu.Items.OfType<Forms.ToolStripMenuItem>().ToList();
-                Assert.False(items.Single(item => item.Text!.StartsWith("Normal size", StringComparison.Ordinal)).Enabled);
+                Assert.DoesNotContain(items, item => item.Text!.Contains("size", StringComparison.OrdinalIgnoreCase));
+
+                var fullscreen = items.Single(item => item.Text == "Fullscreen");
+                Assert.Equal("Alt+Enter", fullscreen.ShortcutKeyDisplayString);
+                Assert.Equal("Ctrl+A", items.Single(item => item.Text == "Always on top").ShortcutKeyDisplayString);
 
                 items.Single(item => item.Text == "Video options…").PerformClick();
                 Assert.Equal(1, opened);
-
-                scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
-                WaitUntil(() => scope.Presenter.VideoInfo is not null);
-                scope.Presenter.Menu.UpdateItems();
-                Assert.True(items.Single(item => item.Text!.StartsWith("Normal size", StringComparison.Ordinal)).Enabled);
             },
             openOptions: () => opened++);
     }
@@ -240,11 +240,12 @@ public sealed class VideoPresenterTests
         {
             Assert.False(scope.Form.TopMost);
 
+            // Jedno podešavanje za sve prozore programa.
             scope.Presenter.ToggleAlwaysOnTop();
-            Assert.True(scope.Settings.GetValue(VideoAlwaysOnTopSetting.Instance));
+            Assert.True(scope.Settings.GetValue(AlwaysOnTopSetting.Instance));
             Assert.True(scope.Form.TopMost);
 
-            scope.Settings.Set(VideoAlwaysOnTopSetting.Instance, false);
+            scope.Settings.Set(AlwaysOnTopSetting.Instance, false);
             Assert.False(scope.Form.TopMost);
         });
     }
@@ -364,30 +365,24 @@ public sealed class VideoPresenterTests
     }
 
     [Fact]
-    public void StartSize_HalfByDefault_SizesWindowToVideo()
+    public void Window_HasOneSize_NextToMainWindow()
     {
         RunOnSta(scope =>
         {
-            scope.Form.RestoreLayout(new Point(100, 100), new Size(800, 600));
+            var dpi = scope.Form.DeviceDpi;
+            var picture = new Size(480 * dpi / 96, 270 * dpi / 96);
+            var expected = new Size(picture.Width, picture.Height + VideoWindowLayout.ChromeHeight);
+            Assert.Equal(expected, scope.Form.WindowSize);
+            Assert.Equal(expected, scope.Form.ClientSize);
+
             scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
             WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
+            Assert.Equal(expected, scope.Form.ClientSize);
+            Assert.False(scope.Form.IsFullscreen);
 
-            // Lažni video je 4×2, pa je pola od njega manje od najmanjeg prozora.
-            Assert.Equal(scope.Form.MinimumSize, scope.Form.ClientSize);
-        });
-    }
-
-    [Fact]
-    public void StartSize_Keep_LeavesWindowAlone()
-    {
-        RunOnSta(scope =>
-        {
-            scope.Settings.Set(VideoStartSizeSetting.Instance, VideoStartSize.Keep);
-            scope.Form.RestoreLayout(new Point(100, 100), new Size(800, 600));
-            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
-            WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
-
-            Assert.Equal(new Size(800, 600), scope.Form.Size);
+            // Ctrl+D uveća okvir, a prostor za sliku ostaje isti.
+            scope.Form.Zoom = 2;
+            Assert.Equal(new Size(picture.Width, picture.Height + (2 * VideoWindowLayout.ChromeHeight)), scope.Form.ClientSize);
         });
     }
 
@@ -444,18 +439,6 @@ public sealed class VideoPresenterTests
 
             scope.Form.TrackName = "Izvođač - Spot";
             Assert.Equal("Izvođač - Spot - Video", scope.Form.Text);
-        });
-    }
-
-    [Fact]
-    public void VideoForm_SetVideoSize_FitsWindowToPicture()
-    {
-        RunOnSta(scope =>
-        {
-            scope.Form.RestoreLayout(new Point(100, 100), size: null);
-            scope.Form.SetVideoSize(new Size(320, 180));
-
-            Assert.Equal(new Size(320, 180 + VideoWindowLayout.ChromeHeight), scope.Form.ClientSize);
         });
     }
 
@@ -517,12 +500,13 @@ public sealed class VideoPresenterTests
         Assert.Equal(ShortcutAction.ToggleFullscreen, ShortcutCatalog.Find(Forms.Keys.Alt | Forms.Keys.Enter, ShortcutScope.VideoWindow));
         Assert.Equal(ShortcutAction.ExitFullscreen, ShortcutCatalog.Find(Forms.Keys.Escape, ShortcutScope.VideoWindow));
         Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Escape, ShortcutScope.MainWindow));
-        Assert.Equal(ShortcutAction.VideoNormalSize, ShortcutCatalog.Find(Forms.Keys.Alt | Forms.Keys.D1, ShortcutScope.VideoWindow));
-        Assert.Equal(ShortcutAction.VideoDoubleSize, ShortcutCatalog.Find(Forms.Keys.Alt | Forms.Keys.D2, ShortcutScope.VideoWindow));
-        Assert.Equal(ShortcutAction.VideoHalfSize, ShortcutCatalog.Find(Forms.Keys.Alt | Forms.Keys.D3, ShortcutScope.VideoWindow));
+        Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Alt | Forms.Keys.D1, ShortcutScope.VideoWindow));
+        Assert.Equal(ShortcutAction.Previous, ShortcutCatalog.Find(Forms.Keys.B, ShortcutScope.VideoWindow));
+        Assert.Equal(ShortcutAction.Next, ShortcutCatalog.Find(Forms.Keys.N, ShortcutScope.MainWindow));
+        Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Z, ShortcutScope.MainWindow));
         Assert.Equal(ShortcutAction.CycleAspectRatio, ShortcutCatalog.Find(Forms.Keys.A, ShortcutScope.VideoWindow));
         Assert.Equal(ShortcutAction.TakeSnapshot, ShortcutCatalog.Find(Forms.Keys.Shift | Forms.Keys.S, ShortcutScope.VideoWindow));
-        Assert.Equal(ShortcutAction.ToggleVideoAlwaysOnTop, ShortcutCatalog.Find(Forms.Keys.Control | Forms.Keys.A, ShortcutScope.VideoWindow));
+        Assert.Equal(ShortcutAction.ToggleAlwaysOnTop, ShortcutCatalog.Find(Forms.Keys.Control | Forms.Keys.A, ShortcutScope.VideoWindow));
         Assert.Equal(ShortcutAction.ToggleAlwaysOnTop, ShortcutCatalog.Find(Forms.Keys.Control | Forms.Keys.A, ShortcutScope.MainWindow));
         Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.A, ShortcutScope.PlaylistEditor));
     }
@@ -602,7 +586,7 @@ public sealed class VideoPresenterTests
     private sealed class Scope : IDisposable
     {
         private readonly SettingsService _settings = new(
-            new SettingsCatalog([.. PlaybackSettings.All, .. VideoSettings.All]), new FakeSettingsStore(), new FakeTimeProvider());
+            new SettingsCatalog([.. PlaybackSettings.All, .. VideoSettings.All, .. UiSettings.All]), new FakeSettingsStore(), new FakeTimeProvider());
 
         private readonly Forms.Form _owner = new() { StartPosition = Forms.FormStartPosition.Manual, Location = new Point(OffScreen, OffScreen), ShowInTaskbar = false };
         private readonly DefaultSkin _skin = new();

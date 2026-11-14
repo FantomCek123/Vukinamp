@@ -49,8 +49,6 @@ public static class WindowToolTips
         VideoWindowPart.CloseButton => With("Close the Video window", ShortcutAction.ToggleVideoWindow),
         VideoWindowPart.MinimizeButton => "Minimize (the window stays on the taskbar; Alt+V brings it back)",
         VideoWindowPart.FullscreenButton => With("Full screen (or double-click the picture)", ShortcutAction.ToggleFullscreen),
-        VideoWindowPart.NormalSizeButton => With("Normal size: the size of the video", ShortcutAction.VideoNormalSize),
-        VideoWindowPart.DoubleSizeButton => With("Double size", ShortcutAction.VideoDoubleSize),
         VideoWindowPart.MenuButton => "Video menu (or right-click)",
         _ => string.Empty,
     };

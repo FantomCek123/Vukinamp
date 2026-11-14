@@ -18,10 +18,6 @@ public sealed record VideoWindowAreas
 
     public required Rectangle FullscreenButton { get; init; }
 
-    public required Rectangle NormalSizeButton { get; init; }
-
-    public required Rectangle DoubleSizeButton { get; init; }
-
     public required Rectangle MenuButton { get; init; }
 
     /// <summary>Opis snimka (kodek, rezolucija, slika/s), desno od dugmadi.</summary>

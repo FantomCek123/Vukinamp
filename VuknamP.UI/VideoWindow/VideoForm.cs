@@ -26,7 +26,8 @@ namespace VuknamP.UI.VideoWindow;
 /// <para>
 /// Ceo ekran (<see cref="ToggleFullscreen"/>): prozor bez okvira preko celog monitora na kome je. Kad se miš pomeri,
 /// dole se pojavi traka sa komandama, a posle 3 s bez pomeranja traka i kursor nestanu (<see cref="ControlBarVisibility"/>).
-/// Prozor se lepi za ostale prozore i ivice ekrana i menja veličinu vučenjem ivica. Prečice idu glavnom prozoru.
+/// Prozor ima jednu veličinu (<see cref="WindowSize"/>, pored glavnog prozora) ili ceo ekran; lepi se za ostale prozore
+/// i ivice ekrana. Prečice idu glavnom prozoru.
 /// </para>
 /// </remarks>
 public sealed class VideoForm : Form
@@ -55,18 +56,8 @@ public sealed class VideoForm : Form
     private const int WmContextMenu = 0x007B;
     private const int HtClient = 1;
     private const int HtCaption = 2;
-    private const int HtLeft = 10;
-    private const int HtRight = 11;
-    private const int HtTop = 12;
-    private const int HtTopLeft = 13;
-    private const int HtTopRight = 14;
-    private const int HtBottom = 15;
-    private const int HtBottomLeft = 16;
-    private const int HtBottomRight = 17;
     private const int LowWordMask = 0xFFFF;
     private const int HighWordShift = 16;
-    private const int ResizeBorderSkinPixels = 3;
-    private const int TopResizeBorderSkinPixels = 2;
 
     private static readonly Size DefaultVideoSize = new(480, 270);
     private static readonly Color VideoBackground = Color.Black;
@@ -151,8 +142,7 @@ public sealed class VideoForm : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = VideoBackground;
         _titleFont = new Font(FontFamily.GenericSansSerif, TitleFontSize);
-        ApplyMinimumSize();
-        ClientSize = new Size(ScaleToDpi(DefaultVideoSize.Width), ScaleToDpi(DefaultVideoSize.Height) + ChromeHeight);
+        ClientSize = WindowSize;
 
         // Sve crta OnPaint (u bafer), bez brisanja pozadine, pa ne treperi.
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque | ControlStyles.ResizeRedraw, true);
@@ -296,7 +286,17 @@ public sealed class VideoForm : Form
             }
 
             _zoom = value;
-            ApplyMinimumSize();
+
+            // Okvir se uvećao ili smanjio (Ctrl+D), a prostor za sliku ostaje isti.
+            if (_isFullscreen)
+            {
+                _windowedBounds.Size = WindowSize;
+            }
+            else
+            {
+                ClientSize = WindowSize;
+            }
+
             Invalidate();
         }
     }
@@ -421,41 +421,11 @@ public sealed class VideoForm : Form
         }
     }
 
-    /// <summary>Zapamćen položaj i veličina (pikseli ekrana); posle ovoga <see cref="ShowWindow"/> ne pomera prozor.</summary>
-    public void RestoreLayout(Point? location, Size? size)
+    /// <summary>Zapamćen položaj (pikseli ekrana); posle ovoga <see cref="ShowWindow"/> ne pomera prozor. Veličina je stalna.</summary>
+    public void RestoreLocation(Point location)
     {
-        if (size is { } known)
-        {
-            Size = new Size(Math.Max(known.Width, MinimumSize.Width), Math.Max(known.Height, MinimumSize.Height));
-        }
-
-        if (location is { } point)
-        {
-            Location = point;
-            _isPlaced = true;
-        }
-    }
-
-    /// <summary>
-    /// Veličina prozora za sliku od <paramref name="video"/> piksela ekrana (Normal, Half, Double size), smanjena kad ne
-    /// staje na ekran; prozor se pomera da ceo bude na ekranu. Sa celog ekrana se prvo vraća u prozor.
-    /// </summary>
-    public void SetVideoSize(Size video)
-    {
-        if (IsMinimized)
-        {
-            return;
-        }
-
-        ExitFullscreen();
-
-        var area = (_isPlaced ? Screen.FromControl(this) : Screen.PrimaryScreen ?? Screen.FromControl(this)).WorkingArea;
-        var client = VideoLayout.GetClientSize(video, ChromeHeight, area.Size, MinimumSize);
-        Size = client;
-        if (_isPlaced)
-        {
-            Location = VideoLayout.KeepInside(new Rectangle(Location, Size), area);
-        }
+        Location = location;
+        _isPlaced = true;
     }
 
     public void ToggleFullscreen()
@@ -658,8 +628,8 @@ public sealed class VideoForm : Form
         }
 
         var part = HitTest(e.Location);
-        if (part is VideoWindowPart.CloseButton or VideoWindowPart.MinimizeButton or VideoWindowPart.FullscreenButton or VideoWindowPart.NormalSizeButton
-            or VideoWindowPart.DoubleSizeButton or VideoWindowPart.MenuButton)
+        if (part is VideoWindowPart.CloseButton or VideoWindowPart.MinimizeButton or VideoWindowPart.FullscreenButton
+            or VideoWindowPart.MenuButton)
         {
             _pressed = part;
             _isPressedOver = true;
@@ -779,9 +749,11 @@ public sealed class VideoForm : Form
 
     private IEnumerable<Rectangle> GetSnapTargets() => SnapTargets?.Invoke() ?? [];
 
-    private void ApplyMinimumSize() => MinimumSize = new Size(
-        VideoWindowLayout.MinimumSize.Width * _zoom,
-        VideoWindowLayout.MinimumSize.Height * _zoom);
+    /// <summary>
+    /// Jedina veličina prozora (zahtev korisnika posle koraka 34, "kao na slici"): slika 480×270 na 96 DPI (16:9, uz DPI
+    /// uvećanje) plus okvir; inače samo ceo ekran.
+    /// </summary>
+    public Size WindowSize => new(ScaleToDpi(DefaultVideoSize.Width), ScaleToDpi(DefaultVideoSize.Height) + ChromeHeight);
 
     private int ScaleToDpi(int value) => value * DeviceDpi / ReferenceDpi;
 
@@ -816,57 +788,9 @@ public sealed class VideoForm : Form
 
     private VideoWindowPart HitTest(Point client) => VideoWindowLayout.HitTest(Areas, ToSkinPoint(client));
 
-    private int GetHitTestResult(Point client)
-    {
-        var border = ResizeBorderSkinPixels * _zoom;
-        var topBorder = TopResizeBorderSkinPixels * _zoom;
-        var left = client.X < border;
-        var right = client.X >= ClientSize.Width - border;
-        var top = client.Y < topBorder;
-        var bottom = client.Y >= ClientSize.Height - border;
-
-        if (top && left)
-        {
-            return HtTopLeft;
-        }
-
-        if (top && right)
-        {
-            return HtTopRight;
-        }
-
-        if (bottom && left)
-        {
-            return HtBottomLeft;
-        }
-
-        if (bottom && right)
-        {
-            return HtBottomRight;
-        }
-
-        if (left)
-        {
-            return HtLeft;
-        }
-
-        if (right)
-        {
-            return HtRight;
-        }
-
-        if (top)
-        {
-            return HtTop;
-        }
-
-        if (bottom)
-        {
-            return HtBottom;
-        }
-
-        return HitTest(client) == VideoWindowPart.TitleBar ? HtCaption : HtClient;
-    }
+    // Veličina je stalna (nema vučenja ivica); naslovna traka pomera prozor.
+    private int GetHitTestResult(Point client) =>
+        HitTest(client) == VideoWindowPart.TitleBar ? HtCaption : HtClient;
 
     private void Activate(VideoWindowPart part)
     {
@@ -880,12 +804,6 @@ public sealed class VideoForm : Form
                 break;
             case VideoWindowPart.FullscreenButton:
                 ToggleFullscreen();
-                break;
-            case VideoWindowPart.NormalSizeButton:
-                _executeShortcut(ShortcutAction.VideoNormalSize);
-                break;
-            case VideoWindowPart.DoubleSizeButton:
-                _executeShortcut(ShortcutAction.VideoDoubleSize);
                 break;
             case VideoWindowPart.MenuButton:
                 var corner = Areas.MenuButton;
@@ -1028,8 +946,6 @@ public sealed class VideoForm : Form
         graphics.ScaleTransform(_zoom, _zoom);
         _skin.DrawWindowFrame(graphics, areas.BottomBar);
         _skin.DrawGlyphButton(graphics, areas.FullscreenButton, SkinGlyph.Fullscreen, IsPressed(VideoWindowPart.FullscreenButton));
-        _skin.DrawGlyphButton(graphics, areas.NormalSizeButton, SkinGlyph.NormalSize, IsPressed(VideoWindowPart.NormalSizeButton));
-        _skin.DrawGlyphButton(graphics, areas.DoubleSizeButton, SkinGlyph.DoubleSize, IsPressed(VideoWindowPart.DoubleSizeButton));
         _skin.DrawGlyphButton(graphics, areas.MenuButton, SkinGlyph.Menu, IsPressed(VideoWindowPart.MenuButton));
         _skin.DrawListText(graphics, _info, areas.Info, _skin.List.Text, ListTextAlignment.Right);
 

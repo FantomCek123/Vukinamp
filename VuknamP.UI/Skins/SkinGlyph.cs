@@ -26,10 +26,4 @@ public enum SkinGlyph
 
     /// <summary>Četiri ugla okrenuta unutra: nazad u prozor sa celog ekrana.</summary>
     Windowed,
-
-    /// <summary>Mali pravougaonik: veličina videa (1×).</summary>
-    NormalSize,
-
-    /// <summary>Veliki pravougaonik: dvostruka veličina videa (2×).</summary>
-    DoubleSize,
 }

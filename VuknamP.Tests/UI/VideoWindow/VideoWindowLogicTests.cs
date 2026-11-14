@@ -90,7 +90,7 @@ public sealed class VideoWindowLogicTests
         Assert.Equal(new Rectangle(0, 0, 300, VideoWindowLayout.TitleBarHeight), areas.TitleBar);
         Assert.Equal(new Rectangle(0, VideoWindowLayout.TitleBarHeight, 300, 200 - VideoWindowLayout.ChromeHeight), areas.Video);
         Assert.Equal(200, areas.BottomBar.Bottom);
-        Rectangle[] buttons = [areas.FullscreenButton, areas.NormalSizeButton, areas.DoubleSizeButton, areas.MenuButton];
+        Rectangle[] buttons = [areas.FullscreenButton, areas.MenuButton];
         Assert.All(buttons, button => Assert.True(areas.BottomBar.Contains(button)));
         for (var index = 1; index < buttons.Length; index++)
         {
@@ -112,8 +112,6 @@ public sealed class VideoWindowLogicTests
         Assert.Equal(VideoWindowPart.TitleBar, VideoWindowLayout.HitTest(areas, new Point(50, 5)));
         Assert.Equal(VideoWindowPart.Video, VideoWindowLayout.HitTest(areas, new Point(150, 100)));
         Assert.Equal(VideoWindowPart.FullscreenButton, VideoWindowLayout.HitTest(areas, Center(areas.FullscreenButton)));
-        Assert.Equal(VideoWindowPart.NormalSizeButton, VideoWindowLayout.HitTest(areas, Center(areas.NormalSizeButton)));
-        Assert.Equal(VideoWindowPart.DoubleSizeButton, VideoWindowLayout.HitTest(areas, Center(areas.DoubleSizeButton)));
         Assert.Equal(VideoWindowPart.MenuButton, VideoWindowLayout.HitTest(areas, Center(areas.MenuButton)));
     }
 
@@ -249,13 +247,12 @@ public sealed class VideoWindowLogicTests
     }
 
     [Fact]
-    public void AspectRatio_ForDrawingAndSizing()
+    public void AspectRatio_ForDrawing()
     {
         Assert.Equal(1.5, VideoLayout.GetDisplayAspect(VideoAspectRatio.Auto, 1.5));
         Assert.Equal(16.0 / 9, VideoLayout.GetDisplayAspect(VideoAspectRatio.Wide, 1.5));
         Assert.Equal(4.0 / 3, VideoLayout.GetDisplayAspect(VideoAspectRatio.Standard, 1.5));
         Assert.Equal(0, VideoLayout.GetDisplayAspect(VideoAspectRatio.Stretch, 1.5));
-        Assert.Equal(1.5, VideoLayout.GetSizingAspect(VideoAspectRatio.Stretch, 1.5));
     }
 
     [Fact]
@@ -265,43 +262,6 @@ public sealed class VideoWindowLogicTests
         Assert.Equal(VideoAspectRatio.Standard, VideoLayout.Next(VideoAspectRatio.Wide));
         Assert.Equal(VideoAspectRatio.Stretch, VideoLayout.Next(VideoAspectRatio.Standard));
         Assert.Equal(VideoAspectRatio.Auto, VideoLayout.Next(VideoAspectRatio.Stretch));
-    }
-
-    [Fact]
-    public void VideoSize_ForNormalHalfAndDouble()
-    {
-        var frame = new Size(1280, 720);
-
-        Assert.Equal(new Size(1280, 720), VideoLayout.GetVideoSize(frame, 16.0 / 9, 1));
-        Assert.Equal(new Size(640, 360), VideoLayout.GetVideoSize(frame, 16.0 / 9, 0.5));
-        Assert.Equal(new Size(2560, 1440), VideoLayout.GetVideoSize(frame, 16.0 / 9, 2));
-
-        // Anamorfni DVD (720\u00d7576, 16:9) i 4:3 preko slike 16:9.
-        Assert.Equal(new Size(1024, 576), VideoLayout.GetVideoSize(new Size(720, 576), 16.0 / 9, 1));
-        Assert.Equal(new Size(960, 720), VideoLayout.GetVideoSize(frame, 4.0 / 3, 1));
-        Assert.Equal(Size.Empty, VideoLayout.GetVideoSize(Size.Empty, 1, 1));
-    }
-
-    [Fact]
-    public void ClientSize_AddsChrome_AndShrinksToScreenKeepingShape()
-    {
-        var minimum = new Size(120, 68);
-
-        Assert.Equal(new Size(640, 388), VideoLayout.GetClientSize(new Size(640, 360), 28, new Size(1920, 1040), minimum));
-
-        // 2560\u00d71440 na ekranu 1920\u00d71040: visina slike najvi\u0161e 1012, \u0161irina po odnosu stranica.
-        Assert.Equal(new Size(1799, 1040), VideoLayout.GetClientSize(new Size(2560, 1440), 28, new Size(1920, 1040), minimum));
-        Assert.Equal(minimum, VideoLayout.GetClientSize(new Size(4, 2), 28, new Size(1920, 1040), minimum));
-    }
-
-    [Fact]
-    public void KeepInside_MovesWindowOntoScreen()
-    {
-        var area = new Rectangle(0, 0, 1920, 1040);
-
-        Assert.Equal(new Point(100, 100), VideoLayout.KeepInside(new Rectangle(100, 100, 640, 400), area));
-        Assert.Equal(new Point(1280, 640), VideoLayout.KeepInside(new Rectangle(1500, 900, 640, 400), area));
-        Assert.Equal(new Point(0, 0), VideoLayout.KeepInside(new Rectangle(-50, -10, 3000, 2000), area));
     }
 
     [Fact]

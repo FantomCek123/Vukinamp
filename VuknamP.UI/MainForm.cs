@@ -231,6 +231,7 @@ internal sealed class MainForm : Form
             _adder.PlayPaths,
             (owner, paths) => _adder.AddPaths(owner, paths, playlistId: null, insertIndex: null),
             _adder.EnqueuePaths));
+        ApplyAlwaysOnTop();
 
         // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
         if (video is not null)
@@ -258,7 +259,7 @@ internal sealed class MainForm : Form
         _searchForm.SizeChanged += (_, _) => UpdateWindowLayout();
 
         var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
-        add.Click += (_, _) => _adder.Add(this);
+        add.Click += (_, _) => ShowSearch();
         var addUrl = new ToolStripMenuItem(WithKey("Add URL…", ShortcutAction.AddUrl));
         addUrl.Click += (_, _) => _adder.AddUrl(this);
         var searchFiles = new ToolStripMenuItem(WithKey("Search files…", ShortcutAction.ShowSearch));
@@ -410,7 +411,8 @@ internal sealed class MainForm : Form
                 ChangeVolume(-VolumeStep);
                 return true;
             case ShortcutAction.AddFiles:
-                _adder.Add(this);
+                // "Add files or folder" otvara pretragu programa umesto Windows dijaloga (zahtev korisnika posle koraka 34).
+                ShowSearch();
                 return true;
             case ShortcutAction.AddUrl:
                 _adder.AddUrl(this);
@@ -457,23 +459,11 @@ internal sealed class MainForm : Form
             case ShortcutAction.ExitFullscreen when _video is not null:
                 _video.ExitFullscreen();
                 return true;
-            case ShortcutAction.VideoNormalSize when _video is not null:
-                _video.SetSize(1);
-                return true;
-            case ShortcutAction.VideoDoubleSize when _video is not null:
-                _video.SetSize(2);
-                return true;
-            case ShortcutAction.VideoHalfSize when _video is not null:
-                _video.SetSize(0.5);
-                return true;
             case ShortcutAction.CycleAspectRatio when _video is not null:
                 _video.CycleAspectRatio();
                 return true;
             case ShortcutAction.TakeSnapshot when _video is not null:
                 _ = _video.TakeSnapshotAsync();
-                return true;
-            case ShortcutAction.ToggleVideoAlwaysOnTop when _video is not null:
-                _video.ToggleAlwaysOnTop();
                 return true;
             default:
                 return false;
@@ -958,14 +948,10 @@ internal sealed class MainForm : Form
             _searchForm.RestoreLayout(WindowRestore.Fit(ToPoint(search), _searchForm.Size), size: null);
         }
 
-        if (_videoForm is not null && windows.VideoSize is { } videoSize)
-        {
-            _videoForm.RestoreLayout(location: null, new Size(videoSize.Width, videoSize.Height));
-        }
-
+        // Veličina prozora "Video" je stalna; pamti se samo položaj.
         if (_videoForm is not null && windows.VideoLocation is { } video)
         {
-            _videoForm.RestoreLayout(WindowRestore.Fit(ToPoint(video), _videoForm.Size), size: null);
+            _videoForm.RestoreLocation(WindowRestore.Fit(ToPoint(video), _videoForm.Size));
         }
     }
 
@@ -1124,7 +1110,7 @@ internal sealed class MainForm : Form
                 _player.Next();
                 break;
             case MainWindowPart.Eject:
-                _adder.Add(this);
+                ShowSearch();
                 break;
             case MainWindowPart.Shuffle:
                 _player.SetShuffle(!_player.Snapshot.Modes.Shuffle);
@@ -1164,13 +1150,19 @@ internal sealed class MainForm : Form
         }
     }
 
-    // Prozori u vlasništvu glavnog (plejlista, dijalozi) uvek su iznad njega, pa ostaju na vrhu zajedno sa njim.
+    // Jedno podešavanje za sve prozore: glavni, plejlista i pretraga ovde, "Video" kroz svoj presenter. Dijalozi u
+    // vlasništvu glavnog su iznad njega, pa ostaju na vrhu zajedno sa njim.
     private void ApplyAlwaysOnTop()
     {
-        if (!IsDisposed)
+        if (IsDisposed)
         {
-            TopMost = _settings.GetValue(AlwaysOnTopSetting.Instance);
+            return;
         }
+
+        var isOnTop = _settings.GetValue(AlwaysOnTopSetting.Instance);
+        TopMost = isOnTop;
+        _playlistForm.TopMost = isOnTop;
+        _searchForm.TopMost = isOnTop;
     }
 
     // Minimizovanje sakriva i prozore u vlasništvu glavnog, a vraćanje ih vraća, pa se prozor u tray skriva minimizovan.

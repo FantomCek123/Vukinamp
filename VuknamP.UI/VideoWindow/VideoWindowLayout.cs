@@ -1,9 +1,9 @@
 namespace VuknamP.UI.VideoWindow;
 
 /// <summary>
-/// Raspored prozora "Video" u pikselima skina, kao prozor plejliste: naslovna traka sa dugmetom za zatvaranje, slika
-/// (rastegljiva) i uska donja traka sa dugmadima Fullscreen, 1×, 2× i menijem i opisom snimka. Prozor se crta uvećan
-/// celim brojem kao ostali prozori; na celom ekranu okvira nema i slika zauzima sve.
+/// Raspored prozora "Video" u pikselima skina, kao prozor plejliste: naslovna traka sa dugmadima za minimizovanje i
+/// zatvaranje, slika i uska donja traka sa dugmadima Fullscreen i meni i opisom snimka. Prozor se crta uvećan celim
+/// brojem kao ostali prozori; na celom ekranu okvira nema i slika zauzima sve.
 /// </summary>
 public static class VideoWindowLayout
 {
@@ -34,9 +34,7 @@ public static class VideoWindowLayout
         var bottomTop = height - BottomBarHeight;
         var buttonTop = bottomTop + ((BottomBarHeight - ButtonHeight) / 2);
         var fullscreen = new Rectangle(Margin, buttonTop, ButtonWidth, ButtonHeight);
-        var normal = new Rectangle(fullscreen.Right + ButtonGap, buttonTop, ButtonWidth, ButtonHeight);
-        var doubled = new Rectangle(normal.Right + ButtonGap, buttonTop, ButtonWidth, ButtonHeight);
-        var menu = new Rectangle(doubled.Right + ButtonGap, buttonTop, ButtonWidth, ButtonHeight);
+        var menu = new Rectangle(fullscreen.Right + ButtonGap, buttonTop, ButtonWidth, ButtonHeight);
         var infoLeft = menu.Right + InfoGap;
         var close = new Rectangle(width - CloseButtonRightMargin - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize);
 
@@ -48,8 +46,6 @@ public static class VideoWindowLayout
             Video = new Rectangle(0, TitleBarHeight, width, bottomTop - TitleBarHeight),
             BottomBar = new Rectangle(0, bottomTop, width, BottomBarHeight),
             FullscreenButton = fullscreen,
-            NormalSizeButton = normal,
-            DoubleSizeButton = doubled,
             MenuButton = menu,
             Info = new Rectangle(infoLeft, bottomTop, Math.Max(0, width - Margin - infoLeft), BottomBarHeight),
         };
@@ -66,8 +62,6 @@ public static class VideoWindowLayout
             (areas.MinimizeButton, VideoWindowPart.MinimizeButton),
             (areas.TitleBar, VideoWindowPart.TitleBar),
             (areas.FullscreenButton, VideoWindowPart.FullscreenButton),
-            (areas.NormalSizeButton, VideoWindowPart.NormalSizeButton),
-            (areas.DoubleSizeButton, VideoWindowPart.DoubleSizeButton),
             (areas.MenuButton, VideoWindowPart.MenuButton),
             (areas.Info, VideoWindowPart.Info),
             (areas.Video, VideoWindowPart.Video),

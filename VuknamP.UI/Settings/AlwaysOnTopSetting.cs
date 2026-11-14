@@ -2,7 +2,11 @@ using VuknamP.Core.Settings;
 
 namespace VuknamP.UI.Settings;
 
-/// <summary>Prozori plejera ostaju iznad ostalih prozora. Menja se i iz menija glavnog prozora (Ctrl+A).</summary>
+/// <summary>
+/// Svi prozori plejera (glavni, plejlista, "Video", pretraga, dijalozi) ostaju iznad ostalih prozora; jedno
+/// podešavanje za sve (zahtev korisnika posle koraka 34), podrazumevano isključeno. Menja se i iz menija glavnog i
+/// prozora "Video" (Ctrl+A).
+/// </summary>
 public sealed class AlwaysOnTopSetting : BooleanSetting
 {
     private const int DisplayOrder = 3;
@@ -13,7 +17,8 @@ public sealed class AlwaysOnTopSetting : BooleanSetting
             group: SettingGroups.Windows,
             displayName: "Always on top",
             defaultValue: false,
-            description: "Keeps the VuknamP windows above other windows.",
+            description: "Keeps all VuknamP windows (main, playlist, Video, Search) above other windows. Ctrl+A in the "
+                + "main window or the Video window switches it.",
             order: DisplayOrder)
     {
     }

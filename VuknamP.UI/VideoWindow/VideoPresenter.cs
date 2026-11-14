@@ -5,6 +5,7 @@ using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Settings;
 using VuknamP.UI.PlaylistWindow;
+using VuknamP.UI.Settings;
 using VuknamP.Video.Decoding;
 using VuknamP.Video.Playback;
 using VuknamP.Video.Settings;
@@ -32,9 +33,6 @@ public sealed partial class VideoPresenter : IDisposable
 {
     private const int ActiveIntervalMilliseconds = 15;
     private const int IdleIntervalMilliseconds = 250;
-    private const double NormalScale = 1;
-    private const double HalfScale = 0.5;
-    private const double DoubleScale = 2;
 
     private readonly IPlayer _player;
     private readonly ISettings _settings;
@@ -116,7 +114,8 @@ public sealed partial class VideoPresenter : IDisposable
 
     public bool IsFullscreen => _form.IsFullscreen;
 
-    public bool IsAlwaysOnTop => _settings.GetValue(VideoAlwaysOnTopSetting.Instance);
+    /// <summary>"Always on top" je jedno podešavanje za sve prozore programa.</summary>
+    public bool IsAlwaysOnTop => _settings.GetValue(AlwaysOnTopSetting.Instance);
 
     public VideoAspectRatio AspectRatio => _settings.GetVideoAspectRatio();
 
@@ -169,18 +168,6 @@ public sealed partial class VideoPresenter : IDisposable
 
     public void ExitFullscreen() => _form.ExitFullscreen();
 
-    /// <summary>Normal (1), Half (0,5) ili Double size (2): prozor po veličini videa, uz izabran odnos stranica.</summary>
-    public void SetSize(double scale)
-    {
-        if (_info is not { } info)
-        {
-            return;
-        }
-
-        var aspect = VideoLayout.GetSizingAspect(AspectRatio, info.DisplayAspectRatio);
-        _form.SetVideoSize(VideoLayout.GetVideoSize(new Size(info.Width, info.Height), aspect, scale));
-    }
-
     /// <summary>Taster A: sledeći odnos stranica (pamti se) i natpis na slici.</summary>
     public void CycleAspectRatio() => SetAspectRatio(VideoLayout.Next(AspectRatio));
 
@@ -206,11 +193,11 @@ public sealed partial class VideoPresenter : IDisposable
         return text;
     }
 
-    /// <summary>Ctrl+A u prozoru i stavka menija: prozor "Video" uvek na vrhu (podešavanje).</summary>
+    /// <summary>Stavka menija: svi prozori programa uvek na vrhu (zajedničko podešavanje), uz natpis na slici.</summary>
     public void ToggleAlwaysOnTop()
     {
         var isOn = !IsAlwaysOnTop;
-        _settings.Set(VideoAlwaysOnTopSetting.Instance, isOn);
+        _settings.Set(AlwaysOnTopSetting.Instance, isOn);
         ShowNotice(isOn ? VideoText.AlwaysOnTopOn : VideoText.AlwaysOnTopOff);
     }
 
@@ -457,29 +444,12 @@ public sealed partial class VideoPresenter : IDisposable
         Update();
     }
 
-    // Veličina pri novoj pesmi (podešavanje, podrazumevano Half size): ko gleda preko celog ekrana ostaje na njemu, a
-    // minimizovan prozor ostaje minimizovan.
+    // Nova pesma sa slikom: prozor (stalne veličine) ili ceo ekran, po podešavanju. Ko gleda preko celog ekrana ostaje na
+    // njemu, a minimizovan prozor ostaje minimizovan (EnterFullscreen ga ne dira).
     private void ApplyStartSize()
     {
-        var startSize = _settings.GetValue(VideoStartSizeSetting.Instance);
-        if (!_form.IsMinimized && !_form.IsFullscreen)
-        {
-            switch (startSize)
-            {
-                case VideoStartSize.HalfSize:
-                    SetSize(HalfScale);
-                    break;
-                case VideoStartSize.NormalSize:
-                    SetSize(NormalScale);
-                    break;
-                case VideoStartSize.DoubleSize:
-                    SetSize(DoubleScale);
-                    break;
-            }
-        }
-
         _form.ShowWindow(_owner);
-        if (startSize == VideoStartSize.Fullscreen)
+        if (_settings.GetValue(VideoStartSizeSetting.Instance) == VideoStartSize.Fullscreen)
         {
             _form.EnterFullscreen();
         }
@@ -524,7 +494,7 @@ public sealed partial class VideoPresenter : IDisposable
 
     private void ApplyWindowSettings()
     {
-        _form.TopMost = _settings.GetValue(VideoAlwaysOnTopSetting.Instance);
+        _form.TopMost = _settings.GetValue(AlwaysOnTopSetting.Instance);
         _form.OsdAtTop = _settings.GetValue(TrackTitlePositionSetting.Instance) == VideoTitlePosition.Top;
         _form.ShowFullscreenControls = _settings.GetValue(FullscreenControlsSetting.Instance);
     }
@@ -532,7 +502,7 @@ public sealed partial class VideoPresenter : IDisposable
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
     {
         var reopen = e.Affects(HardwareVideoDecodingSetting.Instance);
-        var window = e.Affects(VideoAlwaysOnTopSetting.Instance)
+        var window = e.Affects(AlwaysOnTopSetting.Instance)
             || e.Affects(TrackTitlePositionSetting.Instance)
             || e.Affects(FullscreenControlsSetting.Instance);
         if (!reopen && !window)

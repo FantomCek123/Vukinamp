@@ -17,7 +17,6 @@ public static class VideoSettings
         FullscreenControlsSetting.Instance,
         ShowTrackTitleSetting.Instance,
         TrackTitlePositionSetting.Instance,
-        VideoAlwaysOnTopSetting.Instance,
     ];
 
     public static VideoDisplayMode GetVideoDisplayMode(this ISettings settings)

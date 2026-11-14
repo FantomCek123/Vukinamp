@@ -8,15 +8,15 @@ public static class ShortcutCatalog
 {
     public static IReadOnlyList<ShortcutInfo> All { get; } =
     [
-        new(Keys.Z, "Z", "Previous", "Plays the previous track from the history.", ShortcutScope.Everywhere, ShortcutAction.Previous),
+        new(Keys.B, "B", "Previous", "Plays the previous track from the history.", ShortcutScope.Everywhere, ShortcutAction.Previous),
+        new(Keys.N, "N", "Next", "Plays the next track: queue first, then the playlists.", ShortcutScope.Everywhere, ShortcutAction.Next),
         new(Keys.X, "X", "Play", "Plays, or resumes a paused track.", ShortcutScope.Everywhere, ShortcutAction.Play),
         new(Keys.C, "C", "Pause", "Pauses the playing track; pressed again, resumes it.", ShortcutScope.Everywhere, ShortcutAction.Pause),
         new(Keys.V, "V", "Stop", "Stops playback; Play starts the same track from the beginning.", ShortcutScope.Everywhere, ShortcutAction.Stop),
-        new(Keys.B, "B", "Next", "Plays the next track: queue first, then the playlists.", ShortcutScope.Everywhere, ShortcutAction.Next),
         new(Keys.Left, "Left", "Seek backward", "Seeks back by the seek step (Settings, default 5 seconds).", ShortcutScope.Everywhere, ShortcutAction.SeekBackward),
         new(Keys.Right, "Right", "Seek forward", "Seeks forward by the seek step.", ShortcutScope.Everywhere, ShortcutAction.SeekForward),
         new(Keys.M, "M", "Mute", "Turns the sound off or back on; the volume is kept. Moving the volume also turns mute off.", ShortcutScope.Everywhere, ShortcutAction.ToggleMute),
-        new(Keys.L, "L", "Add files", "Opens the Add dialog: pick files, or open a folder and click Open.", ShortcutScope.Everywhere, ShortcutAction.AddFiles),
+        new(Keys.L, "L", "Add files", "Opens the Search window to find files or folders: Enter plays them, right-click adds them to the playlist or the queue.", ShortcutScope.Everywhere, ShortcutAction.AddFiles),
         new(Keys.Control | Keys.L, "Ctrl+L", "Add URL", "Adds a YouTube video or playlist link (a link on the clipboard is filled in).", ShortcutScope.Everywhere, ShortcutAction.AddUrl),
         new(Keys.Control | Keys.F, "Ctrl+F", "Search files", "Opens the Search window: finds files anywhere on the computer as you type (instantly with Everything, if it is running). Audio files are shown by default; Enter plays the selected ones.", ShortcutScope.Everywhere, ShortcutAction.ShowSearch),
         new(Keys.Control | Keys.Z, "Ctrl+Z", "Undo", "Undoes the last change to the playlists or the queue (add, remove, move, sort, clear…); the last few changes are kept.", ShortcutScope.Everywhere, ShortcutAction.Undo),
@@ -33,7 +33,7 @@ public static class ShortcutCatalog
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
         new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeDown),
-        new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps the VuknamP windows above other windows; pressed again, turns it off.", ShortcutScope.MainWindow, ShortcutAction.ToggleAlwaysOnTop),
+        new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps all VuknamP windows (main, playlist, Video, Search) above other windows; pressed again, turns it off.", ShortcutScope.MainWindow, ShortcutAction.ToggleAlwaysOnTop),
         new(Keys.None, "Mouse wheel", "Volume", "Changes the volume by 5% per step.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Click the time", "Elapsed / remaining", "Switches the display between elapsed and remaining time.", ShortcutScope.MainWindow, ShortcutAction.None),
         new(Keys.None, "Click the transition display", "Transition properties", "The line below the track title shows the playlist weights and the transition time; a click opens the transition window.", ShortcutScope.MainWindow, ShortcutAction.None),
@@ -60,16 +60,13 @@ public static class ShortcutCatalog
         new(Keys.None, "Right-click", "Menu", "Opens the menu for the tracks or the playlist under the mouse.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
 
         new(Keys.Escape, "Esc", "Leave full screen", "Goes back from full screen to the window.", ShortcutScope.VideoWindow, ShortcutAction.ExitFullscreen),
-        new(Keys.Alt | Keys.D1, "Alt+1", "Normal size", "Sizes the window to the video (1×), never larger than the screen.", ShortcutScope.VideoWindow, ShortcutAction.VideoNormalSize),
-        new(Keys.Alt | Keys.D2, "Alt+2", "Double size", "Sizes the window to twice the video (2×).", ShortcutScope.VideoWindow, ShortcutAction.VideoDoubleSize),
-        new(Keys.Alt | Keys.D3, "Alt+3", "Half size", "Sizes the window to half the video.", ShortcutScope.VideoWindow, ShortcutAction.VideoHalfSize),
         new(Keys.A, "A", "Aspect ratio", "Switches the picture shape: Auto, 16:9, 4:3, Stretch.", ShortcutScope.VideoWindow, ShortcutAction.CycleAspectRatio),
         new(Keys.Shift | Keys.S, "Shift+S", "Take snapshot", "Saves the current picture as a PNG file in Pictures\\VuknamP.", ShortcutScope.VideoWindow, ShortcutAction.TakeSnapshot),
-        new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps the Video window above other windows; pressed again, turns it off.", ShortcutScope.VideoWindow, ShortcutAction.ToggleVideoAlwaysOnTop),
+        new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps all VuknamP windows above other windows; pressed again, turns it off (the same setting as in the main window).", ShortcutScope.VideoWindow, ShortcutAction.ToggleAlwaysOnTop),
         new(Keys.None, "Double-click", "Full screen", "Double-click the picture to go to full screen and back.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Move the mouse", "Full screen controls", "In full screen, moving the mouse shows the controls (they hide after 3 seconds).", ShortcutScope.VideoWindow, ShortcutAction.None),
-        new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, sizes, aspect ratio, audio delay, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
-        new(Keys.None, "Window edge", "Resize", "Drag an edge or corner; the picture keeps its shape, with black bars where it does not fill the window. The window snaps to the other windows.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, aspect ratio, audio delay, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Drag the title bar", "Move", "The Video window has one size (next to the main window) or full screen; it snaps to the other windows.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Minimize button", "Minimize", "The button left of × minimizes the Video window to its own taskbar button; the sound keeps playing. Alt+V or the taskbar button brings it back.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Close", "Hide the Video window", "Closing hides the window until the next track with video, or until Alt+V.", ShortcutScope.VideoWindow, ShortcutAction.None),
     ];
