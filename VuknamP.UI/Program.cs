@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
@@ -282,6 +283,7 @@ internal static partial class Program
 
                 onRunning();
                 Application.Run(mainForm);
+                LogMainWindowClosed(logger);
             }
         }
         finally
@@ -331,9 +333,12 @@ internal static partial class Program
 
     private static void ShutdownStep(ILogger logger, string name, Action step)
     {
+        var started = Stopwatch.GetTimestamp();
         try
         {
             step();
+            var milliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            LogShutdownStepDone(logger, name, milliseconds);
         }
 #pragma warning disable CA1031 // Gašenje mora da stigne do kraja; greška ide u log.
         catch (Exception exception)
@@ -383,6 +388,12 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Information, Message = "VuknamP zatvoren.")]
     private static partial void LogStopped(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Glavni prozor je zatvoren; program se gasi.")]
+    private static partial void LogMainWindowClosed(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Korak gašenja {Step}: {Milliseconds} ms.")]
+    private static partial void LogShutdownStepDone(ILogger logger, string step, long milliseconds);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Korak gašenja {Step} nije uspeo.")]
     private static partial void LogShutdownStepFailed(ILogger logger, string step, Exception exception);
