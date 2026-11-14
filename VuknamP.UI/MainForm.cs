@@ -235,9 +235,15 @@ internal sealed class MainForm : Form
         // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
         if (video is not null)
         {
-            _videoForm = new VideoForm(ExecuteShortcut);
-            _videoForm.VisibleChanged += (_, _) => _videoItem!.Checked = _videoForm.Visible;
-            _video = new VideoPresenter(player, settings, _videoForm, this, video);
+            _videoForm = new VideoForm(skin, ExecuteShortcut, _zoom) { SnapTargets = GetVideoSnapTargets };
+            _videoForm.VisibleChanged += (_, _) =>
+            {
+                _videoItem!.Checked = _videoForm.Visible;
+                UpdateWindowLayout();
+            };
+            _videoForm.LocationChanged += (_, _) => UpdateWindowLayout();
+            _videoForm.SizeChanged += (_, _) => UpdateWindowLayout();
+            _video = new VideoPresenter(player, settings, _videoForm, this, video, () => _preferencesForm.Open(this, SettingGroups.Video.Id));
         }
 
         ApplyZoom();
@@ -444,6 +450,30 @@ internal sealed class MainForm : Form
             case ShortcutAction.AudioDelayReset when _video is not null:
                 ShowNotice(_video.StepAudioDelay(0));
                 return true;
+            case ShortcutAction.ToggleFullscreen when _video is not null:
+                _video.ToggleFullscreen();
+                return true;
+            case ShortcutAction.ExitFullscreen when _video is not null:
+                _video.ExitFullscreen();
+                return true;
+            case ShortcutAction.VideoNormalSize when _video is not null:
+                _video.SetSize(1);
+                return true;
+            case ShortcutAction.VideoDoubleSize when _video is not null:
+                _video.SetSize(2);
+                return true;
+            case ShortcutAction.VideoHalfSize when _video is not null:
+                _video.SetSize(0.5);
+                return true;
+            case ShortcutAction.CycleAspectRatio when _video is not null:
+                _video.CycleAspectRatio();
+                return true;
+            case ShortcutAction.TakeSnapshot when _video is not null:
+                _ = _video.TakeSnapshotAsync();
+                return true;
+            case ShortcutAction.ToggleVideoAlwaysOnTop when _video is not null:
+                _video.ToggleAlwaysOnTop();
+                return true;
             default:
                 return false;
         }
@@ -533,9 +563,19 @@ internal sealed class MainForm : Form
 
             case MovingRect.WmMoving:
                 // Lepljenje za ivice ekrana, i za prozor plejliste kad nije već zalepljen (tada se kreće zajedno).
+                // Isto i za prozor "Video".
                 var moving = MovingRect.Read(m.LParam);
-                var playlist = _playlistForm.Bounds;
-                Rectangle[] targets = _playlistForm.Visible && WindowSnap.GetDockSide(Bounds, playlist) == DockSide.None ? [playlist] : [];
+                var targets = new List<Rectangle>();
+                if (_playlistForm.Visible && WindowSnap.GetDockSide(Bounds, _playlistForm.Bounds) == DockSide.None)
+                {
+                    targets.Add(_playlistForm.Bounds);
+                }
+
+                if (_videoForm is { Visible: true, IsFullscreen: false } videoForm && WindowSnap.GetDockSide(Bounds, videoForm.Bounds) == DockSide.None)
+                {
+                    targets.Add(videoForm.Bounds);
+                }
+
                 MovingRect.Write(m.LParam, WindowSnap.Snap(moving, targets, Screen.FromRectangle(moving).WorkingArea));
                 break;
         }
@@ -553,6 +593,11 @@ internal sealed class MainForm : Form
         if (_windowLayout.PlaylistVisible)
         {
             _playlistForm.ShowBelow(this);
+        }
+
+        if (_windowLayout.VideoVisible)
+        {
+            _video?.ShowAtStartup();
         }
 
         _isLayoutTracked = true;
@@ -822,19 +867,47 @@ internal sealed class MainForm : Form
         _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
         ClientSize = new Size(MainWindowLayout.Size.Width * _zoom, MainWindowLayout.Size.Height * _zoom);
         _playlistForm.Zoom = _zoom;
+        if (_videoForm is not null)
+        {
+            _videoForm.Zoom = _zoom;
+        }
 
         FollowWithPlaylist(oldMain, oldPlaylist);
         Invalidate();
     }
 
-    // Prozor plejliste koji je bio zalepljen uz stari položaj glavnog prozora prati njegov novi položaj i veličinu.
+    // Prozor plejliste (i prozor "Video") koji je bio zalepljen uz stari položaj glavnog prozora prati njegov novi
+    // položaj i veličinu.
     private void FollowWithPlaylist(Rectangle oldMain, Rectangle oldPlaylist)
     {
         var side = oldMain.IsEmpty ? DockSide.None : WindowSnap.GetDockSide(oldMain, oldPlaylist);
+        var oldVideo = _videoForm?.Bounds ?? Rectangle.Empty;
+        var videoSide = oldMain.IsEmpty || _videoForm is not { Visible: true, IsFullscreen: false }
+            ? DockSide.None
+            : WindowSnap.GetDockSide(oldMain, oldVideo);
         _lastBounds = Bounds;
         if (side != DockSide.None)
         {
             _playlistForm.Location = WindowSnap.Reattach(side, oldMain, oldPlaylist, Bounds, _playlistForm.Size);
+        }
+
+        if (videoSide != DockSide.None && _videoForm is not null)
+        {
+            _videoForm.Location = WindowSnap.Reattach(videoSide, oldMain, oldVideo, Bounds, _videoForm.Size);
+        }
+    }
+
+    // Prozor "Video" se lepi za glavni prozor i prozor plejliste (kad su vidljivi).
+    private IEnumerable<Rectangle> GetVideoSnapTargets()
+    {
+        if (Visible && WindowState != FormWindowState.Minimized)
+        {
+            yield return Bounds;
+        }
+
+        if (_playlistForm.Visible)
+        {
+            yield return _playlistForm.Bounds;
         }
     }
 
@@ -883,6 +956,16 @@ internal sealed class MainForm : Form
         {
             _searchForm.RestoreLayout(WindowRestore.Fit(ToPoint(search), _searchForm.Size), size: null);
         }
+
+        if (_videoForm is not null && windows.VideoSize is { } videoSize)
+        {
+            _videoForm.RestoreLayout(location: null, new Size(videoSize.Width, videoSize.Height));
+        }
+
+        if (_videoForm is not null && windows.VideoLocation is { } video)
+        {
+            _videoForm.RestoreLayout(WindowRestore.Fit(ToPoint(video), _videoForm.Size), size: null);
+        }
     }
 
     // Novi raspored za sesiju iz stanja prozora. Minimizovanje i zatvaranje glavnog prozora sakrivaju i ostale (i
@@ -898,8 +981,14 @@ internal sealed class MainForm : Form
         var layout = _windowLayout;
         var playlistLocation = _playlistForm.SavedLocation;
         var search = _searchForm.SavedBounds;
+        var video = _videoForm?.SavedBounds;
         _windowLayout = layout with
         {
+            VideoVisible = _videoForm?.Visible ?? layout.VideoVisible,
+            VideoLocation = video is { } videoBounds ? ToWindowPoint(videoBounds.Location) : layout.VideoLocation,
+            VideoSize = video is { } videoArea && WindowSize.IsValid(videoArea.Width, videoArea.Height)
+                ? new WindowSize(videoArea.Width, videoArea.Height)
+                : layout.VideoSize,
             SearchLocation = search is { } searchBounds ? ToWindowPoint(searchBounds.Location) : layout.SearchLocation,
             SearchSize = search is { } searchArea && WindowSize.IsValid(searchArea.Width, searchArea.Height)
                 ? new WindowSize(searchArea.Width, searchArea.Height)

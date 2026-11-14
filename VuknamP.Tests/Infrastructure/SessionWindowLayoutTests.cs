@@ -26,6 +26,9 @@ public sealed class SessionWindowLayoutTests : IDisposable
             TransitionLocation = new WindowPoint(2200, 50),
             SearchLocation = new WindowPoint(100, 80),
             SearchSize = new WindowSize(980, 640),
+            VideoVisible = true,
+            VideoLocation = new WindowPoint(1200, 90),
+            VideoSize = new WindowSize(640, 388),
         };
         using var store = CreateStore();
 
@@ -56,7 +59,25 @@ public sealed class SessionWindowLayoutTests : IDisposable
 
         Assert.Equal(WindowLayout.Default with { PlaylistVisible = true }, result.State.Windows);
         Assert.True(result.State.Windows.DoubleSize);
+        Assert.False(result.State.Windows.VideoVisible);
+        Assert.Null(result.State.Windows.VideoLocation);
         Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task InvalidVideoWindowSize_DroppedWithIssue_RestKept()
+    {
+        await WriteRawAsync("""
+            { "version": 1, "windows": { "videoVisible": true, "video": { "x": -1500, "y": 40 }, "videoSize": { "width": 0, "height": 300 } } }
+            """);
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+
+        Assert.True(result.State.Windows.VideoVisible);
+        Assert.Equal(new WindowPoint(-1500, 40), result.State.Windows.VideoLocation);
+        Assert.Null(result.State.Windows.VideoSize);
+        Assert.Single(result.Issues);
     }
 
     [Fact]

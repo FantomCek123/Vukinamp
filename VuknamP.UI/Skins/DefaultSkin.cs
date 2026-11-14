@@ -490,6 +490,18 @@ public sealed class DefaultSkin : ISkin
                 Fill(graphics, color, new RectangleF(center.X + 2.5f, center.Y - 3.5f, 1, 5));
                 Polygon(graphics, color, center, (1f, 1f), (5f, 1f), (3f, 3.5f));
                 break;
+            case SkinGlyph.Fullscreen:
+                Corners(graphics, color, center, outward: true);
+                break;
+            case SkinGlyph.Windowed:
+                Corners(graphics, color, center, outward: false);
+                break;
+            case SkinGlyph.NormalSize:
+                Outline(graphics, color, new RectangleF(center.X - 2.5f, center.Y - 2f, 5, 4));
+                break;
+            case SkinGlyph.DoubleSize:
+                Outline(graphics, color, new RectangleF(center.X - 5f, center.Y - 3.5f, 10, 7));
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(glyph), glyph, "Nepoznat simbol.");
         }
@@ -673,6 +685,39 @@ public sealed class DefaultSkin : ISkin
         graphics.DrawLine(pen, center.X - Arm, center.Y - Arm, center.X + Arm, center.Y + Arm);
         graphics.DrawLine(pen, center.X - Arm, center.Y + Arm, center.X + Arm, center.Y - Arm);
         graphics.SmoothingMode = smoothing;
+    }
+
+    // Pravougaonik od crta debljine jednog piksela (simboli veličine prozora "Video").
+    private static void Outline(Graphics graphics, Color color, RectangleF bounds)
+    {
+        Fill(graphics, color, new RectangleF(bounds.Left, bounds.Top, bounds.Width, 1));
+        Fill(graphics, color, new RectangleF(bounds.Left, bounds.Bottom - 1, bounds.Width, 1));
+        Fill(graphics, color, new RectangleF(bounds.Left, bounds.Top, 1, bounds.Height));
+        Fill(graphics, color, new RectangleF(bounds.Right - 1, bounds.Top, 1, bounds.Height));
+    }
+
+    // Četiri ugla oko centra: okrenuti napolje (ceo ekran) ili unutra (nazad u prozor).
+    private static void Corners(Graphics graphics, Color color, PointF center, bool outward)
+    {
+        const float Half = 4.5f;
+        const float Arm = 2.5f;
+
+        foreach (var (signX, signY) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) })
+        {
+            var cornerX = center.X + (signX * Half);
+            var cornerY = center.Y + (signY * Half);
+
+            // Ugao napolje leži na spoljnoj ivici; ugao unutra je pomeren ka centru i krakovi idu napolje.
+            var tipX = outward ? cornerX : cornerX - (signX * Arm);
+            var tipY = outward ? cornerY : cornerY - (signY * Arm);
+            var armX = outward ? -signX : signX;
+            var armY = outward ? -signY : signY;
+
+            var left = Math.Min(tipX, tipX + (armX * Arm));
+            var top = Math.Min(tipY, tipY + (armY * Arm));
+            Fill(graphics, color, new RectangleF(left, tipY - (signY > 0 ? 1 : 0), Arm, 1));
+            Fill(graphics, color, new RectangleF(tipX - (signX > 0 ? 1 : 0), top, 1, Arm));
+        }
     }
 
     private static Color Lerp(Color from, Color to, double amount)

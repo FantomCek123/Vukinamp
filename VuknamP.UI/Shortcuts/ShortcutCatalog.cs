@@ -29,6 +29,7 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.Oemplus, "Ctrl+Plus", "Audio delay +", "Makes the sound come later than the picture, by the audio delay step (Settings, Video; default 50 ms).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayIncrease),
         new(Keys.Control | Keys.OemMinus, "Ctrl+Minus", "Audio delay −", "Makes the sound come earlier than the picture (for example with Bluetooth headphones).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayDecrease),
         new(Keys.Control | Keys.D0, "Ctrl+0", "Reset audio delay", "Sets the audio delay back to zero.", ShortcutScope.Everywhere, ShortcutAction.AudioDelayReset),
+        new(Keys.Alt | Keys.Enter, "Alt+Enter", "Full screen", "Shows the video on the whole screen (the monitor of the Video window); pressed again, back to the window. Works while the Video window is open.", ShortcutScope.Everywhere, ShortcutAction.ToggleFullscreen),
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
         new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeDown),
@@ -58,7 +59,17 @@ public static class ShortcutCatalog
         new(Keys.None, "Double-click a tab", "Rename playlist", "Renames the playlist.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.None, "Right-click", "Menu", "Opens the menu for the tracks or the playlist under the mouse.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
 
-        new(Keys.None, "Window size", "Resize", "Drag the window edge; the picture keeps its shape, with black bars where it does not fill the window.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.Escape, "Esc", "Leave full screen", "Goes back from full screen to the window.", ShortcutScope.VideoWindow, ShortcutAction.ExitFullscreen),
+        new(Keys.Alt | Keys.D1, "Alt+1", "Normal size", "Sizes the window to the video (1×), never larger than the screen.", ShortcutScope.VideoWindow, ShortcutAction.VideoNormalSize),
+        new(Keys.Alt | Keys.D2, "Alt+2", "Double size", "Sizes the window to twice the video (2×).", ShortcutScope.VideoWindow, ShortcutAction.VideoDoubleSize),
+        new(Keys.Alt | Keys.D3, "Alt+3", "Half size", "Sizes the window to half the video.", ShortcutScope.VideoWindow, ShortcutAction.VideoHalfSize),
+        new(Keys.A, "A", "Aspect ratio", "Switches the picture shape: Auto, 16:9, 4:3, Stretch.", ShortcutScope.VideoWindow, ShortcutAction.CycleAspectRatio),
+        new(Keys.Shift | Keys.S, "Shift+S", "Take snapshot", "Saves the current picture as a PNG file in Pictures\\VuknamP.", ShortcutScope.VideoWindow, ShortcutAction.TakeSnapshot),
+        new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps the Video window above other windows; pressed again, turns it off.", ShortcutScope.VideoWindow, ShortcutAction.ToggleVideoAlwaysOnTop),
+        new(Keys.None, "Double-click", "Full screen", "Double-click the picture to go to full screen and back.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Move the mouse", "Full screen controls", "In full screen, moving the mouse shows the controls (they hide after 3 seconds).", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, sizes, aspect ratio, audio delay, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Window edge", "Resize", "Drag an edge or corner; the picture keeps its shape, with black bars where it does not fill the window. The window snaps to the other windows.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Close", "Hide the Video window", "Closing hides the window until the next track with video, or until Alt+V.", ShortcutScope.VideoWindow, ShortcutAction.None),
     ];
 

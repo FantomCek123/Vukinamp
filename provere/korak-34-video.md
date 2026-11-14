@@ -1,0 +1,78 @@
+# Provera koraka 34: prozor "Video" do kraja
+
+Šta se proverava: novi izgled prozora (okvir kao plejlista, donja traka sa dugmadima), lepljenje i veličine (Normal, Half, Double size), ceo ekran sa trakom komandi, naziv pesme na slici, meni prozora, snimak slike, uvek na vrhu, pretapanje slike pri crossfade-u, ostatak strane "Video" i pamćenje prozora između pokretanja.
+
+Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drugi crossfade-om) i jedna obična MP3 pesma.
+
+---
+
+## 1. Izgled i dugmad
+
+1. Pusti MP4 spot.
+2. **Očekivano:** prozor "Video" je sada u istom stilu kao plejlista: gore tamnoplava traka "VIDEO" sa dugmetom ×, dole uska traka sa četiri dugmeta (ceo ekran, mali pravougaonik = 1×, veći = 2×, tri crte = meni) i desno opis snimka, npr. "H.264, 1920×1080, 25 fps".
+3. Zadrži miš iznad svakog dugmeta: iskoči opis sa prečicom.
+4. Ctrl+D u glavnom prozoru: okvir prozora "Video" se smanji ili uveća zajedno sa ostalim prozorima.
+
+## 2. Pomeranje, lepljenje, veličina
+
+1. Uhvati prozor za naslovnu traku i prevuci ga blizu glavnog prozora ili plejliste: kad priđe na ~10 piksela, "zalepi" se uz ivicu. Isto uz ivice ekrana.
+2. Zalepi ga desno uz glavni prozor, pa pomeri glavni prozor: "Video" ide zajedno sa njim.
+3. Vuci bilo koju ivicu ili ugao: veličina se menja, slika zadržava oblik (crne trake).
+4. Dugme 1× (ili **Alt+1**): prozor ima veličinu videa (spot 1280×720 → slika 1280×720). Spot veći od ekrana se smanji da stane.
+5. Dugme 2× (**Alt+2**): dvostruko; **Alt+3** (meni: Half size): pola. Prozor se pomeri ako bi izašao sa ekrana.
+
+## 3. Ceo ekran
+
+1. Dvoklik na sliku: slika preko celog monitora (i preko trake zadataka).
+2. Pomeri miš: dole se pojavi traka sa Prev, Play/Pause, Stop, Next, vremenom ("01:23 / 03:45"), nazivom pesme, glasnoćom i dugmetom za povratak u prozor (četiri ugla okrenuta unutra).
+3. Ne mrdaj miš 3 sekunde: traka i kursor nestanu. Dok je miš iznad trake, traka ne nestaje.
+4. Isprobaj dugmad na traci, premotavanje (klikni ili vuci traku pozicije; premota kad pustiš) i glasnoću (vuci klizač). Točkić miša menja glasnoću.
+5. Izlaz: **Esc**, dvoklik, dugme za povratak ili **Alt+Enter**. Prozor se vrati tačno gde je bio.
+6. **Alt+Enter** iz glavnog prozora (dok je "Video" otvoren) takođe ulazi na ceo ekran.
+7. Ako imaš dva monitora: prevuci prozor na drugi, pa Alt+Enter: ceo ekran je na tom monitoru.
+8. Preferences > Video > isključi "Controls in full screen": na celom ekranu se na pomeranje miša pojavi samo kursor, bez trake.
+
+## 4. Naziv pesme na slici (OSD)
+
+1. Kad krene spot, dole na slici se ~4 sekunde vidi "Izvođač - Naslov" (beli tekst sa crnim obrubom).
+2. Preferences > Video > "Title position": Top → natpis je gore.
+3. Isti natpis kratko javlja: Ctrl+Plus/Ctrl+Minus ("Audio delay: +50 ms"), taster **A** ("Aspect ratio: 16:9"), snimak slike, Ctrl+A ("Always on top: on").
+4. Isključi "Show the track title when a track starts": naziv se više ne pojavljuje, obaveštenja i dalje da.
+
+## 5. Meni prozora
+
+1. Desni klik na sliku (ili dugme sa tri crte): Fullscreen, Normal size, Half size, Double size, Aspect ratio (Auto, 16:9, 4:3, Stretch), Audio delay (trenutna vrednost, Increase, Decrease, Reset), Take snapshot, Always on top, Video options….
+2. Aspect ratio > Stretch: slika popunjava ceo prozor (razvučena). 4:3 na spotu 16:9: slika je uža. Auto vraća pravi oblik. Taster **A** ide redom kroz sve četiri. Izbor se pamti (Preferences > Video > Aspect ratio).
+3. "Video options…" otvara Preferences na strani "Video".
+
+## 6. Snimak slike
+
+1. Dok spot svira (ili u pauzi), **Shift+S** ili meni > Take snapshot.
+2. **Očekivano:** natpis "Snapshot saved: VuknamP 2026-… Izvođač - Naslov.png", a fajl je u folderu Slike (Pictures) > VuknamP, u punoj rezoluciji spota.
+3. Dva snimka u istoj sekundi dobijaju "(2)" na kraju imena.
+4. Kad nema slike (MP3), stavka menija je siva, a Shift+S javlja "No picture to save".
+
+## 7. Uvek na vrhu
+
+1. Ctrl+A dok je prozor "Video" u fokusu (ili meni > Always on top): prozor ostaje iznad drugih programa. Ponovo Ctrl+A isključuje.
+2. Isto podešavanje je u Preferences > Video > "Video window always on top" i pamti se.
+3. Ctrl+A u glavnom prozoru i dalje menja "Always on top" celog programa (to je drugo podešavanje).
+
+## 8. Pretapanje slike pri crossfade-u
+
+1. U plejlisti stavi dva spota jedan za drugim (Shuffle isključen), Sound > Track transition = Crossfade (podrazumevano, 5 s).
+2. Premotaj prvi spot pred kraj i sačekaj prelaz.
+3. **Očekivano:** dok se zvuk pretapa, slika prvog spota postepeno bledi preko slike drugog (ne menja se naglo).
+4. Ručni Next usred spota menja sliku odmah (bez pretapanja), kao i Gapless.
+
+## 9. Ostatak strane "Video"
+
+1. "Resize the window to the video" uključi: svaki novi spot postavi prozor na svoju veličinu (kao 1×). Isključeno (podrazumevano): prozor zadržava veličinu koju si mu dao.
+2. Sa "Show video" = "Never" sva nova podešavanja su posivljena.
+
+## 10. Pamćenje
+
+1. Pomeri prozor "Video" i promeni mu veličinu, ostavi ga otvorenog i zatvori VuknamP (Exit).
+2. Pokreni ponovo: prozor "Video" je otvoren na istom mestu i iste veličine (sa nazivom pesme dok ništa ne svira).
+3. Zatvori ga krstićem, zatvori VuknamP i pokreni ponovo: prozor je zatvoren.
+4. Zatvori VuknamP dok je "Video" na celom ekranu: posle pokretanja je u prozoru, na mestu gde je bio pre celog ekrana.

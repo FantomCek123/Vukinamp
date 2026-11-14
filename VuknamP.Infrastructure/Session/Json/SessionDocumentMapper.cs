@@ -134,6 +134,9 @@ internal sealed class SessionDocumentMapper
         Transition = FormatPoint(windows.TransitionLocation),
         Search = FormatPoint(windows.SearchLocation),
         SearchSize = FormatSize(windows.SearchSize),
+        VideoVisible = windows.VideoVisible,
+        Video = FormatPoint(windows.VideoLocation),
+        VideoSize = FormatSize(windows.VideoSize),
     };
 
     private static SizeDocument? FormatSize(WindowSize? size) =>
@@ -161,6 +164,9 @@ internal sealed class SessionDocumentMapper
             TransitionLocation = ParsePoint(document.Transition, "Transition properties", issues),
             SearchLocation = ParsePoint(document.Search, "pretraga fajlova", issues),
             SearchSize = ParseSize(document.SearchSize, "prozora pretrage", issues),
+            VideoVisible = document.VideoVisible ?? false,
+            VideoLocation = ParsePoint(document.Video, "prozor Video", issues),
+            VideoSize = ParseSize(document.VideoSize, "prozora Video", issues),
         };
     }
 

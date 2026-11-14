@@ -12,6 +12,12 @@ public static class VideoSettings
         HardwareVideoDecodingSetting.Instance,
         AudioDelaySetting.Instance,
         AudioDelayStepSetting.Instance,
+        ResizeToVideoSetting.Instance,
+        VideoAspectRatioSetting.Instance,
+        FullscreenControlsSetting.Instance,
+        ShowTrackTitleSetting.Instance,
+        TrackTitlePositionSetting.Instance,
+        VideoAlwaysOnTopSetting.Instance,
     ];
 
     public static VideoDisplayMode GetVideoDisplayMode(this ISettings settings)
@@ -31,6 +37,12 @@ public static class VideoSettings
     {
         ArgumentNullException.ThrowIfNull(settings);
         return TimeSpan.FromMilliseconds(settings.GetValue(AudioDelaySetting.Instance));
+    }
+
+    public static VideoAspectRatio GetVideoAspectRatio(this ISettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.GetValue(VideoAspectRatioSetting.Instance);
     }
 
     // Ostala video podešavanja nemaju uticaja kad se slika ne prikazuje, pa ih dijalog gasi.

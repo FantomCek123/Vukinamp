@@ -36,4 +36,13 @@ public sealed record WindowLayout
 
     /// <summary>Veličina prozora pretrage fajlova u pikselima ekrana.</summary>
     public WindowSize? SearchSize { get; init; }
+
+    /// <summary>Da li je prozor "Video" otvoren (korak 34); ceo ekran se ne pamti.</summary>
+    public bool VideoVisible { get; init; }
+
+    /// <summary>Položaj prozora "Video" (u prozoru, ne na celom ekranu).</summary>
+    public WindowPoint? VideoLocation { get; init; }
+
+    /// <summary>Veličina prozora "Video" u pikselima ekrana.</summary>
+    public WindowSize? VideoSize { get; init; }
 }

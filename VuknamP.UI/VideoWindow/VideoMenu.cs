@@ -1,0 +1,118 @@
+using VuknamP.UI.Shortcuts;
+using VuknamP.Video.Settings;
+
+namespace VuknamP.UI.VideoWindow;
+
+/// <summary>
+/// Meni prozora "Video" (desni klik ili dugme menija, kao u Winampu): ceo ekran, veličine, odnos stranica, kašnjenje
+/// zvuka, snimak slike, uvek na vrhu i strana "Video" u podešavanjima. Štiklirane stavke prate stanje pri otvaranju.
+/// </summary>
+public sealed class VideoMenu : IDisposable
+{
+    private const string MenuKeySeparator = "\t";
+    private const double NormalScale = 1;
+    private const double HalfScale = 0.5;
+    private const double DoubleScale = 2;
+
+    private static readonly VideoAspectRatio[] AspectRatios =
+        [VideoAspectRatio.Auto, VideoAspectRatio.Wide, VideoAspectRatio.Standard, VideoAspectRatio.Stretch];
+
+    private readonly VideoPresenter _presenter;
+    private readonly ContextMenuStrip _menu = new();
+    private readonly ToolStripMenuItem _fullscreen;
+    private readonly ToolStripMenuItem _normal;
+    private readonly ToolStripMenuItem _half;
+    private readonly ToolStripMenuItem _double;
+    private readonly ToolStripMenuItem _delayValue;
+    private readonly ToolStripMenuItem _snapshot;
+    private readonly ToolStripMenuItem _alwaysOnTop;
+    private readonly List<(VideoAspectRatio Mode, ToolStripMenuItem Item)> _aspectItems = [];
+
+    public VideoMenu(VideoPresenter presenter, bool canOpenOptions)
+    {
+        ArgumentNullException.ThrowIfNull(presenter);
+        _presenter = presenter;
+
+        _fullscreen = Item("Fullscreen", ShortcutAction.ToggleFullscreen, presenter.ToggleFullscreen);
+        _normal = Item("Normal size", ShortcutAction.VideoNormalSize, () => presenter.SetSize(NormalScale));
+        _half = Item("Half size", ShortcutAction.VideoHalfSize, () => presenter.SetSize(HalfScale));
+        _double = Item("Double size", ShortcutAction.VideoDoubleSize, () => presenter.SetSize(DoubleScale));
+
+        var aspect = new ToolStripMenuItem(WithKey("Aspect ratio", ShortcutAction.CycleAspectRatio));
+        foreach (var mode in AspectRatios)
+        {
+            var item = new ToolStripMenuItem(VideoText.GetAspectRatioName(mode));
+            item.Click += (_, _) => presenter.SetAspectRatio(mode);
+            aspect.DropDownItems.Add(item);
+            _aspectItems.Add((mode, item));
+        }
+
+        var delay = new ToolStripMenuItem("Audio delay");
+        _delayValue = new ToolStripMenuItem(AudioDelayText.Format(0)) { Enabled = false };
+        delay.DropDownItems.AddRange(
+        [
+            _delayValue,
+            new ToolStripSeparator(),
+            Item("Increase (sound later)", ShortcutAction.AudioDelayIncrease, () => presenter.StepAudioDelay(1)),
+            Item("Decrease (sound earlier)", ShortcutAction.AudioDelayDecrease, () => presenter.StepAudioDelay(-1)),
+            Item("Reset", ShortcutAction.AudioDelayReset, () => presenter.StepAudioDelay(0)),
+        ]);
+
+        _snapshot = Item("Take snapshot", ShortcutAction.TakeSnapshot, () => _ = presenter.TakeSnapshotAsync());
+        _alwaysOnTop = Item("Always on top", ShortcutAction.ToggleVideoAlwaysOnTop, presenter.ToggleAlwaysOnTop);
+
+        _menu.Items.AddRange(
+        [
+            _fullscreen, new ToolStripSeparator(), _normal, _half, _double, aspect, new ToolStripSeparator(), delay, _snapshot,
+            _alwaysOnTop,
+        ]);
+
+        if (canOpenOptions)
+        {
+            var options = new ToolStripMenuItem("Video options…");
+            options.Click += (_, _) => presenter.OpenOptions();
+            _menu.Items.AddRange([new ToolStripSeparator(), options]);
+        }
+
+        _menu.Opening += (_, _) => UpdateItems();
+    }
+
+    /// <summary>Stavke menija (za testove).</summary>
+    public ToolStripItemCollection Items => _menu.Items;
+
+    public void Show(Point screen) => _menu.Show(screen);
+
+    public void Dispose() => _menu.Dispose();
+
+    /// <summary>Štiklirane i dostupne stavke po trenutnom stanju.</summary>
+    public void UpdateItems()
+    {
+        _fullscreen.Checked = _presenter.IsFullscreen;
+        var hasVideo = _presenter.VideoInfo is not null;
+        _normal.Enabled = hasVideo;
+        _half.Enabled = hasVideo;
+        _double.Enabled = hasVideo;
+        _snapshot.Enabled = _presenter.HasPicture;
+        _alwaysOnTop.Checked = _presenter.IsAlwaysOnTop;
+        _delayValue.Text = AudioDelayText.Format(_presenter.AudioDelayMilliseconds);
+
+        var current = _presenter.AspectRatio;
+        foreach (var (mode, item) in _aspectItems)
+        {
+            item.Checked = mode == current;
+        }
+    }
+
+    private static string WithKey(string text, ShortcutAction action)
+    {
+        var key = ShortcutCatalog.GetKeyText(action);
+        return key.Length == 0 ? text : text + MenuKeySeparator + key;
+    }
+
+    private static ToolStripMenuItem Item(string text, ShortcutAction action, Action click)
+    {
+        var item = new ToolStripMenuItem(WithKey(text, action));
+        item.Click += (_, _) => click();
+        return item;
+    }
+}

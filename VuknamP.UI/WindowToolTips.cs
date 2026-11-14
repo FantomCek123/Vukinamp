@@ -1,6 +1,7 @@
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
 using VuknamP.UI.Shortcuts;
+using VuknamP.UI.VideoWindow;
 
 namespace VuknamP.UI;
 
@@ -40,6 +41,16 @@ public static class WindowToolTips
         PlaylistWindowPart.ListMenuButton => "Playlist menu: new, rename, remove, load, save…",
         PlaylistWindowPart.ClearQueueButton => "Clear queue",
         PlaylistWindowPart.SortButton => "Sort playlist: title, artist, file name, path, length, reverse, random",
+        _ => string.Empty,
+    };
+
+    public static string Get(VideoWindowPart part) => part switch
+    {
+        VideoWindowPart.CloseButton => With("Close the Video window", ShortcutAction.ToggleVideoWindow),
+        VideoWindowPart.FullscreenButton => With("Full screen (or double-click the picture)", ShortcutAction.ToggleFullscreen),
+        VideoWindowPart.NormalSizeButton => With("Normal size: the size of the video", ShortcutAction.VideoNormalSize),
+        VideoWindowPart.DoubleSizeButton => With("Double size", ShortcutAction.VideoDoubleSize),
+        VideoWindowPart.MenuButton => "Video menu (or right-click)",
         _ => string.Empty,
     };
 

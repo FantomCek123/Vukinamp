@@ -20,4 +20,16 @@ public enum SkinGlyph
 
     /// <summary>Crte sve kraće sa strelicom nadole: sortiraj plejlistu.</summary>
     Sort,
+
+    /// <summary>Četiri ugla okrenuta napolje: ceo ekran (prozor "Video").</summary>
+    Fullscreen,
+
+    /// <summary>Četiri ugla okrenuta unutra: nazad u prozor sa celog ekrana.</summary>
+    Windowed,
+
+    /// <summary>Mali pravougaonik: veličina videa (1×).</summary>
+    NormalSize,
+
+    /// <summary>Veliki pravougaonik: dvostruka veličina videa (2×).</summary>
+    DoubleSize,
 }

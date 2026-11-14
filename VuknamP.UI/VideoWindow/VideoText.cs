@@ -1,0 +1,47 @@
+using System.Globalization;
+using VuknamP.Video.Decoding;
+using VuknamP.Video.Settings;
+
+namespace VuknamP.UI.VideoWindow;
+
+/// <summary>Tekstovi prozora "Video": opis snimka u donjoj traci i natpisi na slici.</summary>
+public static class VideoText
+{
+    public const string SnapshotFailed = "Snapshot failed";
+    public const string NoPicture = "No picture to save";
+    public const string AlwaysOnTopOn = "Always on top: on";
+    public const string AlwaysOnTopOff = "Always on top: off";
+
+    private const string Separator = ", ";
+    private const string AspectPrefix = "Aspect ratio: ";
+    private const string SnapshotPrefix = "Snapshot saved: ";
+    private const string PixelsSeparator = "×";
+    private const string FramesPerSecond = " fps";
+
+    /// <summary>"H.264, 1920×1080, 25 fps" (broj slika samo kad je poznat).</summary>
+    public static string FormatInfo(VideoStreamInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+
+        var text = string.Create(CultureInfo.InvariantCulture, $"{info.Codec}{Separator}{info.Width}{PixelsSeparator}{info.Height}");
+        return info.FrameRate > 0
+            ? text + Separator + info.FrameRate.ToString("0.##", CultureInfo.InvariantCulture) + FramesPerSecond
+            : text;
+    }
+
+    public static string FormatAspectRatio(VideoAspectRatio mode) => AspectPrefix + GetAspectRatioName(mode);
+
+    public static string GetAspectRatioName(VideoAspectRatio mode) => mode switch
+    {
+        VideoAspectRatio.Wide => "16:9",
+        VideoAspectRatio.Standard => "4:3",
+        VideoAspectRatio.Stretch => "Stretch",
+        _ => "Auto",
+    };
+
+    public static string FormatSnapshotSaved(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return SnapshotPrefix + Path.GetFileName(path);
+    }
+}

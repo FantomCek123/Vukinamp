@@ -32,4 +32,12 @@ public enum ShortcutAction
     AudioDelayIncrease,
     AudioDelayDecrease,
     AudioDelayReset,
+    ToggleFullscreen,
+    ExitFullscreen,
+    VideoNormalSize,
+    VideoDoubleSize,
+    VideoHalfSize,
+    CycleAspectRatio,
+    TakeSnapshot,
+    ToggleVideoAlwaysOnTop,
 }

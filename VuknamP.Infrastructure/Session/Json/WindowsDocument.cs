@@ -21,4 +21,11 @@ internal sealed record WindowsDocument
     public PointDocument? Search { get; init; }
 
     public SizeDocument? SearchSize { get; init; }
+
+    /// <summary>Prozor "Video" (od koraka 34; nedostaje u starijem fajlu: zatvoren).</summary>
+    public bool? VideoVisible { get; init; }
+
+    public PointDocument? Video { get; init; }
+
+    public SizeDocument? VideoSize { get; init; }
 }
