@@ -111,6 +111,12 @@ public interface IPlayer
     /// </summary>
     void MoveTracks(PlaylistId playlistId, IReadOnlyList<TrackId> trackIds, int insertIndex);
 
+    /// <summary>
+    /// Sortira plejlistu (trajna promena redosleda, korak 31b). Pesma koja svira ostaje trenutna i svira bez prekida;
+    /// bez shuffle-a sledeća je ona posle nje u novom redosledu.
+    /// </summary>
+    void SortPlaylist(PlaylistId playlistId, PlaylistSortOrder order);
+
     /// <summary>Dodaje plejlistu (sa pesmama koje već ima) na kraj skupa, tj. na kraj redosleda tranzicije.</summary>
     void AddPlaylist(Playlist playlist);
 

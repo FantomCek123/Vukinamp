@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -402,6 +403,21 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
                 playlistId,
                 playlist => playlist.MoveRange(ids, Math.Min(insertIndex, playlist.Count)),
                 keepShufflePick: true));
+    }
+
+    public void SortPlaylist(PlaylistId playlistId, PlaylistSortOrder order)
+    {
+        if (!Enum.IsDefined(order))
+        {
+            throw new ArgumentOutOfRangeException(nameof(order), order, "Nepoznat način sortiranja.");
+        }
+
+        // Kao premeštanje: redosled ne utiče na shuffle, a bez njega sledeća pesma se bira ponovo po novom redosledu.
+        // Jezik se uzima sa niti pozivaoca (UI), ne sa niti kontrolera.
+        var culture = CultureInfo.CurrentCulture;
+        Post(
+            nameof(SortPlaylist),
+            () => EditPlaylist(playlistId, playlist => PlaylistSorting.Apply(playlist, order, Random.Shared, culture), keepShufflePick: true));
     }
 
     public void AddPlaylist(Playlist playlist)

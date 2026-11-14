@@ -8,7 +8,7 @@ namespace VuknamP.Sources.FileSearch.Matching;
 /// Diacritics" isključen: "ć", "č", "é" postaju "c", "c", "e", a "đ" postaje "d"). Svaki znak postaje jedan znak ili
 /// nestaje (samostalne kvačice iz rastavljenog zapisa), pa rezultat nikad nije duži od ulaza.
 /// </summary>
-internal static class TextFolding
+public static class TextFolding
 {
     // Tabele pokrivaju latinicu, grčki, ćirilicu i dopunsku latinicu; ostali znakovi idu kroz ToLowerInvariant.
     private const int TableSize = 0x2000;

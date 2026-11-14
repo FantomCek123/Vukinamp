@@ -1325,6 +1325,49 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
+    public async Task SortPlaylist_ChangesOrderAtOnce_PlayingTrackStaysCurrent_NextFollowsNewOrder()
+    {
+        var playlist = PlaylistOf("p", 5);
+        await using var fixture = new Fixture(playlist);
+        await fixture.PlayAsync();
+        var playing = fixture.Controller.Snapshot.Track;
+
+        fixture.Controller.SortPlaylist(playlist.Id, PlaylistSortOrder.Reverse);
+        await fixture.SettleAsync();
+
+        Assert.Equal(["p5", "p4", "p3", "p2", "p1"], fixture.FirstPlaylist.Tracks.Select(Title));
+        Assert.Equal(playing, fixture.Controller.Snapshot.Track);
+        Assert.Equal(PlayerStatus.Playing, fixture.Controller.Snapshot.Status);
+
+        // p1 je sada poslednja, pa bez shuffle-a dolazi prva neodsvirana u novom redosledu.
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+        Assert.Equal("p5", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task SortPlaylist_ByTitle_RestoresNaturalOrder()
+    {
+        var playlist = PlaylistOf("p", 12);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.SortPlaylist(playlist.Id, PlaylistSortOrder.Reverse);
+        fixture.Controller.SortPlaylist(playlist.Id, PlaylistSortOrder.Title);
+        await fixture.SettleAsync();
+
+        Assert.Equal([.. Enumerable.Range(1, 12).Select(i => $"p{i}")], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task SortPlaylist_UnknownOrder_Throws()
+    {
+        var playlist = PlaylistOf("p", 2);
+        await using var fixture = new Fixture(playlist);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => fixture.Controller.SortPlaylist(playlist.Id, (PlaylistSortOrder)99));
+    }
+
+    [Fact]
     public async Task MoveTracksInQueue_MovesGroupToEnd()
     {
         var playlist = PlaylistOf("p", 4);

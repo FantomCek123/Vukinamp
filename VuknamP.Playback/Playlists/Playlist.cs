@@ -80,6 +80,9 @@ public sealed class Playlist
     /// </summary>
     public Playlist MoveRange(IEnumerable<TrackId> trackIds, int insertIndex) => With(_tracks.MoveRange(trackIds, insertIndex));
 
+    /// <summary>Iste pesme u novom redosledu (sortiranje); vidi <see cref="UniqueTrackList.Reorder"/>.</summary>
+    public Playlist Reorder(IReadOnlyList<Track> tracks) => With(_tracks.Reorder(tracks));
+
     /// <summary>Premešta pesmu tako da posle izmene bude na poziciji <paramref name="toIndex"/>.</summary>
     public Playlist Move(int fromIndex, int toIndex) => With(_tracks.Move(fromIndex, toIndex));
 

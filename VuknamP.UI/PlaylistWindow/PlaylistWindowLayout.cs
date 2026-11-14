@@ -4,7 +4,7 @@ namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
 /// Raspored prozora plejliste u pikselima skina, u funkciji veličine prozora: naslovna traka, kartice plejlisti,
-/// lista pesama (rastegljiva), queue (samo kad je uključen, stalne visine) i mala dugmad sa simbolima i vremenom
+/// polje filtera (korak 31b), lista pesama (rastegljiva), queue (samo kad je uključen, stalne visine) i mala dugmad sa simbolima i vremenom
 /// plejliste pri dnu. Prozor se crta uvećan celim brojem, kao glavni, pa je raspored isti pri svakom uvećanju.
 /// </summary>
 public static class PlaylistWindowLayout
@@ -35,9 +35,13 @@ public static class PlaylistWindowLayout
     private const int SummaryGap = 4;
     private const int TabsToListGap = 2;
 
+    /// <summary>Polje filtera ispod kartica: jedan red teksta sa okvirom.</summary>
+    public const int FilterHeight = RowHeight + (2 * FrameThickness);
+
     private const int QueueHeight = (QueueRows * RowHeight) + (2 * FrameThickness);
     private const int QueueBlockHeight = QueueHeaderHeight + QueueHeight + Gap;
-    private const int ListTop = TabsTop + TabHeight + TabsToListGap;
+    private const int FilterTop = TabsTop + TabHeight + TabsToListGap;
+    private const int ListTop = FilterTop + FilterHeight + TabsToListGap;
 
     public static Size DefaultSize => new(DefaultWidth, DefaultHeight);
 
@@ -78,6 +82,7 @@ public static class PlaylistWindowLayout
             TitleBar = new Rectangle(0, 0, width, TitleBarHeight),
             CloseButton = new Rectangle(width - CloseButtonRightMargin - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize),
             Tabs = new Rectangle(Margin, TabsTop, inner, TabHeight),
+            Filter = new Rectangle(Margin, FilterTop, inner, FilterHeight),
             List = new Rectangle(Margin, ListTop, inner, listBottom - ListTop),
             QueueHeader = queueHeader,
             ClearQueueButton = clearQueue,

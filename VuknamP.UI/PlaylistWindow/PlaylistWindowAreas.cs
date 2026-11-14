@@ -11,6 +11,9 @@ public sealed record PlaylistWindowAreas
 
     public required Rectangle Tabs { get; init; }
 
+    /// <summary>Polje filtera plejliste (sa okvirom), između kartica i liste.</summary>
+    public required Rectangle Filter { get; init; }
+
     /// <summary>Lista pesama izabrane plejliste (sa okvirom).</summary>
     public required Rectangle List { get; init; }
 

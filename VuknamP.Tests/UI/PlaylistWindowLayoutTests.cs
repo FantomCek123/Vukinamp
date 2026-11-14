@@ -20,7 +20,7 @@ public sealed class PlaylistWindowLayoutTests
     private static Rectangle[] Controls(PlaylistWindowAreas areas) =>
         new[]
         {
-            areas.Tabs, areas.List, areas.QueueHeader, areas.Queue,
+            areas.Tabs, areas.Filter, areas.List, areas.QueueHeader, areas.Queue,
             areas.AddButton, areas.RemoveButton, areas.EnqueueButton, areas.ListMenuButton, areas.Summary,
         }.Where(area => !area.IsEmpty).ToArray();
 

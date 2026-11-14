@@ -81,6 +81,12 @@ public interface ISkin : IDisposable
 
     float MeasureListText(Graphics graphics, string text);
 
+    /// <summary>
+    /// Font teksta liste uvećan za <paramref name="zoom"/>, za prave Windows kontrole u prozoru (polje filtera
+    /// plejliste); pozivalac ga zatvara.
+    /// </summary>
+    Font CreateListFont(int zoom);
+
     /// <summary>Tekst jednog reda; predugačak se skraćuje sa tri tačke.</summary>
     void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment);
 }

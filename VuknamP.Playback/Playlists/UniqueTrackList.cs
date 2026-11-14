@@ -182,6 +182,24 @@ public sealed class UniqueTrackList
         return remaining.SequenceEqual(Items) ? this : WithUniqueItems([.. remaining]);
     }
 
+    /// <summary>
+    /// Iste pesme u novom redosledu (sortiranje). Spisak mora da sadrži tačno iste pesme (po Id-ju), svaku jednom;
+    /// isti redosled vraća istu instancu.
+    /// </summary>
+    /// <exception cref="ArgumentException">Spisak nema iste pesme.</exception>
+    public UniqueTrackList Reorder(IReadOnlyList<Track> tracks)
+    {
+        ArgumentNullException.ThrowIfNull(tracks);
+
+        var seen = new HashSet<TrackId>();
+        if (tracks.Count != Count || tracks.Any(track => track is null || !Contains(track.Id) || !seen.Add(track.Id)))
+        {
+            throw new ArgumentException("Novi redosled mora da sadrži tačno iste pesme.", nameof(tracks));
+        }
+
+        return tracks.SequenceEqual(Items) ? this : WithUniqueItems([.. tracks]);
+    }
+
     /// <summary>Menja podatke pesme sa istim Id-jem (npr. metapodatke), na istoj poziciji. Nepoznata pesma se ignoriše.</summary>
     public UniqueTrackList Update(Track track)
     {

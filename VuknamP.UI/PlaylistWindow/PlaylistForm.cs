@@ -29,6 +29,9 @@ internal sealed class PlaylistForm : Form
 {
     private const string Caption = "PLAYLIST";
     private const string EmptyListText = "Playlist is empty. Click + or drop files here.";
+    private const string NoMatchesText = "No tracks match the filter. Esc clears it.";
+    private const string FilterPlaceholder = "Filter by title or artist (J)";
+    private const int FilterTextInset = 2;
     private const string EmptyQueueText = "Queue is empty. Select tracks and press Q.";
     private const string DefaultPlaylistName = "Playlist";
     private const string RenameTitle = "Rename playlist";
@@ -67,6 +70,8 @@ internal sealed class PlaylistForm : Form
     private readonly PlaylistTabStrip _tabs;
     private readonly TrackListView _list;
     private readonly TrackListView _queue;
+    private readonly TextBox _filterBox;
+    private Font _filterFont;
     private readonly ContextMenuStrip _listMenu = new();
     private readonly ContextMenuStrip _trackMenu = new();
     private readonly ContextMenuStrip _queueMenu = new();
@@ -99,6 +104,15 @@ internal sealed class PlaylistForm : Form
     private PlayQueue _queueTracks = PlayQueue.Empty;
     private string _summary = string.Empty;
     private string _queueHeader = string.Empty;
+
+    // Filter: prikazane pesme se računaju ponovo samo kad se promeni plejlista ili tekst filtera.
+    private ImmutableArray<Track> _filterSource = ImmutableArray<Track>.Empty;
+    private string _filterApplied = string.Empty;
+    private ImmutableArray<Track> _filtered = ImmutableArray<Track>.Empty;
+    private Playlist? _numberedPlaylist;
+
+    // Posle sortiranja lista se pomera do pesme koja svira, kad stigne novi redosled.
+    private bool _isScrollToCurrentPending;
 
     public PlaylistForm(
         IPlayer player,
@@ -139,7 +153,22 @@ internal sealed class PlaylistForm : Form
         _downloadStatus = downloadStatus;
         _list = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyListText, DownloadStatus = downloadStatus };
         _queue = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyQueueText, Visible = _showQueue, DownloadStatus = downloadStatus };
-        Controls.AddRange([_tabs, _list, _queue]);
+
+        // Polje filtera je prava Windows kontrola (izbor, kopiranje, IME), u bojama i fontu liste.
+        _filterFont = skin.CreateListFont(zoom);
+        _filterBox = new TextBox
+        {
+            BorderStyle = BorderStyle.None,
+            BackColor = skin.List.Background,
+            ForeColor = skin.List.Text,
+            Font = _filterFont,
+            PlaceholderText = FilterPlaceholder,
+
+            // Fokus dobija samo klikom ili tasterom J; inače bi pri aktiviranju prozora prečice postale kucanje.
+            TabStop = false,
+        };
+        _filterBox.TextChanged += (_, _) => RefreshView();
+        Controls.AddRange([_tabs, _filterBox, _list, _queue]);
 
         _removePlaylistItem = new ToolStripMenuItem("Remove playlist");
         _moveLeftItem = new ToolStripMenuItem("Move left (earlier in transition)");
@@ -160,7 +189,8 @@ internal sealed class PlaylistForm : Form
         _list.DeleteRequested += (_, _) => RemoveSelected();
         _list.MoveRequested += OnListMoveRequested;
         _list.ContextMenuRequested += (_, e) => _trackMenu.Show(e.ScreenPoint);
-        _list.FilesDropped += (_, e) => _adder.AddPaths(this, e.Paths, _tabs.SelectedId, e.InsertIndex);
+        // Dok je filter uključen, mesto u listi nije mesto u plejlisti, pa prevučeni fajlovi idu na kraj.
+        _list.FilesDropped += (_, e) => _adder.AddPaths(this, e.Paths, _tabs.SelectedId, IsFiltering ? null : e.InsertIndex);
 
         _queue.ItemActivated += (_, e) => _player.PlayTrack(e.Track);
         _queue.DeleteRequested += (_, _) => RemoveFromQueue(_queue.SelectedIds);
@@ -199,9 +229,22 @@ internal sealed class PlaylistForm : Form
                 _tabs.Zoom = value;
                 _list.Zoom = value;
                 _queue.Zoom = value;
+                var oldFont = _filterFont;
+                _filterFont = _skin.CreateListFont(value);
+                _filterBox.Font = _filterFont;
+                oldFont.Dispose();
                 ApplySizes(skinSize);
             }
         }
+    }
+
+    /// <summary>Tekst filtera plejliste (prazan: prikazuju se sve pesme).</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string FilterText
+    {
+        get => _filterBox.Text;
+        set => _filterBox.Text = value ?? string.Empty;
     }
 
     /// <summary>Veličina prozora u pikselima skina (ne zavisi od uvećanja); pamti se u sesiji.</summary>
@@ -261,6 +304,7 @@ internal sealed class PlaylistForm : Form
             _trackMenu.Dispose();
             _queueMenu.Dispose();
             _tabMenu.Dispose();
+            _filterFont.Dispose();
         }
 
         base.Dispose(disposing);
@@ -322,6 +366,7 @@ internal sealed class PlaylistForm : Form
         _skin.DrawWindowFrame(graphics, new Rectangle(Point.Empty, SkinClientSize));
         _skin.DrawWindowTitleBar(graphics, areas.TitleBar, Caption, _isActive);
         _skin.DrawButton(graphics, SkinButton.Close, areas.CloseButton, IsPressed(PlaylistWindowPart.CloseButton));
+        _skin.DrawListFrame(graphics, areas.Filter);
 
         if (_showQueue)
         {
@@ -463,11 +508,34 @@ internal sealed class PlaylistForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // U polju filtera tasteri bez Ctrl i Alt su kucanje (Z, X, strelice…), ne prečice plejera.
+        if (_filterBox.Focused)
+        {
+            if (HandleFilterKey(keyData))
+            {
+                return true;
+            }
+
+            if ((keyData & (Keys.Control | Keys.Alt)) == 0)
+            {
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+        }
+        else if (keyData == Keys.Escape && IsFiltering)
+        {
+            FilterText = string.Empty;
+            return true;
+        }
+
         var action = ShortcutCatalog.Find(keyData, ShortcutScope.PlaylistEditor);
         switch (action)
         {
             case ShortcutAction.None:
                 return base.ProcessCmdKey(ref msg, keyData);
+            case ShortcutAction.FocusFilter:
+                _filterBox.Focus();
+                _filterBox.SelectAll();
+                return true;
             case ShortcutAction.TogglePlaylistEditor:
                 Hide();
                 return true;
@@ -514,6 +582,40 @@ internal sealed class PlaylistForm : Form
     {
         var key = ShortcutCatalog.GetKeyText(action);
         return key.Length == 0 ? text : text + MenuKeySeparator + key;
+    }
+
+    /// <summary>Da li filter skriva deo plejliste.</summary>
+    private bool IsFiltering => PlaylistFilter.IsActive(_filterBox.Text);
+
+    // Esc briše filter (prazan: vraća fokus listi), Enter pušta prvu prikazanu pesmu, strelica dole prelazi u listu.
+    private bool HandleFilterKey(Keys keyData)
+    {
+        switch (keyData)
+        {
+            case Keys.Escape:
+                if (_filterBox.TextLength > 0)
+                {
+                    FilterText = string.Empty;
+                }
+                else
+                {
+                    _list.Focus();
+                }
+
+                return true;
+            case Keys.Enter:
+                if (_list.Items is [var first, ..])
+                {
+                    PlayFromList(first);
+                }
+
+                return true;
+            case Keys.Down:
+                _list.Focus();
+                return true;
+            default:
+                return false;
+        }
     }
 
     private Size SkinClientSize => new(Math.Max(1, ClientSize.Width / _zoom), Math.Max(1, ClientSize.Height / _zoom));
@@ -568,6 +670,11 @@ internal sealed class PlaylistForm : Form
         var areas = Areas;
         _tabs.Bounds = Scale(areas.Tabs);
         _list.Bounds = Scale(areas.List);
+
+        // Polje filtera unutar okvira, vertikalno na sredini (visinu određuje font).
+        var filter = Scale(Rectangle.Inflate(areas.Filter, -(PlaylistWindowLayout.FrameThickness + FilterTextInset), -PlaylistWindowLayout.FrameThickness));
+        var height = Math.Min(_filterBox.PreferredHeight, filter.Height);
+        _filterBox.Bounds = new Rectangle(filter.X, filter.Y + ((filter.Height - height) / 2), filter.Width, height);
         _queue.Bounds = Scale(areas.Queue);
         _queue.Visible = _showQueue;
     }
@@ -623,6 +730,26 @@ internal sealed class PlaylistForm : Form
         save.Click += (_, _) => SavePlaylist();
         var clear = new ToolStripMenuItem("Clear playlist");
         clear.Click += (_, _) => ClearSelectedPlaylist();
+
+        // Sortiranje odmah trajno menja redosled (kao u Winampu); pesma koja svira ostaje trenutna.
+        var sort = new ToolStripMenuItem("Sort");
+        sort.DropDownItems.AddRange(
+        [
+            CreateItem("Sort by title", () => SortSelectedPlaylist(PlaylistSortOrder.Title)),
+            CreateItem("Sort by artist", () => SortSelectedPlaylist(PlaylistSortOrder.Artist)),
+            CreateItem("Sort by file name", () => SortSelectedPlaylist(PlaylistSortOrder.FileName)),
+            CreateItem("Sort by path and file name", () => SortSelectedPlaylist(PlaylistSortOrder.Path)),
+            CreateItem("Sort by length", () => SortSelectedPlaylist(PlaylistSortOrder.Duration)),
+            new ToolStripSeparator(),
+            CreateItem("Reverse list", () => SortSelectedPlaylist(PlaylistSortOrder.Reverse)),
+            CreateItem("Randomize list", () => SortSelectedPlaylist(PlaylistSortOrder.Random)),
+        ]);
+        var filterItem = new ToolStripMenuItem(WithKey("Filter…", ShortcutAction.FocusFilter));
+        filterItem.Click += (_, _) =>
+        {
+            _filterBox.Focus();
+            _filterBox.SelectAll();
+        };
         _showQueueItem.Click += (_, _) => _settings.Set(ShowQueueSetting.Instance, !_showQueue);
         var preferences = new ToolStripMenuItem(WithKey("Preferences…", ShortcutAction.ShowPreferences));
         preferences.Click += (_, _) => _forward(ShortcutAction.ShowPreferences);
@@ -632,7 +759,8 @@ internal sealed class PlaylistForm : Form
         _listMenu.Items.AddRange(
         [
             addUrl, searchFiles, new ToolStripSeparator(), newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
-            new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(), _showQueueItem, preferences, shortcuts,
+            new ToolStripSeparator(), sort, filterItem, new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(),
+            _showQueueItem, preferences, shortcuts,
         ]);
         _listMenu.Opening += (_, _) =>
         {
@@ -744,26 +872,43 @@ internal sealed class PlaylistForm : Form
         _tabs.SetTabs(tabs, selected);
         _pendingSelect = null;
 
+        var isFiltering = IsFiltering;
+        _list.AllowReorder = !isFiltering;
+        var emptyText = isFiltering ? NoMatchesText : EmptyListText;
+        if (!string.Equals(_list.EmptyText, emptyText, StringComparison.Ordinal))
+        {
+            _list.EmptyText = emptyText;
+        }
+
         if (selected is { } id && _playlists.TryGet(id, out var playlist))
         {
             _lastIndex = _playlists.IndexOf(id);
+            var shown = GetShownTracks(playlist);
+            SetRowNumbers(isFiltering ? playlist : null);
             if (_displayedId != id)
             {
                 _displayedId = id;
-                _list.ShowNewList(playlist.Tracks);
+                _list.ShowNewList(shown);
                 if (snapshot.Track is { } playing)
                 {
-                    _list.ScrollToTop(playlist.IndexOf(playing.Id));
+                    _list.ScrollToTop(_list.IndexOf(playing.Id));
                 }
             }
             else
             {
-                _list.SetItems(playlist.Tracks);
+                var isReordered = _isScrollToCurrentPending && shown != _list.Items;
+                _list.SetItems(shown);
+                if (isReordered && snapshot.Track is { } playing)
+                {
+                    _isScrollToCurrentPending = false;
+                    _list.ScrollToTop(_list.IndexOf(playing.Id));
+                }
             }
         }
         else
         {
             _displayedId = null;
+            SetRowNumbers(null);
             _list.ShowNewList(ImmutableArray<Track>.Empty);
         }
 
@@ -782,13 +927,51 @@ internal sealed class PlaylistForm : Form
         if (currentId != _lastCurrentId)
         {
             _lastCurrentId = currentId;
-            if (currentId is { } playing && SelectedPlaylist is { } shown)
+            if (currentId is { } playing)
             {
-                _list.ScrollToTop(shown.IndexOf(playing));
+                _list.ScrollToTop(_list.IndexOf(playing));
             }
         }
 
         UpdateTexts();
+    }
+
+    // Pesme plejliste koje filter propušta; isti niz dok se plejlista i tekst ne promene (lista se tada ne crta ponovo).
+    private ImmutableArray<Track> GetShownTracks(Playlist playlist)
+    {
+        var text = _filterBox.Text;
+        if (!PlaylistFilter.IsActive(text))
+        {
+            return playlist.Tracks;
+        }
+
+        if (playlist.Tracks != _filterSource || !string.Equals(text, _filterApplied, StringComparison.Ordinal))
+        {
+            _filterSource = playlist.Tracks;
+            _filterApplied = text;
+            _filtered = PlaylistFilter.Apply(playlist.Tracks, text);
+        }
+
+        return _filtered;
+    }
+
+    // Dok filter skriva redove, broj u redu je mesto u celoj plejlisti; menja se samo kad se plejlista promeni.
+    private void SetRowNumbers(Playlist? numbered)
+    {
+        if (!ReferenceEquals(numbered, _numberedPlaylist))
+        {
+            _numberedPlaylist = numbered;
+            _list.SetRowNumbers(numbered is null ? null : numbered.IndexOf);
+        }
+    }
+
+    private void SortSelectedPlaylist(PlaylistSortOrder order)
+    {
+        if (_tabs.SelectedId is { } id)
+        {
+            _isScrollToCurrentPending = true;
+            _player.SortPlaylist(id, order);
+        }
     }
 
     // Tek napravljena plejlista, pa izabrana kartica, pa ista pozicija (kad je izabrana uklonjena), pa prva.
@@ -820,8 +1003,9 @@ internal sealed class PlaylistForm : Form
             return;
         }
 
+        // Zbir je uvek za celu plejlistu, i kad filter skriva deo.
         var snapshot = _player.Snapshot;
-        var items = _list.Items;
+        var items = SelectedPlaylist?.Tracks ?? ImmutableArray<Track>.Empty;
         var currentIndex = snapshot.Track is { } track && snapshot.Status != PlayerStatus.Stopped && SelectedPlaylist is { } playlist
             ? playlist.IndexOf(track.Id)
             : -1;

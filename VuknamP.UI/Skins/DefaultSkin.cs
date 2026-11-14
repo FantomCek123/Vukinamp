@@ -541,6 +541,13 @@ public sealed class DefaultSkin : ISkin
         return text.Length == 0 ? 0 : graphics.MeasureString(text, _listFont, PointF.Empty, _lineFormat).Width;
     }
 
+    public Font CreateListFont(int zoom)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(zoom, 1);
+
+        return new Font(FontFamilyName, ListFontSize * zoom, FontStyle.Regular, GraphicsUnit.Pixel);
+    }
+
     public void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment)
     {
         ArgumentNullException.ThrowIfNull(graphics);

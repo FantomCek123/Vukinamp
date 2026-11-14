@@ -30,6 +30,7 @@ public sealed class TrackListView : Control
     private ImmutableArray<Track> _items = ImmutableArray<Track>.Empty;
     private TrackId? _currentId;
     private IReadOnlyDictionary<TrackId, int> _queuePositions = new Dictionary<TrackId, int>();
+    private Func<TrackId, int>? _indexOf;
     private bool _isFileDragOver;
     private string _emptyText = string.Empty;
     private int _zoom = 1;
@@ -102,6 +103,14 @@ public sealed class TrackListView : Control
         }
     }
 
+    /// <summary>
+    /// Da li se izabrane pesme mogu premeštati (prevlačenjem i Alt+strelicama). Isključeno dok je plejlista filtrirana:
+    /// mesto u skraćenoj listi nije mesto u plejlisti.
+    /// </summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool AllowReorder { get; set; } = true;
+
     public int ItemCount => _items.Length;
 
     public IReadOnlyList<Track> SelectedTracks => _selection.GetSelectedTracks();
@@ -173,6 +182,30 @@ public sealed class TrackListView : Control
             _queuePositions = positions;
             Invalidate();
         }
+    }
+
+    /// <summary>
+    /// Redni broj pesme u celoj plejlisti (od 0), kad lista prikazuje samo deo (filter); null znači da je broj mesto u
+    /// listi.
+    /// </summary>
+    public void SetRowNumbers(Func<TrackId, int>? indexOf)
+    {
+        _indexOf = indexOf;
+        Invalidate();
+    }
+
+    /// <summary>Mesto pesme u prikazanoj listi; −1 kad je nema.</summary>
+    public int IndexOf(TrackId id)
+    {
+        for (var i = 0; i < _items.Length; i++)
+        {
+            if (_items[i].Id == id)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>Pesma koja svira se crta isticanjem.</summary>
@@ -330,7 +363,7 @@ public sealed class TrackListView : Control
                 return;
             }
 
-            if (!_selection.IsSelected(_pressedRow))
+            if (!_selection.IsSelected(_pressedRow) || !AllowReorder)
             {
                 return;
             }
@@ -523,7 +556,8 @@ public sealed class TrackListView : Control
                 Math.Max(0, row.Width - DurationColumnWidth - (2 * TextInset) - NumberColumnPadding),
                 row.Height);
 
-            var label = TrackRowText.GetLabel(i, track);
+            var number = _indexOf?.Invoke(track.Id) ?? i;
+            var label = TrackRowText.GetLabel(number >= 0 ? number : i, track);
             if (_queuePositions.TryGetValue(track.Id, out var queuePosition))
             {
                 label = TrackRowText.AppendQueuePosition(label, queuePosition);
@@ -708,7 +742,7 @@ public sealed class TrackListView : Control
     private void MoveSelectedByOne(int direction)
     {
         var ids = _selection.GetSelectedIds();
-        if (ids.Count == 0)
+        if (ids.Count == 0 || !AllowReorder)
         {
             return;
         }
