@@ -18,6 +18,8 @@ internal sealed class FakeAudioOutputFactory : IAudioOutputFactory
 
     public bool HasDevice { get; set; } = true;
 
+    public TimeSpan OutputLatency { get; set; }
+
     /// <summary>Određeni uređaji koji su sada priključeni.</summary>
     public HashSet<string> AvailableDevices { get; } = new(StringComparer.OrdinalIgnoreCase);
 

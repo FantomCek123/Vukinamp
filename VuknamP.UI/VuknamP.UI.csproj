@@ -48,6 +48,7 @@
     <ProjectReference Include="..\VuknamP.Audio\VuknamP.Audio.csproj" />
     <ProjectReference Include="..\VuknamP.Sources\VuknamP.Sources.csproj" />
     <ProjectReference Include="..\VuknamP.Infrastructure\VuknamP.Infrastructure.csproj" />
+    <ProjectReference Include="..\VuknamP.Video\VuknamP.Video.csproj" />
   </ItemGroup>
 
 </Project>

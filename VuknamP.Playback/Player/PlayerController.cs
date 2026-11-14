@@ -92,6 +92,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly SynchronizationContext? _eventContext;
     private readonly ILogger _logger;
+    private readonly TimeSpan _outputLatency;
     // Bez SingleReader: samo takav red zna koliko komandi čeka (Reader.Count), što koristi FlushAsync.
     private readonly Channel<PlayerCommand> _commands = Channel.CreateUnbounded<PlayerCommand>();
 
@@ -155,6 +156,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         startup ??= PlayerStartup.Empty;
 
         _engine = engine;
+        _outputLatency = engine.OutputLatency;
         _resolver = resolver;
         _loudness = loudness;
         _selector = selector;
@@ -208,6 +210,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
                 Duration = state.Track?.Duration ?? (engineTrack is { Duration: var duration } && duration > TimeSpan.Zero ? duration : null),
                 CanSeek = engineTrack is not null || (state.Status == PlayerStatus.Stopped && state.Track is not null),
                 IsSeeking = engineTrack?.IsSeeking ?? false,
+                OutputLatency = _outputLatency,
                 Volume = state.Volume,
                 Balance = state.Balance,
                 IsMuted = state.Muted,

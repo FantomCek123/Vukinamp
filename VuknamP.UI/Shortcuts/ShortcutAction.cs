@@ -28,4 +28,8 @@ public enum ShortcutAction
     ToggleAlwaysOnTop,
     ShowSearch,
     Undo,
+    ToggleVideoWindow,
+    AudioDelayIncrease,
+    AudioDelayDecrease,
+    AudioDelayReset,
 }

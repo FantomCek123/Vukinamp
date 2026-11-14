@@ -14,7 +14,7 @@ namespace VuknamP.Tests.UI.Preferences;
 public sealed class SettingsEditSessionTests : IAsyncDisposable
 {
     private readonly SettingsService _settings = new(
-        new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]),
+        new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. VuknamP.Video.Settings.VideoSettings.All, .. UiSettings.All]),
         new FakeSettingsStore(),
         new FakeTimeProvider());
 

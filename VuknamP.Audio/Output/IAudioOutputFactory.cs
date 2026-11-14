@@ -20,6 +20,9 @@ public interface IAudioOutputFactory
     /// <summary>Da li je uređaj <paramref name="deviceId"/> sada uključen i priključen.</summary>
     bool IsDeviceAvailable(string deviceId);
 
+    /// <summary>Koliko izlaz drži zvuk u baferu pre nego što se čuje (WASAPI kašnjenje); za usklađivanje slike videa.</summary>
+    TimeSpan OutputLatency => TimeSpan.Zero;
+
     /// <summary>Pravi izlaz (još bez <c>Init</c>) na uređaju <paramref name="deviceId"/>, a za null na podrazumevanom.</summary>
     /// <exception cref="AudioOutputException">Uređaj nije dostupan, odnosno nema nijednog izlaznog uređaja.</exception>
     IWavePlayer Create(string? deviceId);

@@ -25,6 +25,10 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.P, "Ctrl+P", "Preferences", "Opens the preferences: every setting, page by page, and this list.", ShortcutScope.Everywhere, ShortcutAction.ShowPreferences),
         new(Keys.Control | Keys.T, "Ctrl+T", "Transition properties", "Opens the transition window: playlist weights over time, reset, pause, skip, and the transition settings.", ShortcutScope.Everywhere, ShortcutAction.ShowTransition),
         new(Keys.F1, "F1", "Keyboard shortcuts", "Shows this list.", ShortcutScope.Everywhere, ShortcutAction.ShowShortcuts),
+        new(Keys.Alt | Keys.V, "Alt+V", "Video window", "Shows or hides the Video window. It also opens by itself when a track with video starts.", ShortcutScope.Everywhere, ShortcutAction.ToggleVideoWindow),
+        new(Keys.Control | Keys.Oemplus, "Ctrl+Plus", "Audio delay +", "Makes the sound come later than the picture, by the audio delay step (Settings, Video; default 50 ms).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayIncrease),
+        new(Keys.Control | Keys.OemMinus, "Ctrl+Minus", "Audio delay −", "Makes the sound come earlier than the picture (for example with Bluetooth headphones).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayDecrease),
+        new(Keys.Control | Keys.D0, "Ctrl+0", "Reset audio delay", "Sets the audio delay back to zero.", ShortcutScope.Everywhere, ShortcutAction.AudioDelayReset),
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
         new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeDown),
@@ -53,9 +57,13 @@ public static class ShortcutCatalog
         new(Keys.None, "Drag a tab", "Reorder playlists", "Changes the playlist order, which is the order of the transition.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.None, "Double-click a tab", "Rename playlist", "Renames the playlist.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.None, "Right-click", "Menu", "Opens the menu for the tracks or the playlist under the mouse.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+
+        new(Keys.None, "Window size", "Resize", "Drag the window edge; the picture keeps its shape, with black bars where it does not fill the window.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Close", "Hide the Video window", "Closing hides the window until the next track with video, or until Alt+V.", ShortcutScope.VideoWindow, ShortcutAction.None),
     ];
 
     /// <summary>Radnja za taster u prozoru <paramref name="scope"/>; <see cref="ShortcutAction.None"/> kad taster nije prečica.</summary>
+    /// <remarks>Plus, minus i 0 sa numeričke tastature rade isto kao obični.</remarks>
     public static ShortcutAction Find(Keys keyData, ShortcutScope scope)
     {
         if (keyData == Keys.None)
@@ -63,6 +71,7 @@ public static class ShortcutCatalog
             return ShortcutAction.None;
         }
 
+        keyData = NormalizeNumericKeypad(keyData);
         foreach (var shortcut in All)
         {
             if (shortcut.Keys == keyData && shortcut.Action != ShortcutAction.None
@@ -78,4 +87,16 @@ public static class ShortcutCatalog
     /// <summary>Tekst tastera za meni (npr. "Ctrl+D"); prazno kad radnja nema taster.</summary>
     public static string GetKeyText(ShortcutAction action) =>
         All.FirstOrDefault(shortcut => shortcut.Action == action && shortcut.Keys != Keys.None)?.KeyText ?? string.Empty;
+
+    private static Keys NormalizeNumericKeypad(Keys keyData)
+    {
+        var modifiers = keyData & Keys.Modifiers;
+        return (keyData & Keys.KeyCode) switch
+        {
+            Keys.Add => modifiers | Keys.Oemplus,
+            Keys.Subtract => modifiers | Keys.OemMinus,
+            Keys.NumPad0 => modifiers | Keys.D0,
+            _ => keyData,
+        };
+    }
 }

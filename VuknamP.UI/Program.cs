@@ -39,6 +39,9 @@ using VuknamP.UI.Settings;
 using VuknamP.UI.Shell;
 using VuknamP.UI.Skins;
 using VuknamP.UI.Taskbar;
+using VuknamP.UI.VideoWindow;
+using VuknamP.Video.Decoding;
+using VuknamP.Video.Settings;
 
 namespace VuknamP.UI;
 
@@ -131,7 +134,7 @@ internal static partial class Program
         Action onRunning)
     {
         var catalog = new SettingsCatalog(
-            [.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]);
+            [.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. VideoSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(
             catalog,
             new JsonSettingsStore(paths.SettingsFile, catalog, logging.CreateLogger<JsonSettingsStore>()),
@@ -279,7 +282,11 @@ internal static partial class Program
         using var skin = new DefaultSkin();
         try
         {
-            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch, logActions);
+            // Slika iz video fajlova (Media Foundation, hardversko dekodovanje gde postoji); zvuk ostaje sat.
+            var video = new VideoServices(
+                new MediaFoundationVideoSourceFactory(logging.CreateLogger<MediaFoundationVideoSource>()),
+                logging);
+            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch, logActions, video);
             using (mainForm)
             {
                 // Windows medijske kontrole: medijski tasteri i slušalice rade i kad prozor nije u fokusu, a naslov se

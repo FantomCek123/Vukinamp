@@ -37,6 +37,12 @@ public interface IPlaybackEngine
     /// </summary>
     TimeSpan CrossfadeDuration { get; set; }
 
+    /// <summary>
+    /// Koliko zvuk koji je engine pročitao (<see cref="IEngineTrack.Position"/>) kasni dok se ne čuje: bafer izlaza i
+    /// obrada posle miksera. Slika videa se po tome usklađuje sa zvukom. Ne menja se dok program radi.
+    /// </summary>
+    TimeSpan OutputLatency => TimeSpan.Zero;
+
     /// <summary>Otvara pesmu u pozadini i puni bafer za početak; pesma još ne svira.</summary>
     /// <exception cref="MediaOpenException">Pesma ne može da se otvori.</exception>
     Task<IEngineTrack> PrepareAsync(PlayableMedia media, TimeSpan startPosition, CancellationToken cancellationToken = default);

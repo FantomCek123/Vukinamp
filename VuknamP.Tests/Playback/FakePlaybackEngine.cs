@@ -26,6 +26,10 @@ internal sealed class FakePlaybackEngine : IPlaybackEngine
 
     public TimeSpan CrossfadeDuration { get; set; }
 
+    public static readonly TimeSpan DefaultOutputLatency = TimeSpan.FromMilliseconds(120);
+
+    public TimeSpan OutputLatency { get; } = DefaultOutputLatency;
+
     public TimeSpan TrackDuration { get; set; } = TimeSpan.FromMinutes(3);
 
     public HashSet<string> FailingPaths { get; } = [];

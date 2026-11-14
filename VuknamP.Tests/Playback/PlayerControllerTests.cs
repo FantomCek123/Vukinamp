@@ -47,6 +47,21 @@ public sealed partial class PlayerControllerTests
         Assert.Equal([1.0], snapshot.Transition.Weights);
     }
 
+    // Slika videa se usklađuje sa zvukom koji se čuje, pa snimak nosi kašnjenje izlaza engine-a.
+    [Fact]
+    public async Task Snapshot_CarriesEngineOutputLatency()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+
+        Assert.Equal(FakePlaybackEngine.DefaultOutputLatency, fixture.Controller.Snapshot.OutputLatency);
+
+        fixture.Controller.PlayTrack(playlist.Tracks[0], playlist.Id);
+        await fixture.SettleAsync();
+
+        Assert.Equal(FakePlaybackEngine.DefaultOutputLatency, fixture.Controller.Snapshot.OutputLatency);
+    }
+
     [Fact]
     public async Task PlayTrack_StartsTrackAndRecordsHistory()
     {

@@ -31,6 +31,12 @@ public sealed record PlayerSnapshot
 
     public bool IsSeeking { get; init; }
 
+    /// <summary>
+    /// Koliko zvuk na <see cref="Position"/> kasni dok se ne čuje (bafer izlaza); slika videa prati
+    /// <c>Position − OutputLatency</c>. Ne menja se dok program radi.
+    /// </summary>
+    public TimeSpan OutputLatency { get; init; }
+
     /// <summary>Položaj slajdera glasnoće (0–1).</summary>
     public float Volume { get; init; }
 

@@ -77,6 +77,19 @@ public sealed class AudioEngineTests : IDisposable
         Assert.Equal(0f, engine.Balance);
     }
 
+    // Slika videa prati zvuk koji se čuje: pročitan zvuk kasni za bafer izlaza i pogled unapred limitera.
+    [Fact]
+    public void OutputLatency_IsOutputBufferPlusLimiterLookahead()
+    {
+        var factory = new FakeAudioOutputFactory { OutputLatency = TimeSpan.FromMilliseconds(100) };
+        using var engine = new AudioEngine(factory, _time);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(105), engine.OutputLatency);
+        Assert.Equal(TimeSpan.FromMilliseconds(105), ((IPlaybackEngine)engine).OutputLatency);
+        using var wasapi = new WasapiOutputFactory();
+        Assert.Equal(TimeSpan.FromMilliseconds(WasapiOutputFactory.DefaultLatencyMilliseconds), wasapi.OutputLatency);
+    }
+
     [Fact]
     public void New_WithOutputDevice_UsesItsSampleRateAndOpensOnIt()
     {

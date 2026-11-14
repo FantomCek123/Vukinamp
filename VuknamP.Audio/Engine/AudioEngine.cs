@@ -124,6 +124,9 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         _balance = new BalanceSampleProvider(_volume);
         var limiter = new LimiterSampleProvider(_balance, _options.Limiter);
 
+        // Limiter zvuk zadržava za svoj pogled unapred, a izlaz za svoj bafer.
+        OutputLatency = outputFactory.OutputLatency + _options.Limiter.Lookahead;
+
         _output = new AudioOutputManager(
             new FloatWaveProvider(limiter),
             outputFactory,
@@ -148,6 +151,12 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
     /// <summary>Frekvencija miksera (uređaja pri pokretanju).</summary>
     public int SampleRate { get; }
+
+    /// <summary>
+    /// Koliko pročitan zvuk (<see cref="EngineTrack.Position"/>) kasni dok se ne čuje: bafer izlaza plus pogled unapred
+    /// limitera. Slika videa se pomera za toliko unazad, da prati zvuk koji se čuje.
+    /// </summary>
+    public TimeSpan OutputLatency { get; }
 
     public AudioEngineState State
     {

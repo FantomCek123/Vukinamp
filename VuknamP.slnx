@@ -9,6 +9,7 @@
   <Project Path="VuknamP.Audio/VuknamP.Audio.csproj" />
   <Project Path="VuknamP.Sources/VuknamP.Sources.csproj" />
   <Project Path="VuknamP.Infrastructure/VuknamP.Infrastructure.csproj" />
+  <Project Path="VuknamP.Video/VuknamP.Video.csproj" />
   <Project Path="VuknamP.UI/VuknamP.UI.csproj" />
   <Project Path="VuknamP.Tests/VuknamP.Tests.csproj" />
 </Solution>

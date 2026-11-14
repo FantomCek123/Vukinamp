@@ -30,6 +30,13 @@ public sealed class WasapiOutputFactory : IAudioOutputFactory, IDisposable
 
     public event EventHandler<AudioDeviceChangedEventArgs>? DeviceChanged;
 
+    /// <summary>
+    /// U deljenom režimu sa event sinhronizacijom izlaz drži bafer od <see cref="DefaultLatencyMilliseconds"/> skoro pun,
+    /// pa pročitan zvuk otprilike toliko kasni dok se ne čuje. Kašnjenje samog uređaja (npr. Bluetooth slušalice) Windows
+    /// ne javlja pouzdano; za njega služi kašnjenje zvuka u podešavanjima videa.
+    /// </summary>
+    public TimeSpan OutputLatency { get; } = TimeSpan.FromMilliseconds(DefaultLatencyMilliseconds);
+
     public int? GetDeviceSampleRate(string? deviceId)
     {
         var device = TryGetActiveDevice(deviceId) ?? TryGetDefaultDevice();

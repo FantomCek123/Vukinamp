@@ -25,6 +25,7 @@ using VuknamP.UI.SleepTimer;
 using VuknamP.UI.Taskbar;
 using VuknamP.UI.TransitionWindow;
 using VuknamP.UI.Tray;
+using VuknamP.UI.VideoWindow;
 using VuknamP.UI.Windows;
 
 namespace VuknamP.UI;
@@ -127,6 +128,9 @@ internal sealed class MainForm : Form
     private readonly PreferencesForm _preferencesForm;
     private readonly TransitionForm _transitionForm;
     private readonly SearchForm _searchForm;
+    private readonly VideoForm? _videoForm;
+    private readonly VideoPresenter? _video;
+    private readonly ToolStripMenuItem _videoItem;
     private readonly HoverToolTip _toolTip;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
@@ -168,6 +172,7 @@ internal sealed class MainForm : Form
     /// <param name="prefetcher">Skida YouTube pesmu stavljenu na vrh queue-a unapred, dok nešto drugo svira.</param>
     /// <param name="search">Pretraga fajlova za prozor "Search" (Everything ili sopstveni indeks).</param>
     /// <param name="logActions">"Save log…" i "Open log folder" (meni i Preferences); bez njih stavki nema.</param>
+    /// <param name="video">Slika iz video fajlova (prozor "Video"); bez nje prozora i stavke nema.</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
@@ -178,7 +183,8 @@ internal sealed class MainForm : Form
         IMediaDownloadStatus downloadStatus,
         IMediaPrefetcher prefetcher,
         IFileSearchProvider search,
-        LogActions? logActions = null)
+        LogActions? logActions = null,
+        VideoServices? video = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -225,6 +231,15 @@ internal sealed class MainForm : Form
             _adder.PlayPaths,
             (owner, paths) => _adder.AddPaths(owner, paths, playlistId: null, insertIndex: null),
             _adder.EnqueuePaths));
+
+        // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
+        if (video is not null)
+        {
+            _videoForm = new VideoForm(ExecuteShortcut);
+            _videoForm.VisibleChanged += (_, _) => _videoItem!.Checked = _videoForm.Visible;
+            _video = new VideoPresenter(player, settings, _videoForm, this, video);
+        }
+
         ApplyZoom();
         RestoreWindows(windows);
 
@@ -250,6 +265,8 @@ internal sealed class MainForm : Form
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
         _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
+        _videoItem = new ToolStripMenuItem(WithKey("Video window", ShortcutAction.ToggleVideoWindow)) { Visible = _video is not null };
+        _videoItem.Click += (_, _) => _video?.ToggleWindow();
         var transition = new ToolStripMenuItem(WithKey("Transition properties…", ShortcutAction.ShowTransition));
         transition.Click += (_, _) => ShowTransition();
         var preferences = new ToolStripMenuItem(WithKey("Preferences…", ShortcutAction.ShowPreferences));
@@ -267,7 +284,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
+            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _videoItem, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
         ]);
 
@@ -415,6 +432,18 @@ internal sealed class MainForm : Form
             case ShortcutAction.Undo:
                 Undo();
                 return true;
+            case ShortcutAction.ToggleVideoWindow when _video is not null:
+                _video.ToggleWindow();
+                return true;
+            case ShortcutAction.AudioDelayIncrease when _video is not null:
+                ShowNotice(_video.StepAudioDelay(1));
+                return true;
+            case ShortcutAction.AudioDelayDecrease when _video is not null:
+                ShowNotice(_video.StepAudioDelay(-1));
+                return true;
+            case ShortcutAction.AudioDelayReset when _video is not null:
+                ShowNotice(_video.StepAudioDelay(0));
+                return true;
             default:
                 return false;
         }
@@ -463,6 +492,8 @@ internal sealed class MainForm : Form
             _preferencesForm.Dispose();
             _transitionForm.Dispose();
             _searchForm.Dispose();
+            _video?.Dispose();
+            _videoForm?.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }

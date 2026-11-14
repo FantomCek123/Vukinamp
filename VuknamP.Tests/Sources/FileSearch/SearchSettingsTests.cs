@@ -46,7 +46,7 @@ public sealed class SearchSettingsTests
     [Fact]
     public void Catalog_WithEverySettingList_IsValid_AndSearchComesAfterYouTube()
     {
-        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]);
+        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. VuknamP.Video.Settings.VideoSettings.All, .. UiSettings.All]);
         var groups = catalog.Groups.ToList();
 
         Assert.Equal(groups.IndexOf(SettingGroups.YouTube) + 1, groups.IndexOf(SettingGroups.Search));

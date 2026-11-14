@@ -19,7 +19,7 @@ public sealed class ShortcutCatalogTests
     [Fact]
     public void KeysWithActions_AreUniqueWithinEachWindow()
     {
-        foreach (var scope in new[] { ShortcutScope.MainWindow, ShortcutScope.PlaylistEditor })
+        foreach (var scope in new[] { ShortcutScope.MainWindow, ShortcutScope.PlaylistEditor, ShortcutScope.VideoWindow })
         {
             var keys = ShortcutCatalog.All
                 .Where(shortcut => shortcut.Action != ShortcutAction.None)
@@ -60,6 +60,18 @@ public sealed class ShortcutCatalogTests
     [InlineData(Keys.J, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
     [InlineData(Keys.None, ShortcutScope.MainWindow, ShortcutAction.None)]
     [InlineData(Keys.Delete, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
+    [InlineData(Keys.Alt | Keys.V, ShortcutScope.MainWindow, ShortcutAction.ToggleVideoWindow)]
+    [InlineData(Keys.Alt | Keys.V, ShortcutScope.PlaylistEditor, ShortcutAction.ToggleVideoWindow)]
+    [InlineData(Keys.Alt | Keys.V, ShortcutScope.VideoWindow, ShortcutAction.ToggleVideoWindow)]
+    [InlineData(Keys.Control | Keys.Oemplus, ShortcutScope.MainWindow, ShortcutAction.AudioDelayIncrease)]
+    [InlineData(Keys.Control | Keys.Add, ShortcutScope.VideoWindow, ShortcutAction.AudioDelayIncrease)]
+    [InlineData(Keys.Control | Keys.OemMinus, ShortcutScope.PlaylistEditor, ShortcutAction.AudioDelayDecrease)]
+    [InlineData(Keys.Control | Keys.Subtract, ShortcutScope.VideoWindow, ShortcutAction.AudioDelayDecrease)]
+    [InlineData(Keys.Control | Keys.D0, ShortcutScope.VideoWindow, ShortcutAction.AudioDelayReset)]
+    [InlineData(Keys.Control | Keys.NumPad0, ShortcutScope.MainWindow, ShortcutAction.AudioDelayReset)]
+    [InlineData(Keys.Add, ShortcutScope.MainWindow, ShortcutAction.None)]
+    [InlineData(Keys.X, ShortcutScope.VideoWindow, ShortcutAction.Play)]
+    [InlineData(Keys.Up, ShortcutScope.VideoWindow, ShortcutAction.None)]
     public void Find_UsesScope(Keys keys, ShortcutScope scope, ShortcutAction expected) =>
         Assert.Equal(expected, ShortcutCatalog.Find(keys, scope));
 
