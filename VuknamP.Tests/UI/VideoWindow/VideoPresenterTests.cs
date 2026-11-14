@@ -24,7 +24,7 @@ using Forms = System.Windows.Forms;
 
 namespace VuknamP.Tests.UI.VideoWindow;
 
-public sealed class VideoPresenterTests
+public sealed partial class VideoPresenterTests
 {
     private const int OffScreen = -20000;
     private static readonly TimeSpan FrameDuration = TimeSpan.FromMilliseconds(40);

@@ -4,11 +4,13 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using VuknamP.Playback.Player;
 using VuknamP.UI.MainWindow;
+using VuknamP.UI.Settings;
 using VuknamP.UI.Shell;
 using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
 using VuknamP.UI.Windows;
 using VuknamP.Video.Frames;
+using VuknamP.Video.Subtitles;
 
 namespace VuknamP.UI.VideoWindow;
 
@@ -50,6 +52,14 @@ public sealed class VideoForm : Form
     private const int OsdMaxFontPixels = 42;
     private const int OsdMarginDivisor = 2;
     private const int OsdOutline = 2;
+
+    // Titlovi: pri 100% slova su 1/20 visine slike (najmanje 10 px), obrub 1/8 veličine slova.
+    private const int SubtitleHeightDivisor = 20;
+    private const int SubtitleMinFontPixels = 10;
+    private const int PercentScale = 100;
+    private const float SubtitleOutlineDivisor = 8f;
+    private const float SubtitleMinOutline = 2f;
+    private const int SubtitleOutlineAlpha = 230;
 
     // Windows poruke i odgovori na WM_NCHITTEST.
     private const int WmNcHitTest = 0x0084;
@@ -99,6 +109,12 @@ public sealed class VideoForm : Form
     private string? _drawnOsd;
     private Font? _osdFont;
     private int _osdFontPixels;
+
+    // Titl koji se sada vidi i njegov obris (pravi se ponovo samo kad se promene tekst, mesto, veličina ili font).
+    private string? _subtitle;
+    private SubtitleStyle _subtitleStyle = SubtitleStyle.Default;
+    private GraphicsPath? _subtitlePath;
+    private SubtitleLayoutKey _subtitleKey;
 
     // Pritisnuto dugme okvira (u prozoru) i da li je miš još iznad njega.
     private VideoWindowPart _pressed;
@@ -151,7 +167,13 @@ public sealed class VideoForm : Form
         _toolTip = new HoverToolTip(this);
         _uiTimer = new System.Windows.Forms.Timer { Interval = UiIntervalMilliseconds };
         _uiTimer.Tick += (_, _) => OnUiTick();
+
+        // Fajl titlova prevučen na sliku (iz Explorera ili pretrage) postaje titl videa koji svira.
+        AllowDrop = true;
     }
+
+    /// <summary>Na sliku je prevučen fajl titlova (<c>.srt</c>, <c>.vtt</c>); argument je njegova putanja.</summary>
+    public event EventHandler<string>? SubtitleFileDropped;
 
     /// <summary>Korisnik je zatvorio prozor (dugme, Alt+F4); prozor je sakriven.</summary>
     public event EventHandler? Dismissed;
@@ -377,6 +399,38 @@ public sealed class VideoForm : Form
         Invalidate();
     }
 
+    /// <summary>Titl koji se sada vidi; null kad ga nema.</summary>
+    public string? Subtitle => _subtitle;
+
+    /// <summary>Font, veličina i boja titlova (podešavanja strane "Subtitles").</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public SubtitleStyle SubtitleStyle
+    {
+        get => _subtitleStyle;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value != _subtitleStyle)
+            {
+                _subtitleStyle = value;
+                Invalidate();
+            }
+        }
+    }
+
+    /// <summary>Titl za trenutak koji se vidi (redovi odvojeni sa <c>\n</c>); null ga sklanja.</summary>
+    public void ShowSubtitle(string? text)
+    {
+        if (string.Equals(text, _subtitle, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _subtitle = text;
+        Invalidate();
+    }
+
     /// <summary>Natpis na slici (naziv pesme, obaveštenje) tokom <paramref name="duration"/>.</summary>
     public void ShowOsd(string text, TimeSpan duration)
     {
@@ -492,11 +546,30 @@ public sealed class VideoForm : Form
             _titleFont.Dispose();
             _icon.Dispose();
             _osdFont?.Dispose();
+            _subtitlePath?.Dispose();
             _painter.Dispose();
             _buffers.Dispose();
         }
 
         base.Dispose(disposing);
+    }
+
+    protected override void OnDragOver(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragOver(drgevent);
+        drgevent.Effect = FindSubtitleFile(drgevent.Data) is null ? DragDropEffects.None : DragDropEffects.Copy;
+    }
+
+    protected override void OnDragDrop(DragEventArgs drgevent)
+    {
+        ArgumentNullException.ThrowIfNull(drgevent);
+        base.OnDragDrop(drgevent);
+
+        if (FindSubtitleFile(drgevent.Data) is { } path)
+        {
+            SubtitleFileDropped?.Invoke(this, path);
+        }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData) =>
@@ -594,6 +667,7 @@ public sealed class VideoForm : Form
         using var buffer = _buffers.Allocate(e.Graphics, client);
         var graphics = buffer.Graphics;
         DrawVideo(graphics);
+        DrawSubtitle(graphics);
         DrawOsd(graphics);
         if (_isFullscreen)
         {
@@ -883,6 +957,89 @@ public sealed class VideoForm : Form
         }
     }
 
+    private static string? FindSubtitleFile(IDataObject? data) =>
+        DroppedFiles.GetPaths(data).FirstOrDefault(path => SubtitleFile.IsSubtitleFile(path) && File.Exists(path));
+
+    // Titl dole na slici, centriran, glatkim slovima sa crnim obrubom: iznad trake sa komandama kad se ona vidi i iznad
+    // natpisa (naziv pesme) kad je on dole.
+    private void DrawSubtitle(Graphics graphics)
+    {
+        if (_subtitle is not { Length: > 0 } text)
+        {
+            return;
+        }
+
+        var area = VideoArea;
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            return;
+        }
+
+        var bottom = _isFullscreen && _isBarShown ? Math.Min(area.Bottom, BarBounds.Top) : area.Bottom;
+        if (!_osdAtTop && _osd.GetText(_clock.Elapsed) is not null)
+        {
+            var osdPixels = GetOsdFontPixels(area);
+            bottom -= (osdPixels * 2) + (osdPixels / OsdMarginDivisor);
+        }
+
+        var style = _subtitleStyle;
+        var fontPixels = Math.Max(SubtitleMinFontPixels, area.Height * style.SizePercent / (PercentScale * SubtitleHeightDivisor));
+        var key = new SubtitleLayoutKey(text, area, bottom, fontPixels, style.FontFamily);
+        if (_subtitlePath is null || key != _subtitleKey)
+        {
+            _subtitlePath?.Dispose();
+            _subtitlePath = CreateSubtitlePath(key);
+            _subtitleKey = key;
+        }
+
+        var state = graphics.Save();
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var pen = new Pen(Color.FromArgb(SubtitleOutlineAlpha, Color.Black), Math.Max(SubtitleMinOutline, fontPixels / SubtitleOutlineDivisor)) { LineJoin = LineJoin.Round })
+        {
+            graphics.DrawPath(pen, _subtitlePath);
+        }
+
+        using (var brush = new SolidBrush(style.Color))
+        {
+            graphics.FillPath(brush, _subtitlePath);
+        }
+
+        graphics.Restore(state);
+    }
+
+    // Obris teksta, prelomljen u širinu slike i spušten tako da mu je dno na zadatoj visini.
+    private static GraphicsPath CreateSubtitlePath(SubtitleLayoutKey key)
+    {
+        var path = new GraphicsPath();
+        var margin = key.FontPixels / 2;
+        var layout = new RectangleF(key.Area.Left + margin, 0, Math.Max(1, key.Area.Width - (2 * margin)), key.Area.Height * 2);
+        using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Near };
+
+        FontFamily family;
+        try
+        {
+            family = new FontFamily(key.FontFamily);
+        }
+        catch (ArgumentException)
+        {
+            // Font je uklonjen iz Windowsa dok program radi.
+            family = new FontFamily(GenericFontFamilies.SansSerif);
+        }
+
+        using (family)
+        {
+            path.AddString(key.Text, family, (int)FontStyle.Regular, key.FontPixels, layout, format);
+        }
+
+        var bounds = path.GetBounds();
+        using var move = new Matrix();
+        move.Translate(0, key.Bottom - margin - bounds.Bottom);
+        path.Transform(move);
+        return path;
+    }
+
+    private static int GetOsdFontPixels(Rectangle area) => Math.Clamp(area.Height / OsdHeightDivisor, OsdMinFontPixels, OsdMaxFontPixels);
+
     // Natpis sa crnim obrubom, da se čita i na svetloj slici; dole iznad trake sa komandama kad se ona vidi.
     private void DrawOsd(Graphics graphics)
     {
@@ -899,7 +1056,7 @@ public sealed class VideoForm : Form
             area = Rectangle.FromLTRB(area.Left, area.Top, area.Right, BarBounds.Top);
         }
 
-        var fontPixels = Math.Clamp(area.Height / OsdHeightDivisor, OsdMinFontPixels, OsdMaxFontPixels);
+        var fontPixels = GetOsdFontPixels(area);
         if (_osdFont is null || fontPixels != _osdFontPixels)
         {
             _osdFont?.Dispose();

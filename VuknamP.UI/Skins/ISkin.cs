@@ -19,6 +19,15 @@ public interface ISkin : IDisposable
 {
     string Name { get; }
 
+    /// <summary>Font teksta glavnog prozora i plejlista (podešavanje "Window font"); LCD cifre ga ne koriste.</summary>
+    string FontFamily { get; }
+
+    /// <summary>Menja font teksta; prozori posle <see cref="FontChanged"/> mere tekst ponovo i crtaju se.</summary>
+    void SetFontFamily(string family);
+
+    /// <summary>Font teksta je promenjen (na UI niti, iz <see cref="SetFontFamily"/>).</summary>
+    event EventHandler? FontChanged;
+
     /// <summary>Boje listi pesama (prozor plejliste).</summary>
     ListStyle List { get; }
 

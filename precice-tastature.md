@@ -9,7 +9,7 @@ Napomene:
 - Ista prečica ne sme dva puta u istom prozoru (ni jednom u "Svuda" i jednom u nekom prozoru); ako se sudare, javiću
   i predložiti drugi taster.
 - Tasteri bez Ctrl/Alt (slova) dok kucaš u polju filtera plejliste ili pretrage su kucanje, ne prečica.
-- Slobodni tasteri sada (primeri): `C`, `Z`, `S`, `D`, `F`, `G`, `H`, `J`, `K`, `O`, `R`, `T`, `U`, `W`, `Y`, `I`,
+- Slobodni tasteri sada (primeri): `C`, `Z`, `S`, `D`, `F`, `J`, `K`, `O`, `R`, `T`, `U`, `W`, `Y`, `I`,
   `Space`, `Ctrl+F`, `F2`–`F12`.
 - Primenjeno (poslednja izmena): Pauza C → P; pretraga fajlova Ctrl+F → L (L je i "Add files or folder", jer oba
   otvaraju isti prozor pretrage). U samom prozoru pretrage Ctrl+F (i F3) i dalje vraća kursor u polje za pretragu.
@@ -38,6 +38,8 @@ Napomene:
 | Kašnjenje zvuka + | Ctrl+Plus | |
 | Kašnjenje zvuka − | Ctrl+Minus | |
 | Kašnjenje zvuka na nulu | Ctrl+0 | |
+| Titlovi kasnije (Subtitle delay +) | H | |
+| Titlovi ranije (Subtitle delay −) | G | |
 | Ceo ekran (Full screen) | Alt+Enter | |
 
 ## Glavni prozor

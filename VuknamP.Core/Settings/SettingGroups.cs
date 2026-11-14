@@ -24,6 +24,9 @@ public static class SettingGroups
     /// <summary>Slika iz video fajlova (prozor "Video", koraci 33–34); između plejera i Windowsa.</summary>
     public static SettingGroup Video { get; } = new("video", "Video", (Step * 5) + (Step / 2));
 
+    /// <summary>Titlovi u prozoru "Video" (zahtev korisnika posle koraka 34); između videa i Windowsa.</summary>
+    public static SettingGroup Subtitles { get; } = new("subtitles", "Subtitles", (Step * 5) + (Step * 3 / 4));
+
     public static SettingGroup Windows { get; } = new("windows", "Windows", Step * 6);
 
     public static SettingGroup Other { get; } = new("other", "Other", Step * 7);

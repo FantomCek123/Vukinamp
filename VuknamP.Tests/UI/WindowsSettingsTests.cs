@@ -36,7 +36,7 @@ public sealed class WindowsSettingsTests
             .ToArray();
 
         Assert.Equal(
-            ["windows.minimizeToTray", "windows.closeToTray", "windows.alwaysOnTop", "windows.preventSleep", "windows.fileAssociation"],
+            ["windows.minimizeToTray", "windows.closeToTray", "windows.alwaysOnTop", "windows.preventSleep", "windows.fileAssociation", "windows.font"],
             keys);
     }
 

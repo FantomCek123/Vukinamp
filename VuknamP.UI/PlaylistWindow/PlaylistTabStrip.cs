@@ -130,6 +130,14 @@ public sealed class PlaylistTabStrip : Control
         Invalidate();
     }
 
+    /// <summary>Širine kartica se mere ponovo (promenjen font skina).</summary>
+    public void RemeasureTabs()
+    {
+        _widths = [.. _tabs.Select(tab => TabStripLayout.GetTabWidth(_skin.MeasureListText(_measureGraphics, tab.Text)))];
+        _offset = TabStripLayout.ScrollToTab(_widths, IndexOf(_selected), TabsAreaWidth, _offset);
+        Invalidate();
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)

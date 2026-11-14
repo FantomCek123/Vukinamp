@@ -279,7 +279,8 @@ internal static partial class Program
         // "Save log…" i "Open log folder": log se spusti na disk pre pakovanja, da u ZIP uđu i poslednji redovi.
         var logActions = new LogActions(paths, GetVersion(), () => logging.Flush(LogFlushTimeout), logging.CreateLogger<LogActions>());
 
-        using var skin = new DefaultSkin();
+        // Font teksta oba prozora je podešavanje ("Window font"); glavni prozor ga menja i dok program radi.
+        using var skin = new DefaultSkin(InstalledFonts.Resolve(settings.GetValue(WindowFontSetting.Instance)));
         try
         {
             // Slika iz video fajlova (Media Foundation, hardversko dekodovanje gde postoji); zvuk ostaje sat.

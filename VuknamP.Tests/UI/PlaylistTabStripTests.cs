@@ -1,4 +1,6 @@
 using System.Drawing;
+using System.Runtime.ExceptionServices;
+using System.Windows.Forms;
 using VuknamP.UI.PlaylistWindow;
 using VuknamP.UI.Skins;
 
@@ -17,15 +19,44 @@ public sealed class PlaylistTabStripTests
     [InlineData(false)]
     public void TransitionToggle_LightIsOnOnlyWhileTransitionRuns(bool isOn)
     {
-        using var skin = new DefaultSkin();
-        using var strip = new PlaylistTabStrip(skin) { Size = new Size(Width, Height), IsTransitionOn = isOn };
-        using var bitmap = new Bitmap(Width, Height);
+        var center = Color.Empty;
 
-        strip.DrawToBitmap(bitmap, new Rectangle(0, 0, Width, Height));
+        // Kontrola prima prevlačenje fajlova (OLE) i ima tooltip, pa se pravi na STA niti kao u aplikaciji;
+        // na MTA niti iz pula pravljenje prozora je ponekad trajalo minutima.
+        RunOnStaThread(() =>
+        {
+            using var skin = new DefaultSkin();
+            using var strip = new PlaylistTabStrip(skin) { Size = new Size(Width, Height), IsTransitionOn = isOn };
+            using var bitmap = new Bitmap(Width, Height);
 
-        // Sredina lampice u kockici skroz desno.
-        var toggle = TabStripLayout.GetTransitionToggle(Width, Height);
-        var center = bitmap.GetPixel(toggle.X + (toggle.Width / 2), toggle.Y + (toggle.Height / 2));
+            strip.DrawToBitmap(bitmap, new Rectangle(0, 0, Width, Height));
+
+            // Sredina lampice u kockici skroz desno.
+            var toggle = TabStripLayout.GetTransitionToggle(Width, Height);
+            center = bitmap.GetPixel(toggle.X + (toggle.Width / 2), toggle.Y + (toggle.Height / 2));
+        });
+
         Assert.Equal((isOn ? LedOn : LedOff).ToArgb(), center.ToArgb());
+    }
+
+    private static void RunOnStaThread(Action action)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException, threadScope: true);
+                action();
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
     }
 }

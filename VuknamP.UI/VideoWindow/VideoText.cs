@@ -11,6 +11,14 @@ public static class VideoText
     public const string NoPicture = "No picture to save";
     public const string AlwaysOnTopOn = "Always on top: on";
     public const string AlwaysOnTopOff = "Always on top: off";
+    public const string SubtitlesOn = "Subtitles: on";
+    public const string SubtitlesOff = "Subtitles: off";
+    public const string NoSubtitles = "No subtitles for this video";
+    public const string NoVideo = "No video is playing";
+    public const string SubtitlesFailed = "The subtitles could not be read";
+    public const string LoadSubtitlesTitle = "Load subtitles";
+
+    private const string SubtitlesPrefix = "Subtitles: ";
 
     private const string Separator = ", ";
     private const string AspectPrefix = "Aspect ratio: ";
@@ -43,5 +51,12 @@ public static class VideoText
     {
         ArgumentNullException.ThrowIfNull(path);
         return SnapshotPrefix + Path.GetFileName(path);
+    }
+
+    /// <summary>"Subtitles: film.srt" (učitani titlovi).</summary>
+    public static string FormatSubtitlesLoaded(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return SubtitlesPrefix + Path.GetFileName(path);
     }
 }

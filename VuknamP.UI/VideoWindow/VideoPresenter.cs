@@ -9,6 +9,7 @@ using VuknamP.UI.Settings;
 using VuknamP.Video.Decoding;
 using VuknamP.Video.Playback;
 using VuknamP.Video.Settings;
+using VuknamP.Video.Subtitles;
 
 namespace VuknamP.UI.VideoWindow;
 
@@ -33,6 +34,9 @@ public sealed partial class VideoPresenter : IDisposable
 {
     private const int ActiveIntervalMilliseconds = 15;
     private const int IdleIntervalMilliseconds = 250;
+
+    /// <summary>Najveće kašnjenje titlova u oba smera (10 minuta; titlovi za drugo izdanje filma znaju da kasne minutima).</summary>
+    public const int MaxSubtitleDelayMilliseconds = 600_000;
 
     private readonly IPlayer _player;
     private readonly ISettings _settings;
@@ -72,6 +76,14 @@ public sealed partial class VideoPresenter : IDisposable
     private TimeSpan _lastVideoTime;
     private TimeSpan _lastTick;
 
+    // Titlovi videa koji se prikazuje. Ručno izabrani titlovi (po videu) i kašnjenje (po fajlu titlova) važe dok program
+    // radi, pa se vraćaju kad se isti video pusti ponovo.
+    private readonly Dictionary<string, string> _chosenSubtitles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _subtitleDelays = new(StringComparer.OrdinalIgnoreCase);
+    private SubtitleTrack? _subtitles;
+    private string? _subtitlePath;
+    private long _subtitleVersion;
+
     /// <param name="openOptions">Otvara Preferences na strani "Video" (stavka "Video options…"); bez nje stavke nema.</param>
     public VideoPresenter(IPlayer player, ISettings settings, VideoForm form, Form owner, VideoServices services, Action? openOptions = null)
     {
@@ -95,6 +107,7 @@ public sealed partial class VideoPresenter : IDisposable
         _form.MenuRequested += OnMenuRequested;
         _form.SeekRequested += OnSeekRequested;
         _form.VolumeRequested += OnVolumeRequested;
+        _form.SubtitleFileDropped += OnSubtitleFileDropped;
         _settings.Changed += OnSettingsChanged;
         ApplyWindowSettings();
 
@@ -120,6 +133,20 @@ public sealed partial class VideoPresenter : IDisposable
     public VideoAspectRatio AspectRatio => _settings.GetVideoAspectRatio();
 
     public int AudioDelayMilliseconds => _settings.GetValue(AudioDelaySetting.Instance);
+
+    /// <summary>Fajl titlova videa koji se prikazuje; null kad titlova nema.</summary>
+    public string? SubtitlePath => _subtitlePath;
+
+    /// <summary>Titlovi videa koji se prikazuje; null kad ih nema.</summary>
+    public SubtitleTrack? Subtitles => _subtitles;
+
+    public bool AreSubtitlesShown => _settings.GetValue(ShowSubtitlesSetting.Instance);
+
+    /// <summary>Kašnjenje učitanih titlova (pozitivno: titlovi kasnije); 0 bez titlova.</summary>
+    public int SubtitleDelayMilliseconds => _subtitlePath is null ? 0 : _subtitleDelays.GetValueOrDefault(_subtitlePath);
+
+    /// <summary>Poslednje učitavanje titlova (za testove); završeno kad ga nema.</summary>
+    public Task SubtitleLoading { get; private set; } = Task.CompletedTask;
 
     /// <summary>Folder za "Take snapshot" (podrazumevano <c>Pictures\VuknamP</c>; testovi zadaju svoj).</summary>
     public string SnapshotFolder { get; set; } = VideoSnapshotWriter.DefaultFolder;
@@ -205,6 +232,81 @@ public sealed partial class VideoPresenter : IDisposable
         return text;
     }
 
+    /// <summary>
+    /// Pomera titlove za jedan korak (1 kasnije, −1 ranije, 0 nula) i vraća tekst za natpis. Kašnjenje se pamti za fajl
+    /// titlova dok program radi.
+    /// </summary>
+    public string StepSubtitleDelay(int direction)
+    {
+        if (_subtitlePath is not { } path)
+        {
+            ShowNotice(VideoText.NoSubtitles);
+            return VideoText.NoSubtitles;
+        }
+
+        var step = _settings.GetValue(SubtitleDelayStepSetting.Instance);
+        var next = direction == 0
+            ? 0
+            : Math.Clamp(SubtitleDelayMilliseconds + (Math.Sign(direction) * step), -MaxSubtitleDelayMilliseconds, MaxSubtitleDelayMilliseconds);
+        _subtitleDelays[path] = next;
+
+        var text = AudioDelayText.FormatSubtitle(next);
+        ShowNotice(text);
+        Update();
+        return text;
+    }
+
+    /// <summary>Stavka menija "Show subtitles": uključuje ili isključuje titlove (podešavanje), uz natpis na slici.</summary>
+    public void ToggleSubtitles()
+    {
+        var isOn = !AreSubtitlesShown;
+        _settings.Set(ShowSubtitlesSetting.Instance, isOn);
+        ShowNotice(isOn ? VideoText.SubtitlesOn : VideoText.SubtitlesOff);
+        Update();
+    }
+
+    /// <summary>"Load subtitles…": dijalog za izbor fajla titlova za video koji svira.</summary>
+    public void ChooseSubtitles()
+    {
+        if (_path is not { } video)
+        {
+            ShowNotice(VideoText.NoVideo);
+            return;
+        }
+
+        using var dialog = new OpenFileDialog
+        {
+            Title = VideoText.LoadSubtitlesTitle,
+            Filter = SubtitleFile.DialogFilter,
+            InitialDirectory = Path.GetDirectoryName(video) ?? string.Empty,
+            CheckFileExists = true,
+        };
+
+        IWin32Window owner = _form.Visible ? _form : _owner;
+        if (dialog.ShowDialog(owner) == DialogResult.OK)
+        {
+            _ = LoadSubtitlesAsync(dialog.FileName);
+        }
+    }
+
+    /// <summary>
+    /// Titlovi iz zadatog fajla za video koji svira (dijalog, prevlačenje); važe za taj video dok program radi. Vraća da
+    /// li su učitani.
+    /// </summary>
+    public Task<bool> LoadSubtitlesAsync(string subtitlePath)
+    {
+        ArgumentNullException.ThrowIfNull(subtitlePath);
+
+        if (_path is not { } video)
+        {
+            ShowNotice(VideoText.NoVideo);
+            return Task.FromResult(false);
+        }
+
+        _chosenSubtitles[video] = subtitlePath;
+        return TrackLoading(LoadSubtitlesForAsync(video, subtitlePath));
+    }
+
     /// <summary>Stavka menija: svi prozori programa uvek na vrhu (zajedničko podešavanje), uz natpis na slici.</summary>
     public void ToggleAlwaysOnTop()
     {
@@ -258,6 +360,7 @@ public sealed partial class VideoPresenter : IDisposable
         _form.MenuRequested -= OnMenuRequested;
         _form.SeekRequested -= OnSeekRequested;
         _form.VolumeRequested -= OnVolumeRequested;
+        _form.SubtitleFileDropped -= OnSubtitleFileDropped;
         _settings.Changed -= OnSettingsChanged;
         _menu.Dispose();
         CloseFade();
@@ -296,6 +399,11 @@ public sealed partial class VideoPresenter : IDisposable
             var time = GetVideoTime(snapshot);
             _lastVideoTime = time;
             _form.ShowFrame(_decoder.GetFrame(time), GetDisplayAspect(_decoder.Info));
+            _form.ShowSubtitle(GetSubtitleText(time));
+        }
+        else if (_decoder is null)
+        {
+            _form.ShowSubtitle(null);
         }
 
         UpdateFade(snapshot.Status, elapsed);
@@ -343,6 +451,13 @@ public sealed partial class VideoPresenter : IDisposable
         _path = path;
         _info = null;
         _form.InfoText = string.Empty;
+
+        // Titlovi nove pesme: ručno izabrani za nju, ili fajl istog imena pored nje.
+        ClearSubtitles();
+        if (path is not null)
+        {
+            TrackLoading(LoadSubtitlesForAsync(path, chosen: null));
+        }
         if (path is null || _fade is not null)
         {
             _form.ShowFrame(null, 0);
@@ -404,6 +519,78 @@ public sealed partial class VideoPresenter : IDisposable
 
     private TimeSpan GetVideoTime(PlayerSnapshot snapshot) =>
         VideoTimeline.GetVideoTime(snapshot.Position, snapshot.OutputLatency, _settings.GetAudioDelay());
+
+    // Titl za trenutak slike koja se vidi; kašnjenje titlova pomera njihovu vremensku osu (pozitivno: kasnije).
+    private string? GetSubtitleText(TimeSpan videoTime) =>
+        _subtitles is { } subtitles && AreSubtitlesShown
+            ? subtitles.GetText(videoTime - TimeSpan.FromMilliseconds(SubtitleDelayMilliseconds))
+            : null;
+
+    private void ClearSubtitles()
+    {
+        _subtitleVersion++;
+        _subtitles = null;
+        _subtitlePath = null;
+        _form.ShowSubtitle(null);
+    }
+
+    private Task<bool> TrackLoading(Task<bool> loading)
+    {
+        SubtitleLoading = loading;
+        return loading;
+    }
+
+    // Čitanje fajla ide van UI niti. Bez izabranog fajla traži se fajl istog imena pored videa (bez natpisa); izabran fajl
+    // koji ne može da se pročita javlja grešku na slici. Rezultat za video koji više ne svira se odbacuje.
+    private async Task<bool> LoadSubtitlesForAsync(string videoPath, string? chosen)
+    {
+        var version = ++_subtitleVersion;
+        var file = chosen ?? _chosenSubtitles.GetValueOrDefault(videoPath);
+        string? found;
+        SubtitleTrack? track;
+        try
+        {
+            (found, track) = await Task.Run(() =>
+            {
+                var path = file ?? SubtitleFile.FindFor(videoPath);
+                return path is null ? ((string?)null, (SubtitleTrack?)null) : (path, SubtitleFile.Load(path));
+            }).ConfigureAwait(true);
+        }
+#pragma warning disable CA1031 // Titlovi koji ne mogu da se pročitaju ne smeju da ometaju video; razlog ide u log.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            if (_isDisposed || version != _subtitleVersion)
+            {
+                return false;
+            }
+
+            LogSubtitlesFailed(_logger, file ?? videoPath, exception);
+            if (chosen is not null)
+            {
+                _chosenSubtitles.Remove(videoPath);
+                ShowNotice(VideoText.SubtitlesFailed);
+            }
+
+            return false;
+        }
+
+        if (_isDisposed || version != _subtitleVersion || found is null || track is null)
+        {
+            return false;
+        }
+
+        _subtitles = track;
+        _subtitlePath = found;
+        LogSubtitlesLoaded(_logger, found, track.Count);
+        if (chosen is not null)
+        {
+            ShowNotice(VideoText.FormatSubtitlesLoaded(found));
+        }
+
+        Update();
+        return true;
+    }
 
     // Otvaranje (Media Foundation, Direct3D uređaj) traje desetine ms ili više, pa ide van UI niti; rezultat koji je
     // zakasnio (pesma se u međuvremenu promenila) se zatvara.
@@ -507,11 +694,14 @@ public sealed partial class VideoPresenter : IDisposable
     private void OnVolumeRequested(object? sender, VideoValueEventArgs e) =>
         _player.SetVolume((float)Math.Clamp(e.Value, 0, 1));
 
+    private void OnSubtitleFileDropped(object? sender, string path) => _ = LoadSubtitlesAsync(path);
+
     private void ApplyWindowSettings()
     {
         _form.TopMost = _settings.GetValue(AlwaysOnTopSetting.Instance);
         _form.OsdAtTop = _settings.GetValue(TrackTitlePositionSetting.Instance) == VideoTitlePosition.Top;
         _form.ShowFullscreenControls = _settings.GetValue(FullscreenControlsSetting.Instance);
+        _form.SubtitleStyle = _settings.GetSubtitleStyle();
     }
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
@@ -519,7 +709,10 @@ public sealed partial class VideoPresenter : IDisposable
         var reopen = e.Affects(HardwareVideoDecodingSetting.Instance);
         var window = e.Affects(AlwaysOnTopSetting.Instance)
             || e.Affects(TrackTitlePositionSetting.Instance)
-            || e.Affects(FullscreenControlsSetting.Instance);
+            || e.Affects(FullscreenControlsSetting.Instance)
+            || e.Affects(SubtitleFontSetting.Instance)
+            || e.Affects(SubtitleSizeSetting.Instance)
+            || e.Affects(SubtitleColorSetting.Instance);
         if (!reopen && !window)
         {
             return;
@@ -563,6 +756,12 @@ public sealed partial class VideoPresenter : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Slika fajla {Path} ne može da se prikaže; pesma ide samo sa zvukom.")]
     private static partial void LogOpenFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Titlovi: {Path} ({Count} titlova).")]
+    private static partial void LogSubtitlesLoaded(ILogger logger, string path, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Titlovi {Path} ne mogu da se pročitaju.")]
+    private static partial void LogSubtitlesFailed(ILogger logger, string path, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Snimak slike sačuvan: {Path}.")]
     private static partial void LogSnapshotSaved(ILogger logger, string path);

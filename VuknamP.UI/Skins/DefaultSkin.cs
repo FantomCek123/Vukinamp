@@ -12,7 +12,7 @@ public sealed class DefaultSkin : ISkin
 {
     public const string SkinName = "VuknamP";
 
-    private const string FontFamilyName = "Segoe UI";
+    public const string DefaultFontFamily = "Segoe UI";
     private const float TitleFontSize = 8.5f;
     private const float CaptionFontSize = 7f;
     private const float LabelFontSize = 5.5f;
@@ -103,18 +103,27 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color TabInactive = Color.FromArgb(0x2C, 0x2E, 0x3A);
     private static readonly Color TabInactiveText = Color.FromArgb(0xA4, 0xAA, 0xBE);
 
-    private readonly Font _titleFont = new(FontFamilyName, TitleFontSize, FontStyle.Regular, GraphicsUnit.Pixel);
-    private readonly Font _captionFont = new(FontFamilyName, CaptionFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
-    private readonly Font _labelFont = new(FontFamilyName, LabelFontSize, FontStyle.Bold, GraphicsUnit.Pixel);
-    private readonly Font _listFont = new(FontFamilyName, ListFontSize, FontStyle.Regular, GraphicsUnit.Pixel);
     private readonly StringFormat _listLeftFormat;
     private readonly StringFormat _listCenterFormat;
     private readonly StringFormat _listRightFormat;
     private readonly StringFormat _lineFormat;
     private readonly StringFormat _centeredFormat;
 
-    public DefaultSkin()
+    // Font teksta je podešavanje ("Window font"), pa se fontovi prave ponovo kad se promeni.
+    private string _fontFamily;
+    private Font _titleFont;
+    private Font _captionFont;
+    private Font _labelFont;
+    private Font _listFont;
+
+    /// <param name="fontFamily">Font teksta; nepoznat (nije instaliran) zamenjuje Windows sličnim.</param>
+    public DefaultSkin(string fontFamily = DefaultFontFamily)
     {
+        ArgumentNullException.ThrowIfNull(fontFamily);
+
+        _fontFamily = fontFamily;
+        (_titleFont, _captionFont, _labelFont, _listFont) = CreateFonts(fontFamily);
+
         _lineFormat = new StringFormat(StringFormat.GenericTypographic)
         {
             LineAlignment = StringAlignment.Center,
@@ -135,7 +144,30 @@ public sealed class DefaultSkin : ISkin
         _listRightFormat = CreateListFormat(StringAlignment.Far);
     }
 
+    public event EventHandler? FontChanged;
+
     public string Name => SkinName;
+
+    public string FontFamily => _fontFamily;
+
+    public void SetFontFamily(string family)
+    {
+        ArgumentNullException.ThrowIfNull(family);
+
+        if (string.Equals(family, _fontFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var old = (_titleFont, _captionFont, _labelFont, _listFont);
+        _fontFamily = family;
+        (_titleFont, _captionFont, _labelFont, _listFont) = CreateFonts(family);
+        old._titleFont.Dispose();
+        old._captionFont.Dispose();
+        old._labelFont.Dispose();
+        old._listFont.Dispose();
+        FontChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     public ListStyle List { get; } = new()
     {
@@ -578,7 +610,7 @@ public sealed class DefaultSkin : ISkin
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(zoom, 1);
 
-        return new Font(FontFamilyName, ListFontSize * zoom, FontStyle.Regular, GraphicsUnit.Pixel);
+        return new Font(_fontFamily, ListFontSize * zoom, FontStyle.Regular, GraphicsUnit.Pixel);
     }
 
     public void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment)
@@ -615,6 +647,14 @@ public sealed class DefaultSkin : ISkin
         _lineFormat.Dispose();
         _centeredFormat.Dispose();
     }
+
+    private static (Font Title, Font Caption, Font Label, Font List) CreateFonts(string family) =>
+    (
+        new Font(family, TitleFontSize, FontStyle.Regular, GraphicsUnit.Pixel),
+        new Font(family, CaptionFontSize, FontStyle.Bold, GraphicsUnit.Pixel),
+        new Font(family, LabelFontSize, FontStyle.Bold, GraphicsUnit.Pixel),
+        new Font(family, ListFontSize, FontStyle.Regular, GraphicsUnit.Pixel)
+    );
 
     private static void Fill(Graphics graphics, Color color, Rectangle bounds)
     {

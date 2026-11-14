@@ -28,6 +28,8 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.Oemplus, "Ctrl+Plus", "Audio delay +", "Makes the sound come later than the picture, by the audio delay step (Settings, Video; default 50 ms).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayIncrease),
         new(Keys.Control | Keys.OemMinus, "Ctrl+Minus", "Audio delay −", "Makes the sound come earlier than the picture (for example with Bluetooth headphones).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayDecrease),
         new(Keys.Control | Keys.D0, "Ctrl+0", "Reset audio delay", "Sets the audio delay back to zero.", ShortcutScope.Everywhere, ShortcutAction.AudioDelayReset),
+        new(Keys.H, "H", "Subtitle delay +", "Shows the subtitles later, by the subtitle delay step (Settings, Subtitles; default 100 ms).", ShortcutScope.Everywhere, ShortcutAction.SubtitleDelayIncrease),
+        new(Keys.G, "G", "Subtitle delay −", "Shows the subtitles earlier.", ShortcutScope.Everywhere, ShortcutAction.SubtitleDelayDecrease),
         new(Keys.Alt | Keys.Enter, "Alt+Enter", "Full screen", "Shows the video on the whole screen (the monitor of the Video window); pressed again, back to the window. Works while the Video window is open.", ShortcutScope.Everywhere, ShortcutAction.ToggleFullscreen),
 
         new(Keys.Up, "Up", "Volume up", "Raises the volume by 5%.", ShortcutScope.MainWindow, ShortcutAction.VolumeUp),
@@ -64,7 +66,8 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps all VuknamP windows above other windows; pressed again, turns it off (the same setting as in the main window).", ShortcutScope.VideoWindow, ShortcutAction.ToggleAlwaysOnTop),
         new(Keys.None, "Double-click", "Full screen", "Double-click the picture to go to full screen and back.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Move the mouse", "Full screen controls", "In full screen, moving the mouse shows the controls (they hide after 3 seconds).", ShortcutScope.VideoWindow, ShortcutAction.None),
-        new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, aspect ratio, audio delay, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, aspect ratio, audio delay, subtitles, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Drop a subtitle file", "Load subtitles", "A .srt or .vtt file dropped on the picture is shown as the subtitles of the playing video.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Drag the title bar", "Move", "The Video window has one size (next to the main window) or full screen; it snaps to the other windows.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Minimize button", "Minimize", "The button left of × minimizes the Video window to its own taskbar button; the sound keeps playing. Alt+V or the taskbar button brings it back.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Close", "Turn the Video window off", "Closing turns the Video window off: tracks with video play as sound only until you turn it on again (Alt+V or \"Video window\" in the main menu).", ShortcutScope.VideoWindow, ShortcutAction.None),

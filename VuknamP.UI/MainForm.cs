@@ -351,6 +351,7 @@ internal sealed class MainForm : Form
         _player.PausedAfterFailures += OnPausedAfterFailures;
         _player.SleepTimerElapsed += OnSleepTimerElapsed;
         _settings.Changed += OnSettingsChanged;
+        _skin.FontChanged += OnSkinFontChanged;
     }
 
     // Prozor bez okvira i dalje ima sistemski meni i minimizovanje (klik na traku zadataka, Alt+Space).
@@ -456,6 +457,12 @@ internal sealed class MainForm : Form
             case ShortcutAction.AudioDelayReset when _video is not null:
                 ShowNotice(_video.StepAudioDelay(0));
                 return true;
+            case ShortcutAction.SubtitleDelayIncrease when _video is not null:
+                ShowNotice(_video.StepSubtitleDelay(1));
+                return true;
+            case ShortcutAction.SubtitleDelayDecrease when _video is not null:
+                ShowNotice(_video.StepSubtitleDelay(-1));
+                return true;
             case ShortcutAction.ToggleFullscreen when _video is not null:
                 _video.ToggleFullscreen();
                 return true;
@@ -503,6 +510,7 @@ internal sealed class MainForm : Form
             _player.PausedAfterFailures -= OnPausedAfterFailures;
             _player.SleepTimerElapsed -= OnSleepTimerElapsed;
             _settings.Changed -= OnSettingsChanged;
+            _skin.FontChanged -= OnSkinFontChanged;
             _refreshTimer.Dispose();
             _trayIcon.Dispose();
             _trayMenu.Dispose();
@@ -1139,19 +1147,48 @@ internal sealed class MainForm : Form
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
     {
-        if (!e.Affects(AlwaysOnTopSetting.Instance) || IsDisposed)
+        var onTop = e.Affects(AlwaysOnTopSetting.Instance);
+        var font = e.Affects(WindowFontSetting.Instance);
+        if ((!onTop && !font) || IsDisposed)
         {
             return;
         }
 
+        void Apply()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            if (onTop)
+            {
+                ApplyAlwaysOnTop();
+            }
+
+            // Skin javlja promenu fonta, pa oba prozora mere tekst ponovo (OnSkinFontChanged, PlaylistForm).
+            if (font)
+            {
+                _skin.SetFontFamily(InstalledFonts.Resolve(_settings.GetValue(WindowFontSetting.Instance)));
+            }
+        }
+
         if (InvokeRequired)
         {
-            BeginInvoke(ApplyAlwaysOnTop);
+            BeginInvoke(Apply);
         }
         else
         {
-            ApplyAlwaysOnTop();
+            Apply();
         }
+    }
+
+    // Natpis se meri ponovo (širina za pokretni natpis zavisi od fonta).
+    private void OnSkinFontChanged(object? sender, EventArgs e)
+    {
+        _title = string.Empty;
+        _titleWidth = 0;
+        Invalidate();
     }
 
     // Jedno podešavanje za sve prozore: glavni, plejlista i pretraga ovde, "Video" kroz svoj presenter. Dijalozi u

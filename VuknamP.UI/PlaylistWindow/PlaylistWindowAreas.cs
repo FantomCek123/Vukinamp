@@ -23,7 +23,7 @@ public sealed record PlaylistWindowAreas
     /// <summary>Natpis iznad reda za puštanje.</summary>
     public required Rectangle QueueHeader { get; init; }
 
-    public required Rectangle ClearQueueButton { get; init; }
+    public required Rectangle HideQueueButton { get; init; }
 
     /// <summary>Lista reda za puštanje (sa okvirom).</summary>
     public required Rectangle Queue { get; init; }

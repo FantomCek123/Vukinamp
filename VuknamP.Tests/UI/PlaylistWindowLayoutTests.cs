@@ -71,9 +71,9 @@ public sealed class PlaylistWindowLayoutTests
 
         Assert.True(hidden.Queue.IsEmpty);
         Assert.True(hidden.QueueHeader.IsEmpty);
-        Assert.True(hidden.ClearQueueButton.IsEmpty);
+        Assert.True(hidden.HideQueueButton.IsEmpty);
         Assert.True(hidden.List.Height > shown.List.Height);
-        Assert.Equal(PlaylistWindowPart.None, PlaylistWindowLayout.HitTest(hidden, shown.ClearQueueButton.Location + new Size(2, 2)));
+        Assert.Equal(PlaylistWindowPart.None, PlaylistWindowLayout.HitTest(hidden, shown.HideQueueButton.Location + new Size(2, 2)));
     }
 
     [Theory]
@@ -114,7 +114,7 @@ public sealed class PlaylistWindowLayoutTests
             (areas.RemoveButton, PlaylistWindowPart.RemoveButton),
             (areas.EnqueueButton, PlaylistWindowPart.EnqueueButton),
             (areas.ListMenuButton, PlaylistWindowPart.ListMenuButton),
-            (areas.ClearQueueButton, PlaylistWindowPart.ClearQueueButton),
+            (areas.HideQueueButton, PlaylistWindowPart.HideQueueButton),
         ];
 
         foreach (var (area, part) in expected)

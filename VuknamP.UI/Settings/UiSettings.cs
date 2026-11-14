@@ -16,5 +16,7 @@ public static class UiSettings
         FileAssociationSetting.Instance,
         ProcessPrioritySetting.Instance,
         StartupActionSetting.Instance,
+        WindowFontSetting.Instance,
+        .. SubtitleSettings.All,
     ];
 }

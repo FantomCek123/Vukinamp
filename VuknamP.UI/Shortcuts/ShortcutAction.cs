@@ -31,6 +31,8 @@ public enum ShortcutAction
     AudioDelayIncrease,
     AudioDelayDecrease,
     AudioDelayReset,
+    SubtitleDelayIncrease,
+    SubtitleDelayDecrease,
     ToggleFullscreen,
     ExitFullscreen,
     CycleAspectRatio,

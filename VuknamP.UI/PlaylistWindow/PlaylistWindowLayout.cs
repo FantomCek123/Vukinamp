@@ -27,7 +27,7 @@ public static class PlaylistWindowLayout
     private const int ButtonHeight = 14;
     private const int ButtonWidth = 18;
     private const int BottomMargin = 4;
-    private const int ClearQueueButtonWidth = 14;
+    private const int HideQueueButtonWidth = 14;
     private const int CloseButtonSize = 9;
     private const int CloseButtonRightMargin = 2;
     private const int CloseButtonTop = 3;
@@ -67,7 +67,7 @@ public static class PlaylistWindowLayout
         {
             queue = new Rectangle(Margin, buttonsTop - Gap - QueueHeight, inner, QueueHeight);
             queueHeader = new Rectangle(Margin, queue.Top - QueueHeaderHeight, inner, QueueHeaderHeight);
-            clearQueue = new Rectangle(queueHeader.Right - ClearQueueButtonWidth, queueHeader.Top, ClearQueueButtonWidth, QueueHeaderHeight);
+            clearQueue = new Rectangle(queueHeader.Right - HideQueueButtonWidth, queueHeader.Top, HideQueueButtonWidth, QueueHeaderHeight);
             listBottom = queueHeader.Top - Gap;
         }
 
@@ -86,7 +86,7 @@ public static class PlaylistWindowLayout
             SortButton = new Rectangle(Margin + inner - ButtonWidth, FilterTop, ButtonWidth, FilterHeight),
             List = new Rectangle(Margin, ListTop, inner, listBottom - ListTop),
             QueueHeader = queueHeader,
-            ClearQueueButton = clearQueue,
+            HideQueueButton = clearQueue,
             Queue = queue,
             AddButton = add,
             RemoveButton = remove,
@@ -110,7 +110,7 @@ public static class PlaylistWindowLayout
             (areas.RemoveButton, PlaylistWindowPart.RemoveButton),
             (areas.EnqueueButton, PlaylistWindowPart.EnqueueButton),
             (areas.ListMenuButton, PlaylistWindowPart.ListMenuButton),
-            (areas.ClearQueueButton, PlaylistWindowPart.ClearQueueButton),
+            (areas.HideQueueButton, PlaylistWindowPart.HideQueueButton),
             (areas.SortButton, PlaylistWindowPart.SortButton),
         ];
 

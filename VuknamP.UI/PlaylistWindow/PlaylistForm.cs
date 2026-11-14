@@ -221,6 +221,7 @@ internal sealed class PlaylistForm : Form
 
         _player.StateChanged += OnPlayerStateChanged;
         _settings.Changed += OnSettingsChanged;
+        _skin.FontChanged += OnSkinFontChanged;
         RefreshView();
     }
 
@@ -244,10 +245,7 @@ internal sealed class PlaylistForm : Form
                 _tabs.Zoom = value;
                 _list.Zoom = value;
                 _queue.Zoom = value;
-                var oldFont = _filterFont;
-                _filterFont = _skin.CreateListFont(value);
-                _filterBox.Font = _filterFont;
-                oldFont.Dispose();
+                ReplaceFilterFont();
                 ApplySizes(skinSize);
             }
         }
@@ -313,6 +311,7 @@ internal sealed class PlaylistForm : Form
         {
             _player.StateChanged -= OnPlayerStateChanged;
             _settings.Changed -= OnSettingsChanged;
+            _skin.FontChanged -= OnSkinFontChanged;
             _progressTimer.Dispose();
             _toolTip.Dispose();
             _listMenu.Dispose();
@@ -388,7 +387,7 @@ internal sealed class PlaylistForm : Form
         if (_showQueue)
         {
             _skin.DrawListText(graphics, _queueHeader, areas.QueueHeader, style.Text, ListTextAlignment.Left);
-            _skin.DrawGlyphButton(graphics, areas.ClearQueueButton, SkinGlyph.Clear, IsPressed(PlaylistWindowPart.ClearQueueButton));
+            _skin.DrawGlyphButton(graphics, areas.HideQueueButton, SkinGlyph.Clear, IsPressed(PlaylistWindowPart.HideQueueButton));
         }
 
         _skin.DrawGlyphButton(graphics, areas.AddButton, SkinGlyph.Add, IsPressed(PlaylistWindowPart.AddButton));
@@ -862,8 +861,9 @@ internal sealed class PlaylistForm : Form
                 var button = Areas.ListMenuButton;
                 _listMenu.Show(PointToScreen(new Point(button.Left * _zoom, button.Top * _zoom)), ToolStripDropDownDirection.AboveRight);
                 break;
-            case PlaylistWindowPart.ClearQueueButton:
-                _player.ClearQueue();
+            case PlaylistWindowPart.HideQueueButton:
+                // X zatvara queue (kao "Show queue" u meniju); pesme ostaju u redu. Prazni ga "Clear queue" (desni klik).
+                _settings.Set(ShowQueueSetting.Instance, false);
                 break;
             case PlaylistWindowPart.SortButton:
                 var sortButton = Areas.SortButton;
@@ -873,6 +873,29 @@ internal sealed class PlaylistForm : Form
     }
 
     private void OnPlayerStateChanged(object? sender, EventArgs e) => RefreshView();
+
+    // Nov font teksta ("Window font"): polje filtera, širine kartica i liste.
+    private void OnSkinFontChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        ReplaceFilterFont();
+        _tabs.RemeasureTabs();
+        _list.Invalidate();
+        _queue.Invalidate();
+        Invalidate();
+    }
+
+    private void ReplaceFilterFont()
+    {
+        var oldFont = _filterFont;
+        _filterFont = _skin.CreateListFont(_zoom);
+        _filterBox.Font = _filterFont;
+        oldFont.Dispose();
+    }
 
     private void RefreshView()
     {

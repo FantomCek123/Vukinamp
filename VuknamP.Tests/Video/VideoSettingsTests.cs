@@ -20,14 +20,15 @@ public sealed class VideoSettingsTests
     }
 
     [Fact]
-    public void VideoPage_IsBetweenPlayerAndWindows()
+    public void VideoPage_IsBetweenPlayerAndWindows_SubtitlesRightAfterIt()
     {
         var catalog = new SettingsCatalog(
             [.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. VideoSettings.All, .. UiSettings.All]);
         var groups = catalog.Groups.ToList();
 
         Assert.Equal(groups.IndexOf(SettingGroups.Player) + 1, groups.IndexOf(SettingGroups.Video));
-        Assert.Equal(groups.IndexOf(SettingGroups.Video) + 1, groups.IndexOf(SettingGroups.Windows));
+        Assert.Equal(groups.IndexOf(SettingGroups.Video) + 1, groups.IndexOf(SettingGroups.Subtitles));
+        Assert.Equal(groups.IndexOf(SettingGroups.Subtitles) + 1, groups.IndexOf(SettingGroups.Windows));
     }
 
     [Fact]

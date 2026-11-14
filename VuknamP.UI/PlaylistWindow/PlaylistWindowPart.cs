@@ -13,7 +13,7 @@ public enum PlaylistWindowPart
     RemoveButton,
     EnqueueButton,
     ListMenuButton,
-    ClearQueueButton,
+    HideQueueButton,
 
     /// <summary>Dugme za sortiranje, desno od polja filtera.</summary>
     SortButton,

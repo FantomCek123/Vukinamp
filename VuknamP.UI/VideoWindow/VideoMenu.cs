@@ -5,11 +5,13 @@ namespace VuknamP.UI.VideoWindow;
 
 /// <summary>
 /// Meni prozora "Video" (desni klik ili dugme menija, kao u Winampu): ceo ekran, odnos stranica, kašnjenje zvuka,
-/// snimak slike, uvek na vrhu (svi prozori) i strana "Video" u podešavanjima. Štiklirane stavke prate stanje pri otvaranju.
+/// titlovi (učitavanje, prikaz, kašnjenje), snimak slike, uvek na vrhu (svi prozori) i strana "Video" u podešavanjima.
+/// Štiklirane stavke prate stanje pri otvaranju.
 /// </summary>
 public sealed class VideoMenu : IDisposable
 {
     private const string MenuKeySeparator = "\t";
+    private const string NoSubtitlesText = "No subtitles";
 
     private static readonly VideoAspectRatio[] AspectRatios =
         [VideoAspectRatio.Auto, VideoAspectRatio.Wide, VideoAspectRatio.Standard, VideoAspectRatio.Stretch];
@@ -20,6 +22,12 @@ public sealed class VideoMenu : IDisposable
     private readonly ToolStripMenuItem _delayValue;
     private readonly ToolStripMenuItem _snapshot;
     private readonly ToolStripMenuItem _alwaysOnTop;
+    private readonly ToolStripMenuItem _showSubtitles;
+    private readonly ToolStripMenuItem _subtitleFile;
+    private readonly ToolStripMenuItem _subtitleDelayValue;
+    private readonly ToolStripMenuItem _subtitleLater;
+    private readonly ToolStripMenuItem _subtitleEarlier;
+    private readonly ToolStripMenuItem _subtitleReset;
     private readonly List<(VideoAspectRatio Mode, ToolStripMenuItem Item)> _aspectItems = [];
 
     public VideoMenu(VideoPresenter presenter, bool canOpenOptions)
@@ -49,10 +57,29 @@ public sealed class VideoMenu : IDisposable
             Item("Reset", ShortcutAction.AudioDelayReset, () => presenter.StepAudioDelay(0)),
         ]);
 
+        var subtitles = new ToolStripMenuItem("Subtitles");
+        _showSubtitles = Item("Show subtitles", ShortcutAction.None, presenter.ToggleSubtitles);
+        _subtitleFile = new ToolStripMenuItem(NoSubtitlesText) { Enabled = false };
+        _subtitleDelayValue = new ToolStripMenuItem(AudioDelayText.FormatSubtitle(0)) { Enabled = false };
+        _subtitleLater = Item("Delay + (subtitles later)", ShortcutAction.SubtitleDelayIncrease, () => presenter.StepSubtitleDelay(1));
+        _subtitleEarlier = Item("Delay − (subtitles earlier)", ShortcutAction.SubtitleDelayDecrease, () => presenter.StepSubtitleDelay(-1));
+        _subtitleReset = Item("Reset delay", ShortcutAction.None, () => presenter.StepSubtitleDelay(0));
+        subtitles.DropDownItems.AddRange(
+        [
+            Item("Load subtitles…", ShortcutAction.None, presenter.ChooseSubtitles),
+            _showSubtitles,
+            new ToolStripSeparator(),
+            _subtitleFile,
+            _subtitleDelayValue,
+            _subtitleLater,
+            _subtitleEarlier,
+            _subtitleReset,
+        ]);
+
         _snapshot = Item("Take snapshot", ShortcutAction.TakeSnapshot, () => _ = presenter.TakeSnapshotAsync());
         _alwaysOnTop = Item("Always on top", ShortcutAction.ToggleAlwaysOnTop, presenter.ToggleAlwaysOnTop);
 
-        _menu.Items.AddRange([_fullscreen, aspect, new ToolStripSeparator(), delay, _snapshot, _alwaysOnTop]);
+        _menu.Items.AddRange([_fullscreen, aspect, new ToolStripSeparator(), delay, subtitles, _snapshot, _alwaysOnTop]);
 
         if (canOpenOptions)
         {
@@ -79,6 +106,16 @@ public sealed class VideoMenu : IDisposable
         _snapshot.Enabled = _presenter.HasPicture;
         _alwaysOnTop.Checked = _presenter.IsAlwaysOnTop;
         _delayValue.Text = AudioDelayText.Format(_presenter.AudioDelayMilliseconds);
+
+        var subtitlePath = _presenter.SubtitlePath;
+        var hasSubtitles = subtitlePath is not null;
+        _showSubtitles.Checked = _presenter.AreSubtitlesShown;
+        _subtitleFile.Text = hasSubtitles ? Path.GetFileName(subtitlePath)! : NoSubtitlesText;
+        _subtitleDelayValue.Text = AudioDelayText.FormatSubtitle(_presenter.SubtitleDelayMilliseconds);
+        _subtitleDelayValue.Visible = hasSubtitles;
+        _subtitleLater.Enabled = hasSubtitles;
+        _subtitleEarlier.Enabled = hasSubtitles;
+        _subtitleReset.Enabled = hasSubtitles;
 
         var current = _presenter.AspectRatio;
         foreach (var (mode, item) in _aspectItems)
