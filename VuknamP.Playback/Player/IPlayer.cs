@@ -164,6 +164,12 @@ public interface IPlayer
     /// <summary>Vraća tranziciju na početak.</summary>
     void ResetTransition();
 
+    /// <summary>
+    /// Plejlista koja je otvorena u prozoru plejliste (izabrana kartica); null kad nijedna nije. Kad tranzicija stigne do
+    /// kraja, ona se gasi, a sledeća pesma (N, kraj pesme) dolazi iz ove plejliste (zahtev korisnika posle koraka 34).
+    /// </summary>
+    void SetOpenPlaylist(PlaylistId? playlistId);
+
     /// <summary>Postavlja sat tranzicije na vrh sledeće plejliste posle trenutne.</summary>
     void SkipToNextPlaylist();
 

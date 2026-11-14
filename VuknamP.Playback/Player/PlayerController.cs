@@ -109,6 +109,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private TimeSpan _resumePosition;
     private float _volume;
 
+    // Plejlista otvorena u prozoru plejliste: posle kraja tranzicije iz nje dolazi sledeća pesma.
+    private PlaylistId? _openPlaylistId;
+
     // Poslednja pesma sa poznatom glasnoćom (izmerena glasnoća i izložilac ispravke): sledeća se izjednačava sa njom.
     private LoudnessReference? _loudnessReference;
     private float _balance;
@@ -227,7 +230,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
                     schedule.Duration,
                     state.ClockPaused,
                     state.ClockRunning,
-                    schedule.GetWeights(elapsed, state.Playlists.Count)),
+                    TransitionWeights.Get(schedule, elapsed, state.Playlists, state.OpenPlaylistId)),
             };
         }
     }
@@ -512,6 +515,24 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         DropPlan();
         ChangeSelectionInputs();
         Publish();
+    });
+
+    public void SetOpenPlaylist(PlaylistId? playlistId) => Post(nameof(SetOpenPlaylist), () =>
+    {
+        if (_openPlaylistId == playlistId)
+        {
+            return;
+        }
+
+        _openPlaylistId = playlistId;
+
+        // Posle kraja tranzicije otvorena plejlista bira sledeću pesmu, pa pesma učitana unapred iz druge više ne važi.
+        if (IsTransitionComplete)
+        {
+            DropPlan();
+            ChangeSelectionInputs();
+            Publish();
+        }
     });
 
     public void SkipToNextPlaylist() => Post(nameof(SkipToNextPlaylist), () =>
@@ -1535,8 +1556,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private void PlanNextAutoTrack()
     {
         var known = _next is { PlayWhenReady: false, Plan: { } plan } preload && preload.BaseVersion == _selectionVersion ? plan : null;
-        var weights = _settings.GetTransitionSchedule().GetWeights(_clock.Elapsed, _playlists.Count);
-        _selection = _selector.Plan(new NextTrackRequest(_playlists, weights, _selection, _modes), _settings.GetTrackOrderOptions(), known);
+        _selection = _selector.Plan(new NextTrackRequest(_playlists, GetSelectionWeights(), _selection, _modes), _settings.GetTrackOrderOptions(), known);
     }
 
     // Shuffle, Repeat i tranzicija menjaju šta bi došlo sledeće, pa plan iz vremena pre queue-a više ne važi.
@@ -1548,11 +1568,14 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
     }
 
-    private TrackSelection SelectNext(TrackSelectionState basis)
-    {
-        var weights = _settings.GetTransitionSchedule().GetWeights(_clock.Elapsed, _playlists.Count);
-        return _selector.SelectNext(new NextTrackRequest(_playlists, weights, basis, _modes), _settings.GetTrackOrderOptions());
-    }
+    private TrackSelection SelectNext(TrackSelectionState basis) =>
+        _selector.SelectNext(new NextTrackRequest(_playlists, GetSelectionWeights(), basis, _modes), _settings.GetTrackOrderOptions());
+
+    // Težine krive dok tranzicija traje; posle kraja otvorena plejlista (TransitionWeights).
+    private IReadOnlyList<double> GetSelectionWeights() =>
+        TransitionWeights.Get(_settings.GetTransitionSchedule(), _clock.Elapsed, _playlists, _openPlaylistId);
+
+    private bool IsTransitionComplete => _settings.GetTransitionSchedule().IsComplete(_clock.Elapsed);
 
     private StartRequest CreateRequest(TrackSelection selection, StartDirection direction, bool playWhenReady) =>
         new(selection.Track!, selection.State, selection.StateAfterFailure, TimeSpan.Zero, direction, _selectionVersion, playWhenReady)
@@ -1735,6 +1758,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             ClockTimestamp = _timeProvider.GetTimestamp(),
             ClockRunning = _clock.IsRunning,
             ClockPaused = _clock.IsPaused,
+            OpenPlaylistId = _openPlaylistId,
         };
     }
 

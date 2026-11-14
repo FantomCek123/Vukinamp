@@ -993,6 +993,47 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
+    public async Task TransitionEnded_NextTrackComesFromOpenPlaylist()
+    {
+        var first = PlaylistOf("a", 3);
+        var second = PlaylistOf("b", 3);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+
+        // Tranzicija je gotova (bez otvorene plejliste bila bi poslednja, "b"); otvorena je prva.
+        fixture.Controller.SetTransitionTime(TransitionSchedule.DefaultDuration + TimeSpan.FromMinutes(10));
+        fixture.Controller.SetOpenPlaylist(first.Id);
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        Assert.Equal("a1", fixture.PlayingTitle);
+        Assert.Equal([1.0, 0.0], fixture.Controller.Snapshot.Transition.Weights);
+
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+        Assert.Equal("a2", fixture.PlayingTitle);
+
+        // Druga kartica: sledeća pesma iz nje.
+        fixture.Controller.SetOpenPlaylist(second.Id);
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+        Assert.Equal("b1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task TransitionEnded_OpenPlaylistEmpty_UsesTheCurve()
+    {
+        var first = new Playlist(PlaylistId.New(), "prazna", []);
+        var second = PlaylistOf("b", 3);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+
+        fixture.Controller.SetTransitionTime(TransitionSchedule.DefaultDuration);
+        fixture.Controller.SetOpenPlaylist(first.Id);
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+
+        Assert.Equal("b1", fixture.PlayingTitle);
+    }
+
+    [Fact]
     public async Task QueueCommands_ChangeQueue()
     {
         await using var fixture = new Fixture(PlaylistOf("p", 3));

@@ -244,7 +244,14 @@ internal sealed class MainForm : Form
             };
             _videoForm.LocationChanged += (_, _) => UpdateWindowLayout();
             _videoForm.SizeChanged += (_, _) => UpdateWindowLayout();
-            _video = new VideoPresenter(player, settings, _videoForm, this, video, () => _preferencesForm.Open(this, SettingGroups.Video.Id));
+            _video = new VideoPresenter(player, settings, _videoForm, this, video, () => _preferencesForm.Open(this, SettingGroups.Video.Id))
+            {
+                // Isključen prozor ostaje isključen i posle ponovnog pokretanja.
+                IsClosedByUser = windows.VideoClosed,
+            };
+
+            // Zatvaranje krstićem isključuje prozor (presenter to upiše pre ovoga), pa raspored za sesiju mora da se osveži.
+            _videoForm.Dismissed += (_, _) => UpdateWindowLayout();
         }
 
         ApplyZoom();
@@ -968,6 +975,7 @@ internal sealed class MainForm : Form
         _windowLayout = layout with
         {
             VideoVisible = _videoForm?.Visible ?? layout.VideoVisible,
+            VideoClosed = _video?.IsClosedByUser ?? layout.VideoClosed,
             VideoLocation = video is { } videoBounds ? ToWindowPoint(videoBounds.Location) : layout.VideoLocation,
             VideoSize = video is { } videoArea && WindowSize.IsValid(videoArea.Width, videoArea.Height)
                 ? new WindowSize(videoArea.Width, videoArea.Height)

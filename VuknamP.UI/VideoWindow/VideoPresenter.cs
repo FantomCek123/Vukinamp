@@ -127,7 +127,16 @@ public sealed partial class VideoPresenter : IDisposable
     /// <summary>Meni prozora (za testove).</summary>
     public VideoMenu Menu => _menu;
 
-    /// <summary>Alt+V i stavka menija: prikazuje ili sakriva prozor; prikazan ponovo otvara sliku pesme koja svira.</summary>
+    /// <summary>
+    /// Korisnik je zatvorio prozor (krstić, Alt+V, meni): pesme sa slikom ga ne otvaraju same dok ga ne uključi (Alt+V,
+    /// meni). Pamti se u sesiji; composition root ga postavlja pri pokretanju.
+    /// </summary>
+    public bool IsClosedByUser { get; set; }
+
+    /// <summary>
+    /// Alt+V i stavka menija: sakriva prozor (i isključuje samo otvaranje), ili ga prikazuje (i ponovo uključuje) i
+    /// otvara sliku pesme koja svira.
+    /// </summary>
     public void ToggleWindow()
     {
         // Minimizovan prozor se vraća (ne sakriva).
@@ -140,11 +149,14 @@ public sealed partial class VideoPresenter : IDisposable
 
         if (_form.Visible)
         {
+            // Pre sakrivanja, da raspored za sesiju (prati vidljivost) već vidi da je prozor isključen.
+            IsClosedByUser = true;
             _form.Hide();
             OnDismissed(this, EventArgs.Empty);
             return;
         }
 
+        IsClosedByUser = false;
         _form.ShowWindow(_owner);
         _path = null;
         Update();
@@ -336,7 +348,8 @@ public sealed partial class VideoPresenter : IDisposable
             _form.ShowFrame(null, 0);
         }
 
-        if (path is not null)
+        // Prozor koji je korisnik zatvorio ostaje zatvoren, pa se slika i ne otvara (samo zvuk).
+        if (path is not null && !IsClosedByUser)
         {
             _ = OpenAsync(path);
         }
@@ -471,9 +484,11 @@ public sealed partial class VideoPresenter : IDisposable
         _form.ShowOverlay(null, 0, 0);
     }
 
-    // Zatvoren prozor ne dekoduje; ista pesma se ne otvara ponovo (vidi _path), sledeća sa slikom otvara prozor.
+    // Zatvoren prozor ne dekoduje i ostaje zatvoren i za sledeće pesme sa slikom, dok ga korisnik ne uključi (Alt+V,
+    // meni); zahtev korisnika posle koraka 34.
     private void OnDismissed(object? sender, EventArgs e)
     {
+        IsClosedByUser = true;
         CloseFade();
         CloseDecoder();
         _timer.Interval = IdleIntervalMilliseconds;

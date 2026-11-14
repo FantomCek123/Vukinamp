@@ -907,6 +907,9 @@ internal sealed class PlaylistForm : Form
             if (_displayedId != id)
             {
                 _displayedId = id;
+
+                // Posle kraja tranzicije sledeća pesma dolazi iz plejliste koja je otvorena.
+                _player.SetOpenPlaylist(id);
                 _list.ShowNewList(shown);
                 if (snapshot.Track is { } playing)
                 {
@@ -926,6 +929,11 @@ internal sealed class PlaylistForm : Form
         }
         else
         {
+            if (_displayedId is not null)
+            {
+                _player.SetOpenPlaylist(null);
+            }
+
             _displayedId = null;
             SetRowNumbers(null);
             _list.ShowNewList(ImmutableArray<Track>.Empty);

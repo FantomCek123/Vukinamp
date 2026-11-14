@@ -40,6 +40,9 @@ public sealed record WindowLayout
     /// <summary>Da li je prozor "Video" otvoren (korak 34); ceo ekran se ne pamti.</summary>
     public bool VideoVisible { get; init; }
 
+    /// <summary>Korisnik je isključio prozor "Video": ne otvara se sam dok ga ne uključi (Alt+V, meni).</summary>
+    public bool VideoClosed { get; init; }
+
     /// <summary>Položaj prozora "Video" (u prozoru, ne na celom ekranu).</summary>
     public WindowPoint? VideoLocation { get; init; }
 

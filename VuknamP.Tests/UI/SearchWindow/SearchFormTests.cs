@@ -37,6 +37,21 @@ public sealed class SearchFormTests
     }
 
     [Fact]
+    public void Open_DoesNotBelongToMainWindow_AndHasTaskbarButton()
+    {
+        RunOnSta(() =>
+        {
+            using var scope = new Scope(Items("a.mp3"));
+            scope.Open();
+
+            // Da pripada glavnom, Windows bi ga uvek držao iznad glavnog prozora (prijava korisnika posle koraka 34).
+            Assert.Null(scope.Form.Owner);
+            Assert.True(scope.Form.ShowInTaskbar);
+            Assert.True(scope.Form.MinimizeBox);
+        });
+    }
+
+    [Fact]
     public void EveryOpening_StartsWithEverythingFilter()
     {
         RunOnSta(() =>

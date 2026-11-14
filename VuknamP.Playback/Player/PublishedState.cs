@@ -61,4 +61,7 @@ internal sealed record PublishedState
     public bool ClockRunning { get; init; }
 
     public bool ClockPaused { get; init; }
+
+    /// <summary>Plejlista otvorena u prozoru plejliste (posle kraja tranzicije bira sledeću pesmu).</summary>
+    public Core.Playlists.PlaylistId? OpenPlaylistId { get; init; }
 }

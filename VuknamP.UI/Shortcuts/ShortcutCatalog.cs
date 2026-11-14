@@ -24,7 +24,7 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.P, "Ctrl+P", "Preferences", "Opens the preferences: every setting, page by page, and this list.", ShortcutScope.Everywhere, ShortcutAction.ShowPreferences),
         new(Keys.Control | Keys.T, "Ctrl+T", "Transition properties", "Opens the transition window: playlist weights over time, reset, pause, skip, and the transition settings.", ShortcutScope.Everywhere, ShortcutAction.ShowTransition),
         new(Keys.F1, "F1", "Keyboard shortcuts", "Shows this list.", ShortcutScope.Everywhere, ShortcutAction.ShowShortcuts),
-        new(Keys.Alt | Keys.V, "Alt+V", "Video window", "Shows or hides the Video window. It also opens by itself when a track with video starts.", ShortcutScope.Everywhere, ShortcutAction.ToggleVideoWindow),
+        new(Keys.Alt | Keys.V, "Alt+V", "Video window", "Turns the Video window on or off. While it is on, it opens by itself when a track with video starts; closed, it stays off.", ShortcutScope.Everywhere, ShortcutAction.ToggleVideoWindow),
         new(Keys.Control | Keys.Oemplus, "Ctrl+Plus", "Audio delay +", "Makes the sound come later than the picture, by the audio delay step (Settings, Video; default 50 ms).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayIncrease),
         new(Keys.Control | Keys.OemMinus, "Ctrl+Minus", "Audio delay −", "Makes the sound come earlier than the picture (for example with Bluetooth headphones).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayDecrease),
         new(Keys.Control | Keys.D0, "Ctrl+0", "Reset audio delay", "Sets the audio delay back to zero.", ShortcutScope.Everywhere, ShortcutAction.AudioDelayReset),
@@ -67,7 +67,7 @@ public static class ShortcutCatalog
         new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, aspect ratio, audio delay, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Drag the title bar", "Move", "The Video window has one size (next to the main window) or full screen; it snaps to the other windows.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Minimize button", "Minimize", "The button left of × minimizes the Video window to its own taskbar button; the sound keeps playing. Alt+V or the taskbar button brings it back.", ShortcutScope.VideoWindow, ShortcutAction.None),
-        new(Keys.None, "Close", "Hide the Video window", "Closing hides the window until the next track with video, or until Alt+V.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Close", "Turn the Video window off", "Closing turns the Video window off: tracks with video play as sound only until you turn it on again (Alt+V or \"Video window\" in the main menu).", ShortcutScope.VideoWindow, ShortcutAction.None),
     ];
 
     /// <summary>Radnja za taster u prozoru <paramref name="scope"/>; <see cref="ShortcutAction.None"/> kad taster nije prečica.</summary>

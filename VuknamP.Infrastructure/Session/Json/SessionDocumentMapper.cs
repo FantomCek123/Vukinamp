@@ -135,6 +135,7 @@ internal sealed class SessionDocumentMapper
         Search = FormatPoint(windows.SearchLocation),
         SearchSize = FormatSize(windows.SearchSize),
         VideoVisible = windows.VideoVisible,
+        VideoClosed = windows.VideoClosed,
         Video = FormatPoint(windows.VideoLocation),
         VideoSize = FormatSize(windows.VideoSize),
     };
@@ -165,6 +166,7 @@ internal sealed class SessionDocumentMapper
             SearchLocation = ParsePoint(document.Search, "pretraga fajlova", issues),
             SearchSize = ParseSize(document.SearchSize, "prozora pretrage", issues),
             VideoVisible = document.VideoVisible ?? false,
+            VideoClosed = document.VideoClosed ?? false,
             VideoLocation = ParsePoint(document.Video, "prozor Video", issues),
             VideoSize = ParseSize(document.VideoSize, "prozora Video", issues),
         };

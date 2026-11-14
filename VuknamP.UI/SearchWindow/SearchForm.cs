@@ -146,8 +146,11 @@ public sealed class SearchForm : Form
         _icon = AppIcon.Load();
         Icon = _icon;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
+
+        // Samostalan prozor sa svojim dugmetom na traci zadataka (prijava korisnika posle koraka 34): da pripada glavnom,
+        // Windows bi ga uvek držao iznad glavnog prozora, pa klik na glavni ne bi mogao da ga podigne ispred pretrage.
+        MinimizeBox = true;
+        ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(ToDevice(ClientWidth), ToDevice(ClientHeight));
 
@@ -290,7 +293,10 @@ public sealed class SearchForm : Form
         }
     }
 
-    /// <summary>Prikazuje prozor iznad <paramref name="owner"/>-a (prvi put centriran), sa fokusom u polju za pretragu.</summary>
+    /// <summary>
+    /// Prikazuje prozor (prvi put centriran iznad <paramref name="owner"/>-a, ali mu ne pripada), sa fokusom u polju za
+    /// pretragu.
+    /// </summary>
     public void Open(Form owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -306,7 +312,9 @@ public sealed class SearchForm : Form
             // Svako otvaranje kreće od filtera Everything (odluka korisnika); vraćanje posle minimizovanja glavnog
             // prozora ne ide ovuda, pa tada izabran filter ostaje.
             _filter = FileSearchFilter.Everything;
-            Show(owner);
+
+            // Bez vlasnika: glavni prozor i plejlista mogu da budu ispred pretrage (klik na njih ih podiže zajedno).
+            Show();
         }
 
         if (WindowState == FormWindowState.Minimized)

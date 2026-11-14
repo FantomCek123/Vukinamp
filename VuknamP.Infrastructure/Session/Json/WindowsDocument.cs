@@ -25,6 +25,9 @@ internal sealed record WindowsDocument
     /// <summary>Prozor "Video" (od koraka 34; nedostaje u starijem fajlu: zatvoren).</summary>
     public bool? VideoVisible { get; init; }
 
+    /// <summary>Korisnik je isključio prozor "Video" (nedostaje u starijem fajlu: nije).</summary>
+    public bool? VideoClosed { get; init; }
+
     public PointDocument? Video { get; init; }
 
     public SizeDocument? VideoSize { get; init; }

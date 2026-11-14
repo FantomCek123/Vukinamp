@@ -80,7 +80,7 @@ public sealed class VideoPresenterTests
     }
 
     [Fact]
-    public void ClosedWindow_StaysClosedForSameTrack_AndOpensForNextVideo()
+    public void ClosedWindow_StaysOffForNextVideos_UntilTurnedOnAgain()
     {
         RunOnSta(scope =>
         {
@@ -90,12 +90,35 @@ public sealed class VideoPresenterTests
             scope.Form.Close();
             Pump(TimeSpan.FromMilliseconds(400));
             Assert.False(scope.Form.Visible);
+            Assert.True(scope.Presenter.IsClosedByUser);
             Assert.Null(scope.Presenter.Decoder);
             Assert.Single(scope.Sources.Opened);
 
+            // Sledeći spot se pušta samo kao zvuk: prozor se ne otvara sam, slika se ni ne otvara.
             scope.Player.SetSnapshot(Snapshot(NextVideoTrack, PlayerStatus.Playing, TimeSpan.Zero));
+            Pump(TimeSpan.FromMilliseconds(400));
+            Assert.False(scope.Form.Visible);
+            Assert.Single(scope.Sources.Opened);
+
+            // Alt+V (ili meni) ga ponovo uključuje.
+            scope.Presenter.ToggleWindow();
             WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
+            Assert.False(scope.Presenter.IsClosedByUser);
             Assert.Equal(2, scope.Sources.Opened.Count);
+        });
+    }
+
+    [Fact]
+    public void TurnedOffInLastSession_DoesNotOpenByItself()
+    {
+        RunOnSta(scope =>
+        {
+            scope.Presenter.IsClosedByUser = true;
+            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
+            Pump(TimeSpan.FromMilliseconds(400));
+
+            Assert.False(scope.Form.Visible);
+            Assert.Empty(scope.Sources.Opened);
         });
     }
 

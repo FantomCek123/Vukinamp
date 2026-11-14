@@ -27,6 +27,7 @@ public sealed class SessionWindowLayoutTests : IDisposable
             SearchLocation = new WindowPoint(100, 80),
             SearchSize = new WindowSize(980, 640),
             VideoVisible = true,
+            VideoClosed = true,
             VideoLocation = new WindowPoint(1200, 90),
             VideoSize = new WindowSize(640, 388),
         };
@@ -60,6 +61,7 @@ public sealed class SessionWindowLayoutTests : IDisposable
         Assert.Equal(WindowLayout.Default with { PlaylistVisible = true }, result.State.Windows);
         Assert.True(result.State.Windows.DoubleSize);
         Assert.False(result.State.Windows.VideoVisible);
+        Assert.False(result.State.Windows.VideoClosed);
         Assert.Null(result.State.Windows.VideoLocation);
         Assert.Empty(result.Issues);
     }
