@@ -21,23 +21,14 @@ public sealed class SearchSettingsTests
     }
 
     [Fact]
-    public void Defaults_EverythingFilter_EverythingAllowed_AllSwitchesOff()
+    public void Defaults_EverythingAllowed_AllSwitchesOff_NoDefaultFilterSetting()
     {
-        Assert.Equal(FileSearchFilter.Everything, SearchDefaultFilterSetting.Instance.DefaultValue);
         Assert.True(SearchUseEverythingSetting.Instance.DefaultValue);
+        Assert.DoesNotContain(SearchSettings.All, definition => definition.Key == "search.defaultFilter");
 
         using var settings = CreateSettings();
         Assert.Equal(default, settings.Service.GetFileSearchOptions());
-        Assert.Equal(FileSearchFilter.Everything, settings.Service.GetDefaultSearchFilter());
         Assert.True(settings.Service.GetUseEverything());
-    }
-
-    [Fact]
-    public void DefaultFilter_OffersEveryFilter()
-    {
-        var offered = SearchDefaultFilterSetting.Instance.Choices.Select(choice => (FileSearchFilter)choice.Value).ToList();
-
-        Assert.Equal(FileSearchFilters.All, offered);
     }
 
     [Fact]

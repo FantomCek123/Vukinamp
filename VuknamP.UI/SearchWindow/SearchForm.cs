@@ -295,6 +295,9 @@ public sealed class SearchForm : Form
                 _isPositioned = true;
             }
 
+            // Svako otvaranje kreće od filtera Everything (odluka korisnika); vraćanje posle minimizovanja glavnog
+            // prozora ne ide ovuda, pa tada izabran filter ostaje.
+            _filter = FileSearchFilter.Everything;
             Show(owner);
         }
 
@@ -519,7 +522,7 @@ public sealed class SearchForm : Form
 
         if (Visible)
         {
-            _filter ??= _settings.GetDefaultSearchFilter();
+            _filter ??= FileSearchFilter.Everything;
             UpdateMenuChecks();
             _provider.Activate();
             _status = _provider.GetStatus();

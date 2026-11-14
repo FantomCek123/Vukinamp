@@ -59,7 +59,7 @@ Log: u Explorerovu traku za adresu upiši `%LOCALAPPDATA%\VuknamP\logs`, pa otvo
 ## 7. Pamćenje
 
 1. Pomeri prozor "Search" i promeni mu veličinu, zatvori VuknamP i pokreni ga ponovo, pa Ctrl+F.
-2. **Očekivano:** prozor je na istom mestu i iste veličine. Prekidači iz menija (npr. Match Whole Word) su zapamćeni, a filter je ponovo podrazumevani (Audio, ili onaj izabran u Preferences > Search > **Default filter**).
+2. **Očekivano:** prozor je na istom mestu i iste veličine. Prekidači iz menija (npr. Match Whole Word) su zapamćeni, a filter je pri svakom otvaranju prozora ponovo **Everything**.
 
 ---
 

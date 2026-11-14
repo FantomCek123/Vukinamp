@@ -37,15 +37,19 @@ public sealed class SearchFormTests
     }
 
     [Fact]
-    public void DefaultFilter_ComesFromSettings()
+    public void EveryOpening_StartsWithEverythingFilter()
     {
         RunOnSta(() =>
         {
             using var scope = new Scope(Items("a.mp3"));
-            scope.Settings.Set(SearchDefaultFilterSetting.Instance, FileSearchFilter.Audio);
+            scope.Open();
+            scope.Form.SelectFilter(FileSearchFilter.Audio);
+            scope.Form.Hide();
+
             scope.Open();
 
-            Assert.Equal(FileSearchFilter.Audio, scope.Provider.Queries[^1].Filter);
+            Assert.Equal(FileSearchFilter.Everything, scope.Form.Filter);
+            Assert.Equal(FileSearchFilter.Everything, scope.Provider.Queries[^1].Filter);
         });
     }
 

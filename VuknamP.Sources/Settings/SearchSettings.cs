@@ -8,7 +8,6 @@ public static class SearchSettings
 {
     public static IReadOnlyList<ISettingDefinition> All { get; } =
     [
-        SearchDefaultFilterSetting.Instance,
         SearchUseEverythingSetting.Instance,
         SearchMatchCaseSetting.Instance,
         SearchMatchWholeWordSetting.Instance,
@@ -28,14 +27,6 @@ public static class SearchSettings
             settings.GetValue(SearchMatchPathSetting.Instance),
             settings.GetValue(SearchMatchDiacriticsSetting.Instance),
             settings.GetValue(SearchRegexSetting.Instance));
-    }
-
-    /// <summary>Filter sa kojim se prozor "Search" otvara.</summary>
-    public static FileSearchFilter GetDefaultSearchFilter(this ISettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-
-        return settings.GetValue(SearchDefaultFilterSetting.Instance);
     }
 
     /// <summary>Da li pretraga koristi Everything kad radi.</summary>
