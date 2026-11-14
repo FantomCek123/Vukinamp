@@ -22,7 +22,7 @@ public sealed class PreferencesFormTests
     {
         RunOnSta(() =>
         {
-            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
+            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]);
             using var settings = new SettingsServiceScope(catalog);
             using var form = new PreferencesForm(settings.Service);
             form.CreateControl();
@@ -60,7 +60,7 @@ public sealed class PreferencesFormTests
     {
         RunOnSta(() =>
         {
-            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
+            var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]);
             using var settings = new SettingsServiceScope(catalog);
             using var form = new PreferencesForm(settings.Service) { Location = new Point(OffScreen, OffScreen) };
             form.Show();

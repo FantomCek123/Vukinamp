@@ -37,7 +37,7 @@ public sealed class SettingValueTextTests
     [Fact]
     public void EveryDefault_HasText()
     {
-        foreach (var definition in PlaybackSettings.All.Concat(AudioSettings.All).Concat(YouTubeSettings.All).Concat(UiSettings.All))
+        foreach (var definition in PlaybackSettings.All.Concat(AudioSettings.All).Concat(YouTubeSettings.All).Concat(SearchSettings.All).Concat(UiSettings.All))
         {
             Assert.False(string.IsNullOrWhiteSpace(Format(definition, definition.DefaultValue)));
         }

@@ -30,4 +30,10 @@ public sealed record WindowLayout
 
     /// <summary>Položaj prozora Transition properties.</summary>
     public WindowPoint? TransitionLocation { get; init; }
+
+    /// <summary>Položaj prozora pretrage fajlova ("Search", korak 31).</summary>
+    public WindowPoint? SearchLocation { get; init; }
+
+    /// <summary>Veličina prozora pretrage fajlova u pikselima ekrana.</summary>
+    public WindowSize? SearchSize { get; init; }
 }

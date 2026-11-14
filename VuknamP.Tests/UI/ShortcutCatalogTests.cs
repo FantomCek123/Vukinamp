@@ -55,6 +55,8 @@ public sealed class ShortcutCatalogTests
     [InlineData(Keys.M, ShortcutScope.PlaylistEditor, ShortcutAction.ToggleMute)]
     [InlineData(Keys.Control | Keys.A, ShortcutScope.MainWindow, ShortcutAction.ToggleAlwaysOnTop)]
     [InlineData(Keys.Control | Keys.A, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
+    [InlineData(Keys.Control | Keys.F, ShortcutScope.MainWindow, ShortcutAction.ShowSearch)]
+    [InlineData(Keys.Control | Keys.F, ShortcutScope.PlaylistEditor, ShortcutAction.ShowSearch)]
     [InlineData(Keys.None, ShortcutScope.MainWindow, ShortcutAction.None)]
     [InlineData(Keys.Delete, ShortcutScope.PlaylistEditor, ShortcutAction.None)]
     public void Find_UsesScope(Keys keys, ShortcutScope scope, ShortcutAction expected) =>

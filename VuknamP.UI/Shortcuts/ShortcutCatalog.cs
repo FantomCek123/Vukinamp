@@ -18,6 +18,7 @@ public static class ShortcutCatalog
         new(Keys.M, "M", "Mute", "Turns the sound off or back on; the volume is kept. Moving the volume also turns mute off.", ShortcutScope.Everywhere, ShortcutAction.ToggleMute),
         new(Keys.L, "L", "Add files", "Opens the Add dialog: pick files, or open a folder and click Open.", ShortcutScope.Everywhere, ShortcutAction.AddFiles),
         new(Keys.Control | Keys.L, "Ctrl+L", "Add URL", "Adds a YouTube video or playlist link (a link on the clipboard is filled in).", ShortcutScope.Everywhere, ShortcutAction.AddUrl),
+        new(Keys.Control | Keys.F, "Ctrl+F", "Search files", "Opens the Search window: finds files anywhere on the computer as you type (instantly with Everything, if it is running). Audio files are shown by default; Enter plays the selected ones.", ShortcutScope.Everywhere, ShortcutAction.ShowSearch),
         new(Keys.Alt | Keys.E, "Alt+E", "Playlist editor", "Shows or hides the playlist editor.", ShortcutScope.Everywhere, ShortcutAction.TogglePlaylistEditor),
         new(Keys.Control | Keys.D, "Ctrl+D", "Double size", "Switches both windows between normal and double size.", ShortcutScope.Everywhere, ShortcutAction.ToggleDoubleSize),
         new(Keys.Control | Keys.P, "Ctrl+P", "Preferences", "Opens the preferences: every setting, page by page, and this list.", ShortcutScope.Everywhere, ShortcutAction.ShowPreferences),

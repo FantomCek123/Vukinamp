@@ -16,6 +16,9 @@ public static class SettingGroups
 
     public static SettingGroup YouTube { get; } = new("youtube", "YouTube", Step * 4);
 
+    /// <summary>Pretraga fajlova na računaru (prozor "Search", korak 31); između YouTube-a i plejera.</summary>
+    public static SettingGroup Search { get; } = new("search", "Search", (Step * 4) + (Step / 2));
+
     public static SettingGroup Player { get; } = new("player", "Player", Step * 5);
 
     public static SettingGroup Windows { get; } = new("windows", "Windows", Step * 6);

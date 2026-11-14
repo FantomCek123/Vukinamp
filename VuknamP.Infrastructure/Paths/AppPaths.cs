@@ -14,6 +14,7 @@ public sealed class AppPaths : IAppPaths
     public const string SettingsFileName = "settings.json";
     public const string SessionFileName = "session.json";
     public const string LoudnessCacheFileName = "loudness.json";
+    public const string SearchIndexFileName = "search-index.bin";
     public const string PlaylistsFolderName = "playlists";
     public const string CacheFolderName = "cache";
     public const string ToolsFolderName = "tools";
@@ -26,6 +27,7 @@ public sealed class AppPaths : IAppPaths
         SettingsFile = Path.Combine(rootDirectory, SettingsFileName);
         SessionFile = Path.Combine(rootDirectory, SessionFileName);
         LoudnessCacheFile = Path.Combine(rootDirectory, LoudnessCacheFileName);
+        SearchIndexFile = Path.Combine(rootDirectory, SearchIndexFileName);
         PlaylistsDirectory = Path.Combine(rootDirectory, PlaylistsFolderName);
         CacheDirectory = Path.Combine(rootDirectory, CacheFolderName);
         ToolsDirectory = Path.Combine(rootDirectory, ToolsFolderName);
@@ -41,6 +43,8 @@ public sealed class AppPaths : IAppPaths
     public string SessionFile { get; }
 
     public string LoudnessCacheFile { get; }
+
+    public string SearchIndexFile { get; }
 
     public string PlaylistsDirectory { get; }
 

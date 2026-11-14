@@ -26,4 +26,5 @@ public enum ShortcutAction
     PreviousPlaylist,
     ToggleMute,
     ToggleAlwaysOnTop,
+    ShowSearch,
 }

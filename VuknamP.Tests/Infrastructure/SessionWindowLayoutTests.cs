@@ -24,6 +24,8 @@ public sealed class SessionWindowLayoutTests : IDisposable
             PlaylistSize = new WindowSize(320, 400),
             PreferencesLocation = new WindowPoint(300, 200),
             TransitionLocation = new WindowPoint(2200, 50),
+            SearchLocation = new WindowPoint(100, 80),
+            SearchSize = new WindowSize(980, 640),
         };
         using var store = CreateStore();
 
@@ -83,6 +85,21 @@ public sealed class SessionWindowLayoutTests : IDisposable
         Assert.Null(windows.PlaylistSize);
         Assert.Null(windows.PreferencesLocation);
         Assert.Equal(3, result.Issues.Length);
+    }
+
+    [Fact]
+    public async Task InvalidSearchWindowSize_DroppedWithIssue_LocationKept()
+    {
+        await WriteRawAsync("""
+            { "version": 1, "windows": { "search": { "x": 40, "y": 50 }, "searchSize": { "width": 900, "height": -1 } } }
+            """);
+        using var store = CreateStore();
+
+        var result = await store.LoadAsync();
+
+        Assert.Equal(new WindowPoint(40, 50), result.State.Windows.SearchLocation);
+        Assert.Null(result.State.Windows.SearchSize);
+        Assert.Single(result.Issues);
     }
 
     private JsonSessionStore CreateStore() => new(SessionPath, SessionLocationCodecs.CreateDefault());

@@ -18,6 +18,8 @@ using VuknamP.Playback.Player;
 using VuknamP.Playback.Selection;
 using VuknamP.Playback.Session;
 using VuknamP.Playback.Settings;
+using VuknamP.Sources.FileSearch;
+using VuknamP.Sources.FileSearch.Everything;
 using VuknamP.Sources.Importing;
 using VuknamP.Sources.Metadata;
 using VuknamP.Sources.Processes;
@@ -121,7 +123,8 @@ internal static partial class Program
         InstanceMessageServer instanceServer,
         Action onRunning)
     {
-        var catalog = new SettingsCatalog([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
+        var catalog = new SettingsCatalog(
+            [.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]);
         var settings = new SettingsService(
             catalog,
             new JsonSettingsStore(paths.SettingsFile, catalog, logging.CreateLogger<JsonSettingsStore>()),
@@ -246,10 +249,19 @@ internal static partial class Program
             new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode, youTubeCache, logging.CreateLogger<YouTubeTrackImporter>()),
         ]);
 
+        // Pretraga fajlova (prozor "Search", Ctrl+F): Everything kad radi, inače sopstveni indeks diskova, koji postoji
+        // samo dok je prozor otvoren (i malo posle) i čuva se u fajl za sledeće otvaranje.
+        var everything = new EverythingClient();
+        var localSearch = new LocalFileSearch(
+            new LocalFileSearchOptions { IndexFile = paths.SearchIndexFile },
+            TimeProvider.System,
+            logging.CreateLogger<LocalFileSearch>());
+        var fileSearch = new FileSearchService(everything, localSearch, settings.GetUseEverything, TimeProvider.System, logging.CreateLogger<FileSearchService>());
+
         using var skin = new DefaultSkin();
         try
         {
-            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube);
+            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch);
             using (mainForm)
             {
                 // Windows medijske kontrole: medijski tasteri i slušalice rade i kad prozor nije u fokusu, a naslov se
@@ -284,6 +296,8 @@ internal static partial class Program
             SystemEvents.SessionEnding -= OnSessionEnding;
             youTube.SignInRequired -= OnSignInRequired;
             settings.Changed -= OnSettingsChanged;
+            ShutdownStep(logger, nameof(localSearch), localSearch.Dispose);
+            ShutdownStep(logger, nameof(everything), everything.Dispose);
             ShutdownStep(logger, nameof(metadata), () => metadata.DisposeAsync().AsTask().GetAwaiter().GetResult());
             ShutdownStep(logger, nameof(player), () => player.DisposeAsync().AsTask().GetAwaiter().GetResult());
 

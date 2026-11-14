@@ -608,6 +608,8 @@ internal sealed class PlaylistForm : Form
     {
         var addUrl = new ToolStripMenuItem(WithKey("Add URL…", ShortcutAction.AddUrl));
         addUrl.Click += (_, _) => _adder.AddUrl(this);
+        var searchFiles = new ToolStripMenuItem(WithKey("Search files…", ShortcutAction.ShowSearch));
+        searchFiles.Click += (_, _) => _forward(ShortcutAction.ShowSearch);
         var newPlaylist = new ToolStripMenuItem("New playlist");
         newPlaylist.Click += (_, _) => NewPlaylist();
         var rename = new ToolStripMenuItem("Rename…");
@@ -629,7 +631,7 @@ internal sealed class PlaylistForm : Form
 
         _listMenu.Items.AddRange(
         [
-            addUrl, new ToolStripSeparator(), newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
+            addUrl, searchFiles, new ToolStripSeparator(), newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
             new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(), _showQueueItem, preferences, shortcuts,
         ]);
         _listMenu.Opening += (_, _) =>

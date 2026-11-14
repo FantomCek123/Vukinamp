@@ -16,4 +16,9 @@ internal sealed record WindowsDocument
     public PointDocument? Preferences { get; init; }
 
     public PointDocument? Transition { get; init; }
+
+    /// <summary>Prozor pretrage fajlova (od koraka 31; nedostaje u starijem fajlu).</summary>
+    public PointDocument? Search { get; init; }
+
+    public SizeDocument? SearchSize { get; init; }
 }

@@ -162,7 +162,7 @@ public sealed class SettingEditorsTests
         Assert.Equal("hello", readOnly.Control.Text);
     }
 
-    private static IEnumerable<ISettingDefinition> AllDefinitions() => PlaybackSettings.All.Concat(AudioSettings.All).Concat(YouTubeSettings.All).Concat(UiSettings.All);
+    private static IEnumerable<ISettingDefinition> AllDefinitions() => PlaybackSettings.All.Concat(AudioSettings.All).Concat(YouTubeSettings.All).Concat(SearchSettings.All).Concat(UiSettings.All);
 
     // Vrsta za koju dijalog nema editor.
     private sealed class TextSetting : SettingDefinition<string>

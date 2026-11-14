@@ -24,6 +24,12 @@ public interface IAppPaths
     string LoudnessCacheFile { get; }
 
     /// <summary>
+    /// Sačuvan indeks fajlova za pretragu (<c>search-index.bin</c>), kad Everything ne radi: pri otvaranju prozora
+    /// "Search" rezultati su odmah tu, a indeks se u pozadini osveži.
+    /// </summary>
+    string SearchIndexFile { get; }
+
+    /// <summary>
     /// M3U fajlovi otvorenih plejlisti (<c>playlists</c>): program u njima čuva pesme plejlisti između pokretanja,
     /// a sesija pamti koji fajl pripada kojoj plejlisti.
     /// </summary>

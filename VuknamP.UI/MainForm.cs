@@ -8,12 +8,14 @@ using VuknamP.Core.Importing;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Session;
+using VuknamP.Sources.FileSearch;
 using VuknamP.Sources.Metadata;
 using VuknamP.UI.Errors;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
 using VuknamP.Playback.Sleep;
 using VuknamP.UI.Preferences;
+using VuknamP.UI.SearchWindow;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Shell;
 using VuknamP.UI.Shortcuts;
@@ -118,6 +120,7 @@ internal sealed class MainForm : Form
     private readonly PlaylistForm _playlistForm;
     private readonly PreferencesForm _preferencesForm;
     private readonly TransitionForm _transitionForm;
+    private readonly SearchForm _searchForm;
     private readonly HoverToolTip _toolTip;
     private readonly Bitmap _measureBitmap = new(1, 1);
     private readonly Graphics _measureGraphics;
@@ -157,6 +160,7 @@ internal sealed class MainForm : Form
     /// <param name="windows">Zapamćen raspored prozora (npr. otvoren prozor plejliste).</param>
     /// <param name="downloadStatus">Stanje skidanja YouTube pesama (natpis dok se pesma skida, oznake u plejlisti).</param>
     /// <param name="prefetcher">Skida YouTube pesmu stavljenu na vrh queue-a unapred, dok nešto drugo svira.</param>
+    /// <param name="search">Pretraga fajlova za prozor "Search" (Everything ili sopstveni indeks).</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
@@ -165,7 +169,8 @@ internal sealed class MainForm : Form
         TrackMetadataLoader metadata,
         WindowLayout windows,
         IMediaDownloadStatus downloadStatus,
-        IMediaPrefetcher prefetcher)
+        IMediaPrefetcher prefetcher,
+        IFileSearchProvider search)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -175,6 +180,7 @@ internal sealed class MainForm : Form
         ArgumentNullException.ThrowIfNull(windows);
         ArgumentNullException.ThrowIfNull(downloadStatus);
         ArgumentNullException.ThrowIfNull(prefetcher);
+        ArgumentNullException.ThrowIfNull(search);
 
         _downloadStatus = downloadStatus;
 
@@ -205,6 +211,12 @@ internal sealed class MainForm : Form
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings);
         _transitionForm = new TransitionForm(player, settings);
+
+        // Pronađeni fajlovi idu istim putem kao prevučeni: u izabranu plejlistu (i odmah svira), ili u queue.
+        _searchForm = new SearchForm(search, settings, new SearchActions(
+            _adder.PlayPaths,
+            (owner, paths) => _adder.AddPaths(owner, paths, playlistId: null, insertIndex: null),
+            _adder.EnqueuePaths));
         ApplyZoom();
         RestoreWindows(windows);
 
@@ -213,11 +225,15 @@ internal sealed class MainForm : Form
         _playlistForm.SizeChanged += (_, _) => UpdateWindowLayout();
         _preferencesForm.LocationChanged += (_, _) => UpdateWindowLayout();
         _transitionForm.LocationChanged += (_, _) => UpdateWindowLayout();
+        _searchForm.LocationChanged += (_, _) => UpdateWindowLayout();
+        _searchForm.SizeChanged += (_, _) => UpdateWindowLayout();
 
         var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
         add.Click += (_, _) => _adder.Add(this);
         var addUrl = new ToolStripMenuItem(WithKey("Add URL…", ShortcutAction.AddUrl));
         addUrl.Click += (_, _) => _adder.AddUrl(this);
+        var searchFiles = new ToolStripMenuItem(WithKey("Search files…", ShortcutAction.ShowSearch));
+        searchFiles.Click += (_, _) => ShowSearch();
         var clear = new ToolStripMenuItem("Clear all");
         clear.Click += (_, _) => _player.ClearAll();
         _playlistItem = new ToolStripMenuItem(WithKey("Playlist editor", ShortcutAction.TogglePlaylistEditor));
@@ -241,7 +257,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, clear, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
+            add, addUrl, searchFiles, clear, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
             new ToolStripSeparator(), exit,
         ]);
@@ -372,6 +388,9 @@ internal sealed class MainForm : Form
             case ShortcutAction.ToggleAlwaysOnTop:
                 ToggleAlwaysOnTop();
                 return true;
+            case ShortcutAction.ShowSearch:
+                ShowSearch();
+                return true;
             default:
                 return false;
         }
@@ -419,6 +438,7 @@ internal sealed class MainForm : Form
             _playlistForm.Dispose();
             _preferencesForm.Dispose();
             _transitionForm.Dispose();
+            _searchForm.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }
@@ -798,6 +818,16 @@ internal sealed class MainForm : Form
         {
             _transitionForm.RestoreLocation(WindowRestore.Fit(ToPoint(transition), _transitionForm.Size));
         }
+
+        if (windows.SearchSize is { } searchSize)
+        {
+            _searchForm.RestoreLayout(location: null, new Size(searchSize.Width, searchSize.Height));
+        }
+
+        if (windows.SearchLocation is { } search)
+        {
+            _searchForm.RestoreLayout(WindowRestore.Fit(ToPoint(search), _searchForm.Size), size: null);
+        }
     }
 
     // Novi raspored za sesiju iz stanja prozora. Minimizovanje i zatvaranje glavnog prozora sakrivaju i ostale (i
@@ -812,8 +842,13 @@ internal sealed class MainForm : Form
 
         var layout = _windowLayout;
         var playlistLocation = _playlistForm.SavedLocation;
+        var search = _searchForm.SavedBounds;
         _windowLayout = layout with
         {
+            SearchLocation = search is { } searchBounds ? ToWindowPoint(searchBounds.Location) : layout.SearchLocation,
+            SearchSize = search is { } searchArea && WindowSize.IsValid(searchArea.Width, searchArea.Height)
+                ? new WindowSize(searchArea.Width, searchArea.Height)
+                : layout.SearchSize,
             PlaylistVisible = _playlistForm.Visible,
             DoubleSize = _isDoubleSize,
             MainLocation = ToWindowPoint(Location),
@@ -850,6 +885,17 @@ internal sealed class MainForm : Form
     private void ShowPreferences() => _preferencesForm.Open(this);
 
     private void ShowTransition() => _transitionForm.Open(this);
+
+    // Prozor pretrage pripada glavnom (iznad njega je, minimizuje se i ostaje na vrhu sa njim).
+    private void ShowSearch()
+    {
+        if (!Visible || WindowState == FormWindowState.Minimized)
+        {
+            BringToForeground();
+        }
+
+        _searchForm.Open(this);
+    }
 
     private void ShowMenu(Point screen)
     {

@@ -11,7 +11,7 @@ namespace VuknamP.Tests.UI.Preferences;
 
 public sealed class PreferencesPagesTests
 {
-    private static readonly SettingsCatalog Catalog = new([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. UiSettings.All]);
+    private static readonly SettingsCatalog Catalog = new([.. PlaybackSettings.All, .. AudioSettings.All, .. YouTubeSettings.All, .. SearchSettings.All, .. UiSettings.All]);
 
     [Fact]
     public void Pages_FollowGroupOrder_ThenShortcuts()

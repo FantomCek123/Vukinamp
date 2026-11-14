@@ -129,10 +129,15 @@ internal sealed class SessionDocumentMapper
         DoubleSize = windows.DoubleSize,
         Main = FormatPoint(windows.MainLocation),
         Playlist = FormatPoint(windows.PlaylistLocation),
-        PlaylistSize = windows.PlaylistSize is { } size ? new SizeDocument { Width = size.Width, Height = size.Height } : null,
+        PlaylistSize = FormatSize(windows.PlaylistSize),
         Preferences = FormatPoint(windows.PreferencesLocation),
         Transition = FormatPoint(windows.TransitionLocation),
+        Search = FormatPoint(windows.SearchLocation),
+        SearchSize = FormatSize(windows.SearchSize),
     };
+
+    private static SizeDocument? FormatSize(WindowSize? size) =>
+        size is null ? null : new SizeDocument { Width = size.Width, Height = size.Height };
 
     private static PointDocument? FormatPoint(WindowPoint? point) =>
         point is null ? null : new PointDocument { X = point.X, Y = point.Y };
@@ -145,29 +150,34 @@ internal sealed class SessionDocumentMapper
             return WindowLayout.Default;
         }
 
-        WindowSize? playlistSize = null;
-        if (document.PlaylistSize is { } size)
-        {
-            if (WindowSize.IsValid(size.Width, size.Height))
-            {
-                playlistSize = new WindowSize(size.Width, size.Height);
-            }
-            else
-            {
-                issues.Add($"Neispravna veličina prozora plejliste ({size.Width}×{size.Height}); koristi se podrazumevana.");
-            }
-        }
-
         return new WindowLayout
         {
             PlaylistVisible = document.PlaylistVisible,
             DoubleSize = document.DoubleSize ?? WindowLayout.Default.DoubleSize,
             MainLocation = ParsePoint(document.Main, "glavni prozor", issues),
             PlaylistLocation = ParsePoint(document.Playlist, "prozor plejliste", issues),
-            PlaylistSize = playlistSize,
+            PlaylistSize = ParseSize(document.PlaylistSize, "prozora plejliste", issues),
             PreferencesLocation = ParsePoint(document.Preferences, "Preferences", issues),
             TransitionLocation = ParsePoint(document.Transition, "Transition properties", issues),
+            SearchLocation = ParsePoint(document.Search, "pretraga fajlova", issues),
+            SearchSize = ParseSize(document.SearchSize, "prozora pretrage", issues),
         };
+    }
+
+    private static WindowSize? ParseSize(SizeDocument? document, string what, ICollection<string> issues)
+    {
+        if (document is null)
+        {
+            return null;
+        }
+
+        if (WindowSize.IsValid(document.Width, document.Height))
+        {
+            return new WindowSize(document.Width, document.Height);
+        }
+
+        issues.Add($"Neispravna veličina {what} ({document.Width}×{document.Height}); koristi se podrazumevana.");
+        return null;
     }
 
     private static WindowPoint? ParsePoint(PointDocument? document, string what, ICollection<string> issues)
