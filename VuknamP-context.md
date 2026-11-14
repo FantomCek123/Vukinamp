@@ -160,7 +160,8 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - **pretraga (korak 31):** koristi Everything kad radi, prekidači iz menija "Search";
   - **plejer:** korak premotavanja, nastavi poziciju u poslednjoj pesmi pri pokretanju, interval čuvanja sesije;
   - **Windows:** zatvaranje prozora ide u tray, uvek na vrhu, spreči spavanje računara dok svira, povezivanje tipova fajlova;
-  - **ostalo:** prioritet procesa, ponašanje na start (oba u koraku 32), izgled prozora (kasnije, uz skinove).
+  - **ostalo:** prioritet procesa, ponašanje na start (oba u koraku 32), izgled prozora (kasnije, uz skinove);
+  - **video (koraci 33–34):** prikazuj video, hardversko dekodovanje, kašnjenje zvuka i korak, prozor po veličini videa, odnos stranica, kontrole na celom ekranu, naziv pesme na početku i položaj, uvek na vrhu (vidi "Video" ispod).
 - Shuffle i Repeat su dugmad u glavnom prozoru i pamte se kao stanje.
 - Novo podešavanje je nova klasa definicije. UI ga prikazuje automatski.
 - **Implementacija** (`VuknamP.Core.Settings`, `VuknamP.Infrastructure.Settings`, `Paths` i `Files`; definicije u projektu funkcije):
@@ -227,7 +228,43 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 - Dugme "Sačuvaj log" izvozi dijagnostiku u jedan fajl.
 - Sve tri stavke su urađene u koraku 32 (vidi korak 32 u odeljku 6): `publish.ps1` pravi obično i prenosivo izdanje (ZIP), "Save log…" pravi ZIP sa logom, podešavanjima i opisom sistema.
 
-**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi odeljak 11), vizuelizacija, editovanje tagova, Last.fm. Video (slika iz MP4) je dodat u plan kao koraci 33–34 (zahtev korisnika posle koraka 18). Arhitektura ne sme da ih blokira.
+**Video (koraci 33–34; zahtevi korisnika posle koraka 32):**
+- **Poseban prozor za sliku.** Kad krene pesma sa slikom (MP4 i drugi formati koje Media Foundation čita), otvara se još jedan prozor, "Video", u kome ide snimak. Zvuk ide kroz isti lanac kao do sada (crossfade, normalizacija, glasnoća, Mute), a slika prati poziciju zvuka. Prozor ostaje otvoren između pesama. Za pesmu bez slike prikazuje tamnu pozadinu sa nazivom pesme. Zatvaranje ga sakriva do sledeće pesme sa slikom, ili dok ga korisnik ne otvori iz menija. YouTube pesme ostaju samo zvuk (keš ima samo zvuk; video sa YouTube-a je u odeljku 11).
+- **Ceo ekran.** Ulazi se dvoklikom na sliku, dugmetom u prozoru ili sa Alt+Enter, a izlazi tasterom Esc, istim dugmetom, dvoklikom ili sa Alt+Enter. Ceo ekran je na monitoru na kome je prozor.
+- **Kontrole preko slike na celom ekranu.** Kad se miš pomeri, dole se pojavi traka sa osnovnim komandama:
+  - Prev, Play/Pause, Stop, Next;
+  - traka pozicije sa premotavanjem, proteklo i ukupno vreme;
+  - glasnoća i naziv pesme;
+  - dugme za povratak u prozor ("window size").
+  Traka i kursor nestaju posle oko 3 s bez pomeranja miša. Traka ne nestaje dok je miš iznad nje ili dok se premotava.
+- **Naziv pesme na slici (OSD).** Kad krene pesma, naziv ("Izvođač - Naslov") se vidi nekoliko sekundi, gore ili dole (podešavanje), u prozoru i na celom ekranu. Isti natpis kratko javlja i promene: kašnjenje zvuka, odnos stranica, snimak slike.
+- **Kašnjenje zvuka (audio delay)** za usklađivanje slike i zvuka (obavezno, zahtev korisnika):
+  - menja se za zadat korak u milisekundama: dugmad, stavke menija i prečice za više, manje i nulu;
+  - korak je podešavanje: 10–500 ms, podrazumevano 50 ms;
+  - vrednost ide od −5000 do +5000 ms i **pamti se između pokretanja** (podešavanje, važi za sve video pesme).
+  Pozitivna vrednost znači da zvuk kasni za slikom. Zvuk ostaje glavni sat, pa se pomera vremenska osa slike, a ne zvuk; crossfade, tranzicija i premotavanje se ne menjaju.
+- **Meni prozora** (desni klik ili dugme, kao u Winampu):
+  - Fullscreen (Alt+Enter);
+  - Normal size, Half size, Double size (veličina prozora po veličini videa);
+  - Aspect ratio: Auto, 16:9, 4:3, Stretch;
+  - kašnjenje zvuka: +korak, −korak, Reset;
+  - Take snapshot (trenutna slika kao PNG u `Pictures\VuknamP`);
+  - Always on top;
+  - Video options… (otvara Preferences na strani "Video").
+  Dole je uska traka, kao u Winampu, sa dugmadima Fullscreen, 1×, 2× i menijem, i opisom snimka (format, rezolucija). Prečice se biraju u koraku tako da se ne sudaraju sa postojećim i vide se u spisku prečica (bez tastera J, koji je korisnik izbacio).
+- **Podešavanja, nova strana "Video".** Uzeto je samo ono što ima smisla za ovaj plejer (iz VLC-ovih strana Interface, Audio, Video i Subtitles/OSD i Winampovog video menija):
+  - prikazuj video: automatski kad pesma ima sliku, ili nikad (tada samo zvuk);
+  - hardversko dekodovanje (uključeno; isključuje se kad drajver pravi probleme);
+  - prozor po veličini videa kad krene nova pesma (isključeno);
+  - odnos stranica (Auto);
+  - kontrole na celom ekranu (uključeno);
+  - naziv pesme na početku (uključeno) i položaj (dole);
+  - kašnjenje zvuka i korak kašnjenja;
+  - uvek na vrhu.
+  Izostavljeno: deinterlacing (muzički MP4 je progresivan), izbor video izlaza, ukrasi prozora, titlovi, audio i video trake, vertikalno okretanje, prefiks i format snimka. Titlovi su u odeljku 11.
+- **Šta se pamti.** Položaj i veličina video prozora i da li je otvoren idu u sesiju, kao ostali prozori. Ceo ekran se ne pamti: program uvek kreće u prozoru. Kašnjenje zvuka i ostalo sa strane "Video" su podešavanja.
+
+**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi odeljak 11), vizuelizacija, editovanje tagova, Last.fm. Video (slika iz MP4) je dodat u plan kao koraci 33–34 (zahtev korisnika posle koraka 18; detaljni zahtevi posle koraka 32 su u "Video" iznad). Arhitektura ne sme da ih blokira.
 
 ## 3. Izgled
 - **Klasičan Winamp:** mali glavni prozor sa LCD prikazom, playlist prozor, dugmad Prev/Play/Pause/Stop/Next/Eject, Shuffle i Repeat, slajderi za glasnoću i balans.
@@ -720,8 +757,22 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 32. Distribucija: self-contained izdanje, prenosivi režim, dugme "Sačuvaj log". Urađeno (`publish.ps1`, "Save log…", "Open log folder", strana "Other"; vidi korak 32 u odeljku 6).
 
 **Faza 6: video (zahtev posle koraka 18)**
-33. Video iz MP4: dekodovanje slike preko Media Foundation (hardversko dekodovanje gde postoji), sinhronizacija po poziciji zvuka (zvuk ostaje glavni sat, pa crossfade, normalizacija i seek rade kao do sada), prikaz okvira u video prozoru. Testovi sinhronizacije na sintetičkom videu.
-34. Video prozor: lepi se uz ostale prozore, menja veličinu, ceo ekran (dvoklik, Esc), pri crossfade-u se slika pretapa; podešavanja (prikazuj video, uvek na vrhu). Posle ovoga se ponovi izdanje iz koraka 32.
+33. Video iz MP4 (zahtevi u odeljku 2, "Video"):
+    - dekodovanje slike preko Media Foundation (hardversko gde postoji, podešavanje);
+    - sinhronizacija po poziciji zvuka: zvuk ostaje glavni sat, pa crossfade, normalizacija i seek rade kao do sada, a kašnjenje izlaza zvuka se uračunava;
+    - **kašnjenje zvuka** (korak u ms, pamti se) kao pomeranje vremenske ose slike;
+    - osnovni video prozor koji se sam otvara kad krene pesma sa slikom i prikazuje okvire;
+    - prva podešavanja strane "Video": prikazuj video, hardversko dekodovanje, kašnjenje zvuka i korak.
+    Testovi sinhronizacije i kašnjenja na sintetičkom videu.
+34. Video prozor do kraja (zahtevi u odeljku 2, "Video"):
+    - lepi se uz ostale prozore i menja veličinu (Normal, Half i Double size, odnos stranica);
+    - ceo ekran: dvoklik, dugme ili Alt+Enter, izlaz na Esc;
+    - kontrole i traka pozicije na celom ekranu, koje se pojave kad se pomeri miš, sa dugmetom za povratak u prozor;
+    - naziv pesme na slici kad krene pesma (OSD);
+    - meni prozora, snimak slike, uvek na vrhu, ostatak strane "Video";
+    - pri crossfade-u se slika pretapa;
+    - položaj, veličina i otvoren prozor u sesiji.
+    Posle ovoga se ponovi izdanje iz koraka 32 (verzija 1.0).
 
 ## 11. Kasnije (nije blokirajuće)
 - Odsecanje enkoderskog delay-a za pravi gapless.
@@ -730,6 +781,11 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Ručno zadate ključne tačke krive tranzicije (povlačenjem u grafikonu).
 - Klasični Winamp skinovi (`.wsz`, ZIP sa BMP slikama: `main.bmp`, `cbuttons.bmp`, `numbers.bmp`, `text.bmp`, `posbar.bmp`, `volume.bmp`, `pledit.bmp`, `pledit.txt`, `region.txt`...), posle koraka 32. Procena: 2–3 koraka (učitavanje i zamena za fajlove koji nedostaju, crtanje iz sličica po poznatim koordinatama, bitmap font, plejlista po skinu, nepravougaoni prozori). Naše funkcije koje Winamp nema (tranzicija, queue) crtaju se same, pa mogu da odudaraju od skina. Originalni Winamp skin se ne isporučuje (autorsko delo); korisnik učitava svoje skinove.
 - Jezik interfejsa, omot albuma, brzina reprodukcije, istorija slušanja.
+- Video (posle koraka 34):
+  - titlovi (`.srt` pored fajla i ugrađeni);
+  - izbor audio i video trake u fajlu sa više traka;
+  - video sa YouTube-a (skidanje slike uz zvuk; veći keš);
+  - deinterlacing.
 - Pretraga fajlova (posle koraka 31): praćenje promena na disku dok je prozor otvoren (FileSystemWatcher i ponovno čitanje samo izmenjenog foldera; sada se indeks čita ponovo kad prozor dođe u fokus), i Advanced Search / sopstveni filteri iz Everything-a, ako zatrebaju.
 
 ## 12. Otvorene stavke
