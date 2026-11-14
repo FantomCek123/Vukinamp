@@ -21,14 +21,14 @@ public sealed class SearchSettingsTests
     }
 
     [Fact]
-    public void Defaults_AudioFilter_EverythingAllowed_AllSwitchesOff()
+    public void Defaults_EverythingFilter_EverythingAllowed_AllSwitchesOff()
     {
-        Assert.Equal(FileSearchFilter.Audio, SearchDefaultFilterSetting.Instance.DefaultValue);
+        Assert.Equal(FileSearchFilter.Everything, SearchDefaultFilterSetting.Instance.DefaultValue);
         Assert.True(SearchUseEverythingSetting.Instance.DefaultValue);
 
         using var settings = CreateSettings();
         Assert.Equal(default, settings.Service.GetFileSearchOptions());
-        Assert.Equal(FileSearchFilter.Audio, settings.Service.GetDefaultSearchFilter());
+        Assert.Equal(FileSearchFilter.Everything, settings.Service.GetDefaultSearchFilter());
         Assert.True(settings.Service.GetUseEverything());
     }
 

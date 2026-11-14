@@ -32,7 +32,7 @@ internal sealed class PlaylistForm : Form
     private const string NoMatchesText = "No tracks match the filter. Esc clears it.";
     private const string FilterPlaceholder = "Filter by title or artist";
     private const int FilterTextInset = 2;
-    private const string EmptyQueueText = "Queue is empty. Select tracks and press Q.";
+    private const string EmptyQueueText = "Queue is empty";
     private const string DefaultPlaylistName = "Playlist";
     private const string RenameTitle = "Rename playlist";
     private const string RenameLabel = "Playlist name:";
@@ -525,7 +525,8 @@ internal sealed class PlaylistForm : Form
                 return true;
             }
 
-            if ((keyData & (Keys.Control | Keys.Alt)) == 0)
+            // I Ctrl+Z u polju vraća tekst, ne plejlistu.
+            if ((keyData & (Keys.Control | Keys.Alt)) == 0 || keyData == (Keys.Control | Keys.Z))
             {
                 return base.ProcessCmdKey(ref msg, keyData);
             }
@@ -741,6 +742,8 @@ internal sealed class PlaylistForm : Form
         var sort = new ToolStripMenuItem("Sort");
         sort.DropDownItems.AddRange(CreateSortItems());
         _sortMenu.Items.AddRange(CreateSortItems());
+        var undo = new ToolStripMenuItem(WithKey("Undo", ShortcutAction.Undo));
+        undo.Click += (_, _) => _forward(ShortcutAction.Undo);
         var filterItem = new ToolStripMenuItem("Filter…");
         filterItem.Click += (_, _) =>
         {
@@ -755,7 +758,7 @@ internal sealed class PlaylistForm : Form
 
         _listMenu.Items.AddRange(
         [
-            addUrl, searchFiles, new ToolStripSeparator(), newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
+            addUrl, searchFiles, undo, new ToolStripSeparator(), newPlaylist, rename, _removePlaylistItem, new ToolStripSeparator(), _moveLeftItem, _moveRightItem,
             new ToolStripSeparator(), sort, filterItem, new ToolStripSeparator(), load, save, clear, new ToolStripSeparator(),
             _showQueueItem, preferences, shortcuts,
         ]);
@@ -766,6 +769,7 @@ internal sealed class PlaylistForm : Form
             _moveLeftItem.Enabled = index > 0;
             _moveRightItem.Enabled = index >= 0 && index < _playlists.Count - 1;
             _showQueueItem.Checked = _showQueue;
+            undo.Enabled = _player.Snapshot.CanUndo;
         };
 
         // Stavka može da bude samo u jednom meniju, pa kartica ima svoj skup sa istim ponašanjem.

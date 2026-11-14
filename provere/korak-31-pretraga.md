@@ -14,8 +14,8 @@ Log: u Explorerovu traku za adresu upiši `%LOCALAPPDATA%\VuknamP\logs`, pa otvo
 
 1. Proveri da Everything radi (narandžasta lupa u tray-u).
 2. Pokreni VuknamP i pritisni **Ctrl+F**.
-3. **Očekivano:** prozor "VuknamP Search": gore samo meni **Search**, ispod polje za pretragu, lista sa kolonama **Name, Path, Size, Date Modified**, dole "N objects", a desno u statusnoj traci **Audio**. Lista odmah prikazuje sve audio fajlove na računaru (isti broj kao Everything sa filterom Audio).
-4. Otvori meni **Search**: Match Case, Match Whole Word, Match Path, Match Diacritics, Enable Regex, pa filteri Everything … Video; **Audio** je štikliran.
+3. **Očekivano:** prozor "VuknamP Search": gore samo meni **Search**, ispod polje za pretragu, lista sa kolonama **Name, Path, Size, Date Modified**, dole "N objects". Lista odmah prikazuje sve fajlove i foldere na računaru (isti broj kao Everything bez filtera).
+4. Otvori meni **Search**: Match Case, Match Whole Word, Match Path, Match Diacritics, Enable Regex, pa filteri Everything … Video; **Everything** je štikliran. Izaberi **Audio**: desno u statusnoj traci piše "Audio" i vide se samo audio fajlovi.
 
 ## 2. Pretraga dok se kuca
 

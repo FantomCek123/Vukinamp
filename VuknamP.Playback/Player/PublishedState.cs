@@ -33,6 +33,9 @@ internal sealed record PublishedState
 
     public bool Muted { get; init; }
 
+    /// <summary>Da li postoji izmena plejlisti ili queue-a koja može da se vrati (Ctrl+Z).</summary>
+    public bool CanUndo { get; init; }
+
     /// <summary>Uključen sleep timer; null kad nije uključen.</summary>
     public SleepTimerRequest? Sleep { get; init; }
 

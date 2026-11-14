@@ -440,18 +440,10 @@ public sealed class TrackListView : Control
             return;
         }
 
-        // Pri vučenju iznad ili ispod liste, lista se pomera red po red.
+        // Lista se dok se vuče ne pomera sama (odluka korisnika: smetalo je kad miš pređe preko ili ispod liste);
+        // pomera se točkićem.
         var y = ToSkinPoint(e.Location).Y - PlaylistWindowLayout.FrameThickness;
-        if (y < 0)
-        {
-            _viewport.ScrollBy(-1);
-        }
-        else if (y >= _viewport.ViewportHeight)
-        {
-            _viewport.ScrollBy(1);
-        }
-
-        _dropIndex = _viewport.InsertIndexAt(y);
+        _dropIndex = _viewport.InsertIndexAt(Math.Clamp(y, 0, Math.Max(0, _viewport.ViewportHeight - 1)));
         Invalidate();
     }
 
@@ -674,15 +666,6 @@ public sealed class TrackListView : Control
 
         drgevent.Effect = DragDropEffects.Copy;
         var y = ToSkinPoint(PointToClient(new Point(drgevent.X, drgevent.Y))).Y - PlaylistWindowLayout.FrameThickness;
-        if (y < PlaylistWindowLayout.RowHeight / 2)
-        {
-            _viewport.ScrollBy(-1);
-        }
-        else if (y >= _viewport.ViewportHeight - (PlaylistWindowLayout.RowHeight / 2))
-        {
-            _viewport.ScrollBy(1);
-        }
-
         var dropIndex = _viewport.InsertIndexAt(y);
         if (!_isFileDragOver || dropIndex != _dropIndex)
         {

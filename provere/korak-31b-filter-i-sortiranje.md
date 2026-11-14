@@ -36,6 +36,17 @@ Prozor plejliste: dugme **PL** u glavnom prozoru (ili Alt+E). Dugme za sortiranj
 4. Prevuci pesmu iz queue-a nazad u plejlistu (na neko mesto u listi).
 5. **Očekivano:** pesma izlazi iz queue-a; ako nije bila u plejlisti, dodaje se na to mesto (ako jeste, premešta se tamo).
 6. Uključi filter i prevuci pesmu iz filtrirane liste u queue: radi i tada.
+7. Dok vučeš preko liste ili ispod nje, lista se ne pomera sama (pomeraš je točkićem).
+8. Prazan queue piše samo "Queue is empty".
+
+## 4. Ctrl+Z (vraćanje izmena)
+
+1. Ukloni pesmu iz plejliste (Delete), pa dodaj neku u queue, pa sortiraj plejlistu.
+2. Pritisni **Ctrl+Z** tri puta (u glavnom prozoru ili u plejlisti), sa malim razmakom.
+3. **Očekivano:** prvo se vraća redosled pre sortiranja, pa queue bez dodate pesme, pa uklonjena pesma; natpis kaže "Undo: last playlist change undone". Kad nema više šta da se vrati: "Nothing to undo".
+4. Ubaci više pesama u queue odjednom (izaberi više pa Q): jedan Ctrl+Z ih sve vraća.
+5. "Clear all" iz menija, pa Ctrl+Z: plejliste i queue se vraćaju.
+6. Ctrl+Z ne vraća glasnoću, pesmu koja svira ni ostala podešavanja; posle ponovnog pokretanja programa istorija je prazna.
 
 ---
 

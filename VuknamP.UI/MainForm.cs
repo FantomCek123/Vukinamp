@@ -91,6 +91,8 @@ internal sealed class MainForm : Form
     private const string PlayText = "Play";
     private const string PauseText = "Pause";
     private const string SleepTimerEndedText = "Sleep timer ended";
+    private const string UndoneText = "Undo: last playlist change undone";
+    private const string NothingToUndoText = "Nothing to undo";
     private const string SignInRequiredText =
         "YouTube is asking to confirm that you are not a bot, so YouTube tracks cannot be played right now. "
         + "This usually passes on its own: wait a while (or change the network), then try again.";
@@ -106,6 +108,7 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _playlistItem;
     private readonly ToolStripMenuItem _alwaysOnTopItem;
     private readonly ToolStripMenuItem _muteItem;
+    private readonly ToolStripMenuItem _undoItem;
     private readonly ContextMenuStrip _trayMenu;
     private readonly ToolStripMenuItem _trayPlayPauseItem;
     private readonly ToolStripMenuItem _trayMuteItem;
@@ -236,6 +239,8 @@ internal sealed class MainForm : Form
         searchFiles.Click += (_, _) => ShowSearch();
         var clear = new ToolStripMenuItem("Clear all");
         clear.Click += (_, _) => _player.ClearAll();
+        _undoItem = new ToolStripMenuItem(WithKey("Undo", ShortcutAction.Undo));
+        _undoItem.Click += (_, _) => Undo();
         _playlistItem = new ToolStripMenuItem(WithKey("Playlist editor", ShortcutAction.TogglePlaylistEditor));
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
         _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
@@ -257,7 +262,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, searchFiles, clear, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
+            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
             new ToolStripSeparator(), exit,
         ]);
@@ -390,6 +395,9 @@ internal sealed class MainForm : Form
                 return true;
             case ShortcutAction.ShowSearch:
                 ShowSearch();
+                return true;
+            case ShortcutAction.Undo:
+                Undo();
                 return true;
             default:
                 return false;
@@ -886,6 +894,20 @@ internal sealed class MainForm : Form
 
     private void ShowTransition() => _transitionForm.Open(this);
 
+    // Ctrl+Z: vraća poslednju izmenu plejlisti ili queue-a; natpis javlja da je vraćeno.
+    private void Undo()
+    {
+        if (_player.Snapshot.CanUndo)
+        {
+            _player.Undo();
+            ShowNotice(UndoneText);
+        }
+        else
+        {
+            ShowNotice(NothingToUndoText);
+        }
+    }
+
     // Prozor pretrage pripada glavnom (iznad njega je, minimizuje se i ostaje na vrhu sa njim).
     private void ShowSearch()
     {
@@ -903,6 +925,7 @@ internal sealed class MainForm : Form
         _playlistItem.Checked = _playlistForm.Visible;
         _alwaysOnTopItem.Checked = TopMost;
         _muteItem.Checked = _player.Snapshot.IsMuted;
+        _undoItem.Enabled = _player.Snapshot.CanUndo;
         _menu.Show(screen);
     }
 

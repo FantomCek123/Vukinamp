@@ -40,6 +40,9 @@ public sealed record PlayerSnapshot
     /// <summary>Zvuk je utišan (Mute); <see cref="Volume"/> je glasnoća koja se vraća.</summary>
     public bool IsMuted { get; init; }
 
+    /// <summary>Da li postoji izmena plejlisti ili queue-a koju Ctrl+Z može da vrati.</summary>
+    public bool CanUndo { get; init; }
+
     /// <summary>Uključen sleep timer; null kad nije uključen.</summary>
     public SleepTimerSnapshot? SleepTimer { get; init; }
 

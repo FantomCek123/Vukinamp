@@ -18,7 +18,7 @@ public sealed class SearchFormTests
     private const string Folder = @"C:\Muzika";
 
     [Fact]
-    public void Open_StartsWithAudioFilter_AndShowsCount()
+    public void Open_StartsWithEverythingFilter_AndShowsCount()
     {
         RunOnSta(() =>
         {
@@ -26,9 +26,9 @@ public sealed class SearchFormTests
             scope.Open();
 
             var query = scope.Provider.Queries[^1];
-            Assert.Equal(FileSearchFilter.Audio, query.Filter);
+            Assert.Equal(FileSearchFilter.Everything, query.Filter);
             Assert.Equal(string.Empty, query.Text);
-            Assert.Equal(FileSearchFilter.Audio, scope.Form.Filter);
+            Assert.Equal(FileSearchFilter.Everything, scope.Form.Filter);
             Assert.Equal(3, scope.Form.ResultCount);
             Assert.Equal("3 objects", scope.Form.StatusText);
             Assert.Equal(1, scope.Provider.Activations);
@@ -42,10 +42,10 @@ public sealed class SearchFormTests
         RunOnSta(() =>
         {
             using var scope = new Scope(Items("a.mp3"));
-            scope.Settings.Set(SearchDefaultFilterSetting.Instance, FileSearchFilter.Everything);
+            scope.Settings.Set(SearchDefaultFilterSetting.Instance, FileSearchFilter.Audio);
             scope.Open();
 
-            Assert.Equal(FileSearchFilter.Everything, scope.Provider.Queries[^1].Filter);
+            Assert.Equal(FileSearchFilter.Audio, scope.Provider.Queries[^1].Filter);
         });
     }
 
@@ -100,7 +100,7 @@ public sealed class SearchFormTests
                 ["Match Case", "Match Whole Word", "Match Path", "Match Diacritics", "Enable Regex",
                  "Everything", "Audio", "Compressed", "Document", "Executable", "Folder", "Picture", "Video"],
                 names);
-            Assert.True(scope.FindMenuItem("Audio").Checked);
+            Assert.True(scope.FindMenuItem("Everything").Checked);
         });
     }
 

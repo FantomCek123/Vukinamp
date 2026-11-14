@@ -116,6 +116,8 @@ internal sealed class RecordingPlayer : IPlayer
 
     public void SortPlaylist(PlaylistId playlistId, PlaylistSortOrder order) => Commands.Add(nameof(SortPlaylist) + " " + order);
 
+    public void Undo() => Commands.Add(nameof(Undo));
+
     public void AddPlaylist(Playlist playlist) => Commands.Add(nameof(AddPlaylist));
 
     public void RemovePlaylist(PlaylistId playlistId) => Commands.Add(nameof(RemovePlaylist));

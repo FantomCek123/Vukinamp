@@ -1359,6 +1359,85 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
+    public async Task Undo_RestoresPlaylistAndQueue_StepByStep()
+    {
+        var playlist = PlaylistOf("p", 4);
+        await using var fixture = new Fixture(playlist);
+        Assert.False(fixture.Controller.Snapshot.CanUndo);
+
+        fixture.Controller.RemoveTracks(playlist.Id, [playlist.Tracks[1].Id]);
+        await fixture.SettleAsync();
+        fixture.Time.Advance(TimeSpan.FromSeconds(1));
+        fixture.Controller.Enqueue(playlist.Tracks[3]);
+        await fixture.SettleAsync();
+        Assert.True(fixture.Controller.Snapshot.CanUndo);
+
+        fixture.Controller.Undo();
+        await fixture.SettleAsync();
+        Assert.Empty(fixture.Controller.Snapshot.Queue.Tracks);
+        Assert.Equal(["p1", "p3", "p4"], fixture.FirstPlaylist.Tracks.Select(Title));
+
+        fixture.Controller.Undo();
+        await fixture.SettleAsync();
+        Assert.Equal(["p1", "p2", "p3", "p4"], fixture.FirstPlaylist.Tracks.Select(Title));
+        Assert.False(fixture.Controller.Snapshot.CanUndo);
+
+        fixture.Controller.Undo();
+        await fixture.SettleAsync();
+        Assert.Equal(4, fixture.FirstPlaylist.Count);
+    }
+
+    [Fact]
+    public async Task Undo_QuickSuccessiveEdits_AreOneStep()
+    {
+        var playlist = PlaylistOf("p", 3);
+        await using var fixture = new Fixture(playlist);
+
+        foreach (var track in playlist.Tracks)
+        {
+            fixture.Controller.Enqueue(track);
+        }
+
+        fixture.Controller.SortPlaylist(playlist.Id, PlaylistSortOrder.Reverse);
+        await fixture.SettleAsync();
+
+        fixture.Controller.Undo();
+        await fixture.SettleAsync();
+
+        Assert.Empty(fixture.Controller.Snapshot.Queue.Tracks);
+        Assert.Equal(["p1", "p2", "p3"], fixture.FirstPlaylist.Tracks.Select(Title));
+        Assert.False(fixture.Controller.Snapshot.CanUndo);
+    }
+
+    [Fact]
+    public async Task Undo_ClearAll_BringsBackPlaylists_KeepsNewerMetadata()
+    {
+        var playlist = PlaylistOf("p", 2);
+        await using var fixture = new Fixture(playlist);
+        fixture.Controller.UpdateTracks([playlist.Tracks[0] with { Title = "Tagged" }]);
+        fixture.Controller.ClearAll();
+        await fixture.SettleAsync();
+        Assert.Equal(0, fixture.FirstPlaylist.Count);
+
+        fixture.Controller.Undo();
+        await fixture.SettleAsync();
+
+        Assert.Equal(["Tagged", "p2"], fixture.FirstPlaylist.Tracks.Select(Title));
+    }
+
+    [Fact]
+    public async Task MetadataAndPlayback_AreNotUndoSteps()
+    {
+        var playlist = PlaylistOf("p", 2);
+        await using var fixture = new Fixture(playlist);
+
+        fixture.Controller.UpdateTracks([playlist.Tracks[0] with { Title = "Tagged" }]);
+        await fixture.PlayAsync();
+
+        Assert.False(fixture.Controller.Snapshot.CanUndo);
+    }
+
+    [Fact]
     public async Task SortPlaylist_UnknownOrder_Throws()
     {
         var playlist = PlaylistOf("p", 2);

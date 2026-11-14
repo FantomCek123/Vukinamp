@@ -117,6 +117,13 @@ public interface IPlayer
     /// </summary>
     void SortPlaylist(PlaylistId playlistId, PlaylistSortOrder order);
 
+    /// <summary>
+    /// Ctrl+Z: plejliste i queue se vraćaju na stanje pre poslednje izmene (dodavanje, uklanjanje, premeštanje,
+    /// sortiranje, queue, plejliste, "Clear all"); pamti se nekoliko koraka (<see cref="EditUndoHistory"/>). Ono što
+    /// svira, istorija i ostalo stanje se ne vraćaju. Bez zapamćene izmene ne radi ništa.
+    /// </summary>
+    void Undo();
+
     /// <summary>Dodaje plejlistu (sa pesmama koje već ima) na kraj skupa, tj. na kraj redosleda tranzicije.</summary>
     void AddPlaylist(Playlist playlist);
 
