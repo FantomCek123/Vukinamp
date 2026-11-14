@@ -52,6 +52,11 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
     private readonly Dictionary<string, MeasureJob> _jobs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<MeasureJob> _queue = new();
 
+    // Merenje unapred (Prefetch): fajlovi koji se mere kad nema pravih zahteva, i prekid tekućeg takvog merenja.
+    private readonly Queue<string> _background = new();
+    private readonly HashSet<string> _backgroundSet = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _backgroundCancellation;
+
     private Thread? _worker;
     private bool _isDirty;
     private bool _isDisposed;
@@ -107,6 +112,69 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
             lock (_gate)
             {
                 return _jobs.Count;
+            }
+        }
+    }
+
+    /// <summary>Broj fajlova koji čekaju merenje unapred.</summary>
+    public int BackgroundCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _background.Count;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Meri se jedan po jedan, na istoj niti sniženog prioriteta, samo kad nema pravih zahteva; pravi zahtev prekida
+    /// tekuće merenje unapred (fajl se vraća u red). Keš se ne puni preko granice.
+    /// </remarks>
+    public void Prefetch(IReadOnlyList<string> filePaths)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+
+        lock (_gate)
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            var added = 0;
+            foreach (var filePath in filePaths)
+            {
+                if (_entries.Count + _background.Count >= _maxEntries)
+                {
+                    break;
+                }
+
+                string path;
+                try
+                {
+                    path = Path.GetFullPath(filePath);
+                }
+                catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    continue;
+                }
+
+                if (_entries.ContainsKey(path) || _jobs.ContainsKey(path) || !_backgroundSet.Add(path))
+                {
+                    continue;
+                }
+
+                _background.Enqueue(path);
+                added++;
+            }
+
+            if (added > 0)
+            {
+                _queued.Release(added);
+                EnsureWorker();
             }
         }
     }
@@ -222,6 +290,9 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
             jobs = [.. _jobs.Values, .. _queue];
             _jobs.Clear();
             _queue.Clear();
+            _background.Clear();
+            _backgroundSet.Clear();
+            _backgroundCancellation?.Cancel();
 
             foreach (var job in jobs)
             {
@@ -293,6 +364,9 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
                 _queue.Enqueue(existing);
                 _queued.Release();
                 EnsureWorker();
+
+                // Pesma koja treba sada ima prednost nad merenjem unapred.
+                _backgroundCancellation?.Cancel();
             }
 
             job = existing;
@@ -352,13 +426,16 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
         }
     }
 
+    // Semafor broji poslove u oba reda; pravi zahtevi idu pre merenja unapred.
     private void RunWorker()
     {
         while (true)
         {
             _queued.Wait();
 
-            MeasureJob job;
+            MeasureJob? job = null;
+            string? background = null;
+            CancellationTokenSource? cancellation = null;
             lock (_gate)
             {
                 if (_isDisposed)
@@ -366,15 +443,99 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
                     return;
                 }
 
-                job = _queue.Dequeue();
-                if (job.IsAbandoned)
+                if (_queue.Count > 0)
                 {
-                    job.Dispose();
+                    job = _queue.Dequeue();
+                    if (job.IsAbandoned)
+                    {
+                        job.Dispose();
+                        continue;
+                    }
+                }
+                else if (_background.Count > 0)
+                {
+                    background = _background.Dequeue();
+                    _backgroundSet.Remove(background);
+                    if (_jobs.ContainsKey(background))
+                    {
+                        continue;
+                    }
+
+                    cancellation = new CancellationTokenSource();
+                    _backgroundCancellation = cancellation;
+                }
+                else
+                {
                     continue;
                 }
             }
 
-            Measure(job);
+            if (job is not null)
+            {
+                Measure(job);
+            }
+            else
+            {
+                MeasureInBackground(background!, cancellation!);
+            }
+        }
+    }
+
+    // Merenje unapred: izmeren fajl ide u keš; prekinuto (stigao je pravi zahtev) se vraća na kraj reda.
+    private void MeasureInBackground(string path, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            if (!FileIdentity.TryRead(path, out var identity))
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                if (_isDisposed || (_entries.TryGetValue(path, out var entry) && entry.Identity == identity))
+                {
+                    return;
+                }
+            }
+
+            var loudness = _analyzer.Analyze(path, cancellation.Token);
+            lock (_gate)
+            {
+                if (!_isDisposed)
+                {
+                    Store(new LoudnessCacheEntry(path, identity, loudness, _timeProvider.GetUtcNow()));
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            lock (_gate)
+            {
+                if (!_isDisposed && _backgroundSet.Add(path))
+                {
+                    _background.Enqueue(path);
+                    _queued.Release();
+                }
+            }
+        }
+#pragma warning disable CA1031 // Fajl koji ne može da se izmeri unapred samo ostaje neizmeren; meri se ponovo kad zatreba.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogPrefetchFailed(_logger, path, exception);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_backgroundCancellation, cancellation))
+                {
+                    _backgroundCancellation = null;
+                }
+            }
+
+            cancellation.Dispose();
         }
     }
 
@@ -479,6 +640,9 @@ public sealed partial class LoudnessService : ILoudnessProvider, IAsyncDisposabl
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Glasnoća fajla '{Path}' ne može da se izmeri.")]
     private static partial void LogMeasureFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Glasnoća fajla '{Path}' ne može da se izmeri unapred.")]
+    private static partial void LogPrefetchFailed(ILogger logger, string path, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Podaci o fajlu '{Path}' ne mogu da se pročitaju; glasnoća se ne meri.")]
     private static partial void LogFileUnreadable(ILogger logger, string path, Exception exception);

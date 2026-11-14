@@ -68,6 +68,12 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     /// <summary>Koliko često kontroler proverava da li je vreme za učitavanje sledeće pesme.</summary>
     public static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>
+    /// Koliko neizmerena pesma najviše čeka merenje glasnoće pre početka (merenje pesme traje oko 0,5–1,5 s), da ne
+    /// krene preglasno; posle roka kreće sa 0 dB i ispravka stiže glatko.
+    /// </summary>
+    public static readonly TimeSpan LoudnessWaitTimeout = TimeSpan.FromSeconds(3);
+
     /// <summary>Koliko često se glasnoća spušta dok se zvuk utišava pred istek sleep timer-a.</summary>
     public static readonly TimeSpan SleepFadeStepInterval = TimeSpan.FromMilliseconds(50);
 
@@ -111,6 +117,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     // Plejlista otvorena u prozoru plejliste: posle kraja tranzicije iz nje dolazi sledeća pesma.
     private PlaylistId? _openPlaylistId;
+
+    // Plejliste čije su pesme poslate na merenje unapred (šalje se ponovo kad se promene).
+    private PlaylistSet? _prefetchedPlaylists;
 
     // Poslednja pesma sa poznatom glasnoćom (izmerena glasnoća i izložilac ispravke): sledeća se izjednačava sa njom.
     private LoudnessReference? _loudnessReference;
@@ -1175,6 +1184,14 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             // Merenje ide uporedo sa otvaranjem: glasnoća iz keša stiže odmah, a novo merenje traje dok pesma svira.
             loudness = MeasureLoudnessAsync(media, measurement.Token);
             engineTrack = await _engine.PrepareAsync(media, request.StartPosition, token).ConfigureAwait(false);
+
+            // Pesma ne sme da krene preglasno pa da se tek posle stiša (prijava korisnika posle koraka 34): neizmerena
+            // pesma kratko čeka merenje (obično ispod sekunde), pa ispravka važi od prvog uzorka. Posle roka kreće sa
+            // 0 dB, a rezultat stiže kao i ranije (glatka promena).
+            if (!loudness.IsCompleted && _settings.GetNormalizationOptions().IsEnabled)
+            {
+                await WaitForLoudnessAsync(loudness, engineTrack, token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -1201,6 +1218,24 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         if (!isKnown && await loudness.ConfigureAwait(false) is { } measured)
         {
             TryPost(LoudnessMeasuredCommand, () => OnLoudnessMeasured(measurement, engineTrack, measured));
+        }
+    }
+
+    // Čeka merenje najviše LoudnessWaitTimeout; prekid pripreme zatvara pripremljenu pesmu i prosleđuje se dalje.
+    private async Task WaitForLoudnessAsync(Task<TrackLoudness?> loudness, IEngineTrack engineTrack, CancellationToken token)
+    {
+        try
+        {
+            await loudness.WaitAsync(LoudnessWaitTimeout, _timeProvider, token).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Merenje traje duže od roka: pesma kreće, a ispravka stiže kad merenje završi.
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            engineTrack.Dispose();
+            throw;
         }
     }
 
@@ -1735,7 +1770,34 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private void Publish()
     {
         _published = BuildPublishedState();
+        PrefetchLoudness();
         Raise(() => StateChanged?.Invoke(this, EventArgs.Empty));
+    }
+
+    // Pesme iz plejlisti se mere unapred, u pozadini, da glasnoća bude poznata čim pesma krene (prijava korisnika posle
+    // koraka 34: glasna pesma je kretala glasno pa se stišavala). Šalje se samo kad se plejliste promene; otvorena
+    // plejlista ide prva. YouTube pesme se mere kad se skinu.
+    private void PrefetchLoudness()
+    {
+        if (_loudness is null || ReferenceEquals(_playlists, _prefetchedPlaylists))
+        {
+            return;
+        }
+
+        _prefetchedPlaylists = _playlists;
+        var ordered = Enumerable.Range(0, _playlists.Count)
+            .Select(index => _playlists[index])
+            .OrderBy(playlist => playlist.Id == _openPlaylistId ? 0 : 1);
+        var paths = ordered
+            .SelectMany(playlist => playlist.Tracks)
+            .Select(track => track.Location)
+            .OfType<LocalFileLocation>()
+            .Select(location => location.Path)
+            .ToList();
+        if (paths.Count > 0)
+        {
+            _loudness.Prefetch(paths);
+        }
     }
 
     private PlaybackSessionState BuildSessionState(PublishedState state) =>
