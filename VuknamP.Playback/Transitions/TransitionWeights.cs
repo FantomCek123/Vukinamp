@@ -11,15 +11,17 @@ namespace VuknamP.Playback.Transitions;
 public static class TransitionWeights
 {
     /// <param name="openPlaylistId">Plejlista otvorena u prozoru plejliste; null kad nije poznata.</param>
+    /// <param name="isEnabled">Tranzicija je uključena (kockica u prozoru plejliste); isključena se ponaša kao gotova.</param>
     /// <returns>
-    /// Posle kraja tranzicije: 1 za otvorenu plejlistu i 0 za ostale, ako otvorena postoji i ima pesama; inače težine krive.
+    /// Posle kraja tranzicije (ili kad je isključena): 1 za otvorenu plejlistu i 0 za ostale, ako otvorena postoji i ima
+    /// pesama; inače težine krive.
     /// </returns>
-    public static IReadOnlyList<double> Get(TransitionSchedule schedule, TimeSpan elapsed, PlaylistSet playlists, PlaylistId? openPlaylistId)
+    public static IReadOnlyList<double> Get(TransitionSchedule schedule, TimeSpan elapsed, PlaylistSet playlists, PlaylistId? openPlaylistId, bool isEnabled = true)
     {
         ArgumentNullException.ThrowIfNull(schedule);
         ArgumentNullException.ThrowIfNull(playlists);
 
-        if (IsOpenPlaylistInCharge(schedule, elapsed, playlists, openPlaylistId))
+        if (IsOpenPlaylistInCharge(schedule, elapsed, playlists, openPlaylistId, isEnabled))
         {
             var weights = new double[playlists.Count];
             weights[playlists.IndexOf(openPlaylistId!.Value)] = 1;
@@ -29,13 +31,15 @@ public static class TransitionWeights
         return schedule.GetWeights(elapsed, playlists.Count);
     }
 
-    /// <summary>Da li je tranzicija gotova, pa sledeću pesmu bira otvorena plejlista (postoji i nije prazna).</summary>
-    public static bool IsOpenPlaylistInCharge(TransitionSchedule schedule, TimeSpan elapsed, PlaylistSet playlists, PlaylistId? openPlaylistId)
+    /// <summary>
+    /// Da li je tranzicija gotova ili isključena, pa sledeću pesmu bira otvorena plejlista (postoji i nije prazna).
+    /// </summary>
+    public static bool IsOpenPlaylistInCharge(TransitionSchedule schedule, TimeSpan elapsed, PlaylistSet playlists, PlaylistId? openPlaylistId, bool isEnabled = true)
     {
         ArgumentNullException.ThrowIfNull(schedule);
         ArgumentNullException.ThrowIfNull(playlists);
 
-        return schedule.IsComplete(elapsed)
+        return (!isEnabled || schedule.IsComplete(elapsed))
             && openPlaylistId is { } id
             && playlists.TryGet(id, out var playlist)
             && !playlist.IsEmpty;

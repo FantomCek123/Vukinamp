@@ -230,7 +230,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
                     schedule.Duration,
                     state.ClockPaused,
                     state.ClockRunning,
-                    TransitionWeights.Get(schedule, elapsed, state.Playlists, state.OpenPlaylistId)),
+                    TransitionWeights.Get(schedule, elapsed, state.Playlists, state.OpenPlaylistId, state.ClockEnabled))
+                {
+                    IsEnabled = state.ClockEnabled,
+                },
             };
         }
     }
@@ -512,6 +515,24 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     public void ResetTransition() => Post(nameof(ResetTransition), () =>
     {
         _clock.Reset();
+        DropPlan();
+        ChangeSelectionInputs();
+        Publish();
+    });
+
+    public void SetTransitionEnabled(bool isEnabled) => Post(nameof(SetTransitionEnabled), () =>
+    {
+        // Uključivanje posle kraja kreće ispočetka; inače tranzicija nastavlja tamo gde je isključena.
+        if (isEnabled && _settings.GetTransitionSchedule().IsComplete(_clock.Elapsed))
+        {
+            _clock.Reset();
+        }
+        else if (isEnabled == _clock.IsEnabled)
+        {
+            return;
+        }
+
+        _clock.SetEnabled(isEnabled);
         DropPlan();
         ChangeSelectionInputs();
         Publish();
@@ -1573,9 +1594,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     // Težine krive dok tranzicija traje; posle kraja otvorena plejlista (TransitionWeights).
     private IReadOnlyList<double> GetSelectionWeights() =>
-        TransitionWeights.Get(_settings.GetTransitionSchedule(), _clock.Elapsed, _playlists, _openPlaylistId);
+        TransitionWeights.Get(_settings.GetTransitionSchedule(), _clock.Elapsed, _playlists, _openPlaylistId, _clock.IsEnabled);
 
-    private bool IsTransitionComplete => _settings.GetTransitionSchedule().IsComplete(_clock.Elapsed);
+    // Tranzicija ne bira plejliste (isključena ili gotova), pa sledeću pesmu bira otvorena plejlista.
+    private bool IsTransitionComplete => !_clock.IsEnabled || _settings.GetTransitionSchedule().IsComplete(_clock.Elapsed);
 
     private StartRequest CreateRequest(TrackSelection selection, StartDirection direction, bool playWhenReady) =>
         new(selection.Track!, selection.State, selection.StateAfterFailure, TimeSpan.Zero, direction, _selectionVersion, playWhenReady)
@@ -1720,7 +1742,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         new()
         {
             Playlists = state.PlaylistFiles,
-            Transition = new TransitionClockState { Elapsed = GetClockElapsed(state), IsPaused = state.ClockPaused },
+            Transition = new TransitionClockState { Elapsed = GetClockElapsed(state), IsPaused = state.ClockPaused, IsEnabled = state.ClockEnabled },
             Modes = state.Modes,
             Selection = state.Selection,
             ResumePosition = state.EngineTrack?.Position ?? state.ResumePosition,
@@ -1758,6 +1780,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             ClockTimestamp = _timeProvider.GetTimestamp(),
             ClockRunning = _clock.IsRunning,
             ClockPaused = _clock.IsPaused,
+            ClockEnabled = _clock.IsEnabled,
             OpenPlaylistId = _openPlaylistId,
         };
     }

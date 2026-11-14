@@ -11,4 +11,13 @@ public sealed record TransitionSnapshot(
     TimeSpan Duration,
     bool IsPaused,
     bool IsRunning,
-    IReadOnlyList<double> Weights);
+    IReadOnlyList<double> Weights)
+{
+    /// <summary>Tranzicija je uključena (kockica u prozoru plejliste).</summary>
+    public bool IsEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Tranzicija bira plejliste: uključena je i nije stigla do kraja. Inače sledeća pesma dolazi iz otvorene plejliste.
+    /// </summary>
+    public bool IsActive => IsEnabled && Elapsed < Duration;
+}

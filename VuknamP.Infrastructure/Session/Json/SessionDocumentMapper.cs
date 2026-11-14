@@ -70,6 +70,7 @@ internal sealed class SessionDocumentMapper
             {
                 Elapsed = state.Transition.Elapsed,
                 IsPaused = state.Transition.IsPaused,
+                IsEnabled = state.Transition.IsEnabled,
             },
             Modes = new ModesDocument { Shuffle = state.Modes.Shuffle, Repeat = state.Modes.Repeat },
             Selection = new SelectionDocument
@@ -315,6 +316,7 @@ internal sealed class SessionDocumentMapper
             {
                 Elapsed = NonNegative(document.Elapsed, "vreme tranzicije", issues),
                 IsPaused = document.IsPaused,
+                IsEnabled = document.IsEnabled ?? true,
             };
 
     private TrackSelectionState ParseSelection(

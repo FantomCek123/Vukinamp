@@ -111,7 +111,9 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 
 1. Otvori pretragu (L) preko glavnog prozora, pa klikni na glavni prozor: glavni i plejlista dođu ispred pretrage, zajedno. Klik na pretragu je vraća ispred. Pretraga ima svoje dugme na traci zadataka.
 2. Zatvori prozor "Video" krstićem dok svira spot: sledeći spot svira samo kao zvuk, prozor se ne otvara. Zatvori i ponovo pokreni VuknamP: i dalje je isključen. Alt+V ili meni > "Video window" ga uključuje, i od tada se opet otvara sam.
-3. Kad tranzicija dođe do kraja (Ctrl+T, povuci vreme do kraja), displej ispod naslova pokazuje plejlistu koja je otvorena u prozoru plejliste; N pušta sledeću pesmu iz nje. Promeni karticu: N sada uzima iz nove. Reset tranzicije je ponovo uključuje.
+1a. Isto za Preferences (Ctrl+P) i "Transition properties" (Ctrl+T): klik na glavni prozor ga podiže ispred njih; oba imaju svoje dugme na traci zadataka.
+2a. Kockica u prozoru plejliste, skroz desno pored "+": zelena lampica svetli dok tranzicija radi. Klik je gasi: lampica se ugasi, N pušta sledeću iz otvorene kartice. Ponovni klik je pali i tranzicija nastavlja gde je stala (ako je bila došla do kraja, kreće ispočetka). Stanje se pamti posle ponovnog pokretanja.
+3. Kad tranzicija dođe do kraja (Ctrl+T, povuci vreme do kraja), lampica se ugasi, displej ispod naslova pokazuje plejlistu koja je otvorena u prozoru plejliste; N pušta sledeću pesmu iz nje. Promeni karticu: N sada uzima iz nove. Reset tranzicije je ponovo uključuje.
 
 ## 10. Pamćenje
 

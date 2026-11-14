@@ -21,6 +21,7 @@ public sealed class TransitionClock
 
     private bool _isPlaybackActive;
     private bool _isPaused;
+    private bool _isEnabled = true;
 
     public TransitionClock(TimeProvider timeProvider)
         : this(timeProvider, TransitionClockState.Initial)
@@ -35,6 +36,7 @@ public sealed class TransitionClock
         _timeProvider = timeProvider;
         _accumulated = state.Elapsed;
         _isPaused = state.IsPaused;
+        _isEnabled = state.IsEnabled;
     }
 
     /// <summary>Odbrojano vreme reprodukcije, uključujući tekući interval ako sat radi.</summary>
@@ -48,11 +50,14 @@ public sealed class TransitionClock
     /// <summary>Da li muzika trenutno svira (javlja kontroler preko <see cref="SetPlaybackActive"/>).</summary>
     public bool IsPlaybackActive => _isPlaybackActive;
 
-    /// <summary>Sat broji samo dok muzika svira i tranzicija nije ručno pauzirana.</summary>
-    public bool IsRunning => _isPlaybackActive && !_isPaused;
+    /// <summary>Tranzicija je uključena; isključena ne broji vreme.</summary>
+    public bool IsEnabled => _isEnabled;
+
+    /// <summary>Sat broji samo dok muzika svira, a tranzicija je uključena i nije ručno pauzirana.</summary>
+    public bool IsRunning => _isPlaybackActive && !_isPaused && _isEnabled;
 
     /// <summary>Snimak za stanje sesije.</summary>
-    public TransitionClockState GetState() => new() { Elapsed = Elapsed, IsPaused = _isPaused };
+    public TransitionClockState GetState() => new() { Elapsed = Elapsed, IsPaused = _isPaused, IsEnabled = _isEnabled };
 
     /// <summary>
     /// Postavlja vreme i pauziranost iz zapamćenog stanja. Da li muzika svira ostaje kako je kontroler poslednji javio.
@@ -64,8 +69,12 @@ public sealed class TransitionClock
         {
             _accumulated = state.Elapsed;
             _isPaused = state.IsPaused;
+            _isEnabled = state.IsEnabled;
         });
     }
+
+    /// <summary>Uključuje ili isključuje tranziciju; isključena stoji na vremenu na kome je bila.</summary>
+    public void SetEnabled(bool isEnabled) => Update(() => _isEnabled = isEnabled);
 
     /// <summary>Kontroler javlja da je reprodukcija krenula ili stala; ponovljeno isto stanje ništa ne menja.</summary>
     public void SetPlaybackActive(bool isActive) => Update(() => _isPlaybackActive = isActive);

@@ -7,7 +7,8 @@ using VuknamP.UI.Skins;
 namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
-/// Traka sa karticama plejlisti, po redosledu tranzicije, i dugmetom "+" za novu. Klik bira plejlistu, prevlačenje
+/// Traka sa karticama plejlisti, po redosledu tranzicije, dugmetom "+" za novu i kockicom tranzicije skroz desno
+/// (svetli dok je tranzicija uključena; klik je uključuje ili isključuje). Klik bira plejlistu, prevlačenje
 /// kartice menja redosled, dvoklik traži preimenovanje, desni klik meni, točkić pomera traku kad kartice ne staju.
 /// Fajlovi prevučeni na karticu dodaju se u tu plejlistu.
 /// </summary>
@@ -18,6 +19,8 @@ public sealed class PlaylistTabStrip : Control
     private const int DragThresholdPixels = 4;
     private const int DropMarkerWidth = 2;
     private const string TabToolTip = "Click to show, drag to reorder (transition order), double-click to rename, right-click for menu";
+    private const string TransitionOnToolTip = "Transition: on (the playlists take turns over time). Click to turn it off.";
+    private const string TransitionOffToolTip = "Transition: off (the next track comes from the open playlist). Click to turn it on.";
 
     private readonly ISkin _skin;
     private readonly Bitmap _measureBitmap = new(1, 1);
@@ -29,6 +32,8 @@ public sealed class PlaylistTabStrip : Control
     private PlaylistId? _selected;
     private int _offset;
     private bool _isAddPressed;
+    private bool _isTogglePressed;
+    private bool _isTransitionOn = true;
     private int _zoom = 1;
 
     // Prevlačenje kartice: koja je pritisnuta, gde, da li je prevlačenje počelo i gde bi pala.
@@ -53,6 +58,25 @@ public sealed class PlaylistTabStrip : Control
     public event EventHandler<PlaylistId>? TabSelected;
 
     public event EventHandler? AddRequested;
+
+    /// <summary>Klik na kockicu tranzicije (uključi ako je isključena, isključi ako je uključena).</summary>
+    public event EventHandler? TransitionToggleRequested;
+
+    /// <summary>Kockica tranzicije svetli (tranzicija uključena i nije stigla do kraja).</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool IsTransitionOn
+    {
+        get => _isTransitionOn;
+        set
+        {
+            if (_isTransitionOn != value)
+            {
+                _isTransitionOn = value;
+                Invalidate();
+            }
+        }
+    }
 
     public event EventHandler<PlaylistId>? RenameRequested;
 
@@ -162,6 +186,7 @@ public sealed class PlaylistTabStrip : Control
 
         graphics.Restore(state);
         _skin.DrawGlyphButton(graphics, TabStripLayout.GetAddButton(size.Width, size.Height), SkinGlyph.Add, _isAddPressed);
+        _skin.DrawTransitionToggle(graphics, TabStripLayout.GetTransitionToggle(size.Width, size.Height), _isTransitionOn, _isTogglePressed);
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -171,6 +196,18 @@ public sealed class PlaylistTabStrip : Control
         _toolTip.Hide();
 
         var point = ToSkinPoint(e.Location);
+        if (TabStripLayout.GetTransitionToggle(SkinSize.Width, SkinSize.Height).Contains(point))
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _isTogglePressed = true;
+                Capture = true;
+                Invalidate();
+            }
+
+            return;
+        }
+
         if (TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(point))
         {
             if (e.Button == MouseButtons.Left)
@@ -212,12 +249,14 @@ public sealed class PlaylistTabStrip : Control
 
         if (_pressedTab < 0 || _pressedTab >= _tabs.Count)
         {
-            if (!_isAddPressed)
+            if (!_isAddPressed && !_isTogglePressed)
             {
                 var point = ToSkinPoint(e.Location);
-                var text = TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(point)
-                    ? WindowToolTips.NewPlaylist
-                    : TabStripLayout.TabAt(_widths, TabsAreaWidth, _offset, point.X) >= 0 ? TabToolTip : null;
+                var text = TabStripLayout.GetTransitionToggle(SkinSize.Width, SkinSize.Height).Contains(point)
+                    ? (_isTransitionOn ? TransitionOnToolTip : TransitionOffToolTip)
+                    : TabStripLayout.GetAddButton(SkinSize.Width, SkinSize.Height).Contains(point)
+                        ? WindowToolTips.NewPlaylist
+                        : TabStripLayout.TabAt(_widths, TabsAreaWidth, _offset, point.X) >= 0 ? TabToolTip : null;
                 _toolTip.Update(text, e.Location);
             }
 
@@ -238,6 +277,21 @@ public sealed class PlaylistTabStrip : Control
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseUp(e);
+
+        if (_isTogglePressed)
+        {
+            _isTogglePressed = false;
+            Capture = false;
+            Invalidate();
+
+            if (TabStripLayout.GetTransitionToggle(SkinSize.Width, SkinSize.Height).Contains(ToSkinPoint(e.Location)))
+            {
+                _toolTip.Hide();
+                TransitionToggleRequested?.Invoke(this, EventArgs.Empty);
+            }
+
+            return;
+        }
 
         if (_isAddPressed)
         {
@@ -267,10 +321,12 @@ public sealed class PlaylistTabStrip : Control
     {
         base.OnMouseCaptureChanged(e);
 
-        if (!Capture && (_pressedTab >= 0 || _isAddPressed))
+        if (!Capture && (_pressedTab >= 0 || _isAddPressed || _isTogglePressed))
         {
             _isAddPressed = false;
+            _isTogglePressed = false;
             CancelDrag();
+            Invalidate();
         }
     }
 

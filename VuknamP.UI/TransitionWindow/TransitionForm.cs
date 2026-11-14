@@ -71,6 +71,7 @@ public sealed class TransitionForm : Form
     private readonly Button _next;
     private readonly Label _settingsError;
     private readonly Font _boldFont;
+    private readonly Icon _icon;
     private readonly List<(ISettingDefinition Definition, ISettingEditor Editor, Control Name)> _editors = [];
 
     private bool _isPositioned;
@@ -87,10 +88,13 @@ public sealed class TransitionForm : Form
         SuspendLayout();
         Text = Title;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimizeBox = false;
+
+        // Samostalan prozor (kao Preferences i pretraga), da glavni prozor i plejlista mogu da budu ispred njega.
+        MinimizeBox = true;
         MaximizeBox = false;
-        ShowIcon = false;
-        ShowInTaskbar = false;
+        _icon = Shell.AppIcon.Load();
+        Icon = _icon;
+        ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(ToDevice(ClientWidth), ToDevice(ClientHeight));
         Padding = new Padding(ToDevice(Spacing));
@@ -207,7 +211,13 @@ public sealed class TransitionForm : Form
                 _isPositioned = true;
             }
 
-            Show(owner);
+            // Bez vlasnika: glavni prozor i plejlista mogu da budu ispred ovog prozora.
+            Show();
+        }
+
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
         }
 
         Activate();
@@ -276,6 +286,7 @@ public sealed class TransitionForm : Form
             }
 
             _boldFont.Dispose();
+            _icon.Dispose();
         }
 
         base.Dispose(disposing);

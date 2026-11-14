@@ -1167,6 +1167,8 @@ internal sealed class MainForm : Form
         TopMost = isOnTop;
         _playlistForm.TopMost = isOnTop;
         _searchForm.TopMost = isOnTop;
+        _preferencesForm.TopMost = isOnTop;
+        _transitionForm.TopMost = isOnTop;
     }
 
     // Minimizovanje sakriva i prozore u vlasništvu glavnog, a vraćanje ih vraća, pa se prozor u tray skriva minimizovan.

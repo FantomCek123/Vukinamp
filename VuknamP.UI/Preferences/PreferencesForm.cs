@@ -65,6 +65,7 @@ public sealed class PreferencesForm : Form
     private readonly Button _defaults;
     private readonly ToolTip _toolTip = new();
     private readonly Font _boldFont;
+    private readonly Icon _icon;
     private readonly Font _headerFont;
     private readonly List<SettingRow> _rows = [];
 
@@ -91,10 +92,14 @@ public sealed class PreferencesForm : Form
         SuspendLayout();
         Text = Title;
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimizeBox = false;
+
+        // Samostalan prozor sa svojim dugmetom na traci zadataka (prijava korisnika posle koraka 34): da pripada glavnom,
+        // Windows bi ga uvek držao iznad glavnog prozora, pa klik na glavni ne bi mogao da ga podigne ispred.
+        MinimizeBox = true;
         MaximizeBox = false;
-        ShowIcon = false;
-        ShowInTaskbar = false;
+        _icon = Shell.AppIcon.Load();
+        Icon = _icon;
+        ShowInTaskbar = true;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(ToDevice(ClientWidth), ToDevice(ClientHeight));
         Padding = new Padding(ToDevice(Spacing));
@@ -197,7 +202,13 @@ public sealed class PreferencesForm : Form
                 _isPositioned = true;
             }
 
-            Show(owner);
+            // Bez vlasnika: glavni prozor i plejlista mogu da budu ispred podešavanja.
+            Show();
+        }
+
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
         }
 
         Activate();
@@ -254,6 +265,7 @@ public sealed class PreferencesForm : Form
             _settings.Changed -= OnSettingsChanged;
             _toolTip.Dispose();
             _boldFont.Dispose();
+            _icon.Dispose();
             _headerFont.Dispose();
         }
 

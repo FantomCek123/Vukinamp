@@ -69,7 +69,7 @@ public sealed class JsonSessionStoreTests : IDisposable
                 new SessionPlaylist(a.Id, @"C:\Playlists\A.m3u8"),
                 new SessionPlaylist(b.Id, @"C:\Playlists\B.m3u8"),
             ],
-            Transition = new TransitionClockState { Elapsed = new TimeSpan(0, 0, 23, 12, 500), IsPaused = true },
+            Transition = new TransitionClockState { Elapsed = new TimeSpan(0, 0, 23, 12, 500), IsPaused = true, IsEnabled = false },
             Modes = new PlaybackModes(Shuffle: true, Repeat: false),
             Selection = selection,
             ResumePosition = TimeSpan.FromSeconds(83.25),

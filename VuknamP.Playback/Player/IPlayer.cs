@@ -170,6 +170,12 @@ public interface IPlayer
     /// </summary>
     void SetOpenPlaylist(PlaylistId? playlistId);
 
+    /// <summary>
+    /// Uključuje ili isključuje tranziciju (kockica u prozoru plejliste). Isključena stoji, a sledeća pesma dolazi iz
+    /// otvorene plejliste; uključena nastavlja gde je stala, a posle kraja kreće ispočetka.
+    /// </summary>
+    void SetTransitionEnabled(bool isEnabled);
+
     /// <summary>Postavlja sat tranzicije na vrh sledeće plejliste posle trenutne.</summary>
     void SkipToNextPlaylist();
 

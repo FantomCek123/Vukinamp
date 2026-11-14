@@ -3,12 +3,14 @@ using System.Drawing;
 namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
-/// Raspored kartica plejlisti u traci (čiste funkcije, u pikselima skina): kartice slede jedna za drugom, dugme
-/// "+" stoji skroz desno, a kad kartice ne staju, traka se pomera (izabrana kartica se drži vidljivom).
+/// Raspored kartica plejlisti u traci (čiste funkcije, u pikselima skina): kartice slede jedna za drugom, skroz desno
+/// je kockica tranzicije (uključena/isključena), levo od nje dugme "+", a kad kartice ne staju, traka se pomera
+/// (izabrana kartica se drži vidljivom).
 /// </summary>
 public static class TabStripLayout
 {
     public const int AddButtonWidth = 14;
+    public const int TransitionToggleWidth = 14;
     public const int TabGap = 1;
     public const int MinTabWidth = 30;
     public const int MaxTabWidth = 90;
@@ -18,12 +20,17 @@ public static class TabStripLayout
     public static int GetTabWidth(float textWidth) =>
         Math.Clamp((int)Math.Ceiling(textWidth) + TabPadding, MinTabWidth, MaxTabWidth);
 
-    /// <summary>Dugme "+" skroz desno u traci širine <paramref name="stripWidth"/> i visine <paramref name="height"/>.</summary>
-    public static Rectangle GetAddButton(int stripWidth, int height) =>
-        new(Math.Max(0, stripWidth - AddButtonWidth), 0, Math.Min(AddButtonWidth, stripWidth), height);
+    /// <summary>Kockica tranzicije skroz desno u traci širine <paramref name="stripWidth"/> i visine <paramref name="height"/>.</summary>
+    public static Rectangle GetTransitionToggle(int stripWidth, int height) =>
+        new(Math.Max(0, stripWidth - TransitionToggleWidth), 0, Math.Min(TransitionToggleWidth, stripWidth), height);
 
-    /// <summary>Širina prostora za kartice (bez dugmeta "+").</summary>
-    public static int GetTabsAreaWidth(int stripWidth) => Math.Max(0, stripWidth - AddButtonWidth - TabGap);
+    /// <summary>Dugme "+" levo od kockice tranzicije.</summary>
+    public static Rectangle GetAddButton(int stripWidth, int height) =>
+        new(Math.Max(0, stripWidth - TransitionToggleWidth - TabGap - AddButtonWidth), 0, AddButtonWidth, height);
+
+    /// <summary>Širina prostora za kartice (bez dugmeta "+" i kockice tranzicije).</summary>
+    public static int GetTabsAreaWidth(int stripWidth) =>
+        Math.Max(0, stripWidth - TransitionToggleWidth - TabGap - AddButtonWidth - TabGap);
 
     /// <summary>Granice kartica bez pomeranja (prva kartica na x = 0).</summary>
     public static IReadOnlyList<Rectangle> GetTabBounds(IReadOnlyList<int> widths, int height)

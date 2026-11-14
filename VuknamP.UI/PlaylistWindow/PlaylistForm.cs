@@ -181,6 +181,9 @@ internal sealed class PlaylistForm : Form
 
         _tabs.TabSelected += (_, id) => SelectPlaylist(id);
         _tabs.AddRequested += (_, _) => NewPlaylist();
+
+        // Kockica tranzicije: svetli dok tranzicija radi; klik je isključuje, ili uključuje (posle kraja ispočetka).
+        _tabs.TransitionToggleRequested += (_, _) => _player.SetTransitionEnabled(!_player.Snapshot.Transition.IsActive);
         _tabs.RenameRequested += (_, id) => RenamePlaylist(id);
         _tabs.ContextMenuRequested += (_, e) => _tabMenu.Show(e.ScreenPoint);
         _tabs.MoveRequested += (_, e) => _player.MovePlaylist(e.PlaylistId, e.ToIndex);
@@ -889,6 +892,7 @@ internal sealed class PlaylistForm : Form
 
         var selected = ChooseSelected();
         _tabs.SetTabs(tabs, selected);
+        _tabs.IsTransitionOn = snapshot.Transition.IsActive;
         _pendingSelect = null;
 
         var isFiltering = IsFiltering;

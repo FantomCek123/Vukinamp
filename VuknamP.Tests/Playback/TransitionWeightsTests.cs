@@ -35,6 +35,16 @@ public sealed class TransitionWeightsTests
     }
 
     [Fact]
+    public void TurnedOff_OpenPlaylistDecides_EvenBeforeTheEnd()
+    {
+        var playlists = new PlaylistSet([First, Second]);
+        var elapsed = TimeSpan.FromMinutes(5);
+
+        Assert.Equal([0.0, 1.0], TransitionWeights.Get(Schedule, elapsed, playlists, Second.Id, isEnabled: false));
+        Assert.True(TransitionWeights.IsOpenPlaylistInCharge(Schedule, elapsed, playlists, Second.Id, isEnabled: false));
+    }
+
+    [Fact]
     public void AfterTheEnd_WithoutOpenPlaylist_UnknownOrEmpty_CurveDecides()
     {
         var playlists = new PlaylistSet([First, Empty]);

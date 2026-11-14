@@ -76,6 +76,12 @@ public interface ISkin : IDisposable
     /// <summary>Malo dugme sa simbolom (dodaj, ukloni, queue, meni, isprazni).</summary>
     void DrawGlyphButton(Graphics graphics, Rectangle bounds, SkinGlyph glyph, bool isPressed);
 
+    /// <summary>
+    /// Kockica tranzicije u prozoru plejliste (funkcija koje Winamp nema, pa je skin crta sam): lice dugmeta sa lampicom
+    /// koja svetli dok je tranzicija uključena.
+    /// </summary>
+    void DrawTransitionToggle(Graphics graphics, Rectangle bounds, bool isOn, bool isPressed);
+
     /// <summary>Kartica plejliste; izabrana se spaja sa listom ispod sebe.</summary>
     void DrawTab(Graphics graphics, Rectangle bounds, string text, bool isSelected);
 

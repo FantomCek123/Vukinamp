@@ -62,6 +62,8 @@ internal sealed class RecordingPlayer : IPlayer
 
     public void SetOpenPlaylist(PlaylistId? playlistId) => Commands.Add(nameof(SetOpenPlaylist) + " " + playlistId);
 
+    public void SetTransitionEnabled(bool isEnabled) => Commands.Add(nameof(SetTransitionEnabled) + " " + isEnabled);
+
     public void SkipToNextPlaylist() => Commands.Add(nameof(SkipToNextPlaylist));
 
     public void SetTransitionTime(TimeSpan elapsed) => Commands.Add(nameof(SetTransitionTime) + " " + elapsed);

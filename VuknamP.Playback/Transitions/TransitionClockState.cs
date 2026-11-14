@@ -27,4 +27,10 @@ public sealed record TransitionClockState
 
     /// <summary>Ručna pauza tranzicije: sat stoji, a pesme i dalje sviraju.</summary>
     public bool IsPaused { get; init; }
+
+    /// <summary>
+    /// Tranzicija je uključena (kockica u prozoru plejliste). Isključena: sat stoji, a sledeća pesma dolazi iz otvorene
+    /// plejliste, kao posle kraja tranzicije (zahtev korisnika posle koraka 34).
+    /// </summary>
+    public bool IsEnabled { get; init; } = true;
 }

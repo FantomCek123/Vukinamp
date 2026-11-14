@@ -25,13 +25,17 @@ public sealed class TabStripLayoutTests
     }
 
     [Fact]
-    public void AddButton_IsAtRightEdge_AndTabsAreaLeavesRoom()
+    public void TransitionToggle_IsAtRightEdge_AddButtonLeftOfIt_TabsAreaLeavesRoom()
     {
+        var toggle = TabStripLayout.GetTransitionToggle(265, 14);
         var add = TabStripLayout.GetAddButton(265, 14);
 
-        Assert.Equal(265, add.Right);
+        Assert.Equal(265, toggle.Right);
+        Assert.Equal(TabStripLayout.TransitionToggleWidth, toggle.Width);
+        Assert.Equal(toggle.Left - TabStripLayout.TabGap, add.Right);
         Assert.Equal(TabStripLayout.AddButtonWidth, add.Width);
         Assert.True(TabStripLayout.GetTabsAreaWidth(265) < add.Left);
+        Assert.False(add.IntersectsWith(toggle));
     }
 
     [Fact]

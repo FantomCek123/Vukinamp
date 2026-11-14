@@ -501,6 +501,21 @@ public sealed class DefaultSkin : ISkin
         }
     }
 
+    public void DrawTransitionToggle(Graphics graphics, Rectangle bounds, bool isOn, bool isPressed)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+
+        Fill(graphics, isPressed ? FacePressed : Face, bounds);
+        Bevel(graphics, bounds, isPressed ? FaceDark : FaceLight, isPressed ? FaceLight : FaceDark);
+
+        // Lampica kao na dugmadima Shuffle i Repeat, ali veća i na sredini: kockica koja svetli dok tranzicija radi.
+        const int Led = 6;
+        var shift = isPressed ? 1 : 0;
+        var led = new Rectangle(bounds.X + ((bounds.Width - Led) / 2) + shift, bounds.Y + ((bounds.Height - Led) / 2) + shift, Led, Led);
+        Fill(graphics, isOn ? LedOn : LedOff, led);
+        Bevel(graphics, led, WindowDark, isOn ? Color.White : FaceDark);
+    }
+
     public void DrawTab(Graphics graphics, Rectangle bounds, string text, bool isSelected)
     {
         ArgumentNullException.ThrowIfNull(graphics);

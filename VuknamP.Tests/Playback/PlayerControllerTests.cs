@@ -1019,6 +1019,48 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
+    public async Task TransitionTurnedOff_NextComesFromOpenPlaylist_TurnedOnContinues()
+    {
+        var first = PlaylistOf("a", 3);
+        var second = PlaylistOf("b", 3);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+
+        // Na početku tranzicije bira se prva; isključena tranzicija prepušta izbor otvorenoj (drugoj).
+        fixture.Controller.SetOpenPlaylist(second.Id);
+        fixture.Controller.SetTransitionEnabled(false);
+        fixture.Controller.Play();
+        await fixture.SettleAsync();
+        Assert.Equal("b1", fixture.PlayingTitle);
+        Assert.False(fixture.Controller.Snapshot.Transition.IsEnabled);
+        Assert.False(fixture.Controller.Snapshot.Transition.IsActive);
+        Assert.False(fixture.Controller.Snapshot.Transition.IsRunning);
+        Assert.False(fixture.Controller.GetSessionState().Transition.IsEnabled);
+
+        fixture.Controller.SetTransitionEnabled(true);
+        fixture.Controller.Next();
+        await fixture.SettleAsync();
+        Assert.True(fixture.Controller.Snapshot.Transition.IsActive);
+        Assert.Equal("a1", fixture.PlayingTitle);
+    }
+
+    [Fact]
+    public async Task TransitionTurnedOnAfterTheEnd_StartsOver()
+    {
+        var first = PlaylistOf("a", 3);
+        var second = PlaylistOf("b", 3);
+        await using var fixture = new Fixture(new PlaylistSet([first, second]));
+        fixture.Controller.SetTransitionTime(TransitionSchedule.DefaultDuration + TimeSpan.FromMinutes(5));
+        await fixture.SettleAsync();
+        Assert.False(fixture.Controller.Snapshot.Transition.IsActive);
+
+        fixture.Controller.SetTransitionEnabled(true);
+        await fixture.SettleAsync();
+
+        Assert.True(fixture.Controller.Snapshot.Transition.IsActive);
+        Assert.True(fixture.Controller.Snapshot.Transition.Elapsed < TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
     public async Task TransitionEnded_OpenPlaylistEmpty_UsesTheCurve()
     {
         var first = new Playlist(PlaylistId.New(), "prazna", []);
