@@ -207,6 +207,11 @@ internal sealed class PlaylistForm : Form
 
         ApplySizes(PlaylistWindowLayout.DefaultSize);
 
+        foreach (var menu in new[] { _listMenu, _trackMenu, _queueMenu, _tabMenu, _sortMenu })
+        {
+            MenuShortcutText.Apply(menu.Items);
+        }
+
         _progressTimer = new System.Windows.Forms.Timer { Interval = ProgressIntervalMilliseconds };
         _progressTimer.Tick += (_, _) => UpdateTexts();
         _progressTimer.Start();

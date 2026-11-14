@@ -74,6 +74,7 @@ public sealed class VideoMenu : IDisposable
             _menu.Items.AddRange([new ToolStripSeparator(), options]);
         }
 
+        MenuShortcutText.Apply(_menu.Items);
         _menu.Opening += (_, _) => UpdateItems();
     }
 

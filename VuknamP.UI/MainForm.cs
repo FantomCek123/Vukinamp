@@ -305,6 +305,7 @@ internal sealed class MainForm : Form
         }
 
         _menu.Items.AddRange([new ToolStripSeparator(), exit]);
+        MenuShortcutText.Apply(_menu.Items);
 
         // Meni ikone u tray-u: osnovne komande plejera i izlaz, i kad je prozor skriven.
         _boldMenuFont = new Font(_menu.Font, FontStyle.Bold);
