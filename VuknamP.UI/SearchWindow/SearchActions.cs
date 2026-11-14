@@ -7,7 +7,12 @@ namespace VuknamP.UI.SearchWindow;
 /// <param name="Play">Dodaje u izabranu plejlistu i odmah pušta prvu (Enter, dvoklik, "Play").</param>
 /// <param name="AddToPlaylist">Dodaje na kraj izabrane plejliste, bez prekida onoga što svira.</param>
 /// <param name="Enqueue">Dodaje na kraj queue-a (Q).</param>
+/// <param name="LoadSubtitles">
+/// Fajl titlova (Enter, dvoklik) postaje titl videa koji svira; vraća false kad video ne svira (fajl se tada otvara
+/// svojim programom, kao ranije).
+/// </param>
 public sealed record SearchActions(
     Action<IWin32Window, IReadOnlyList<string>> Play,
     Action<IWin32Window, IReadOnlyList<string>> AddToPlaylist,
-    Action<IWin32Window, IReadOnlyList<string>> Enqueue);
+    Action<IWin32Window, IReadOnlyList<string>> Enqueue,
+    Func<string, bool>? LoadSubtitles = null);

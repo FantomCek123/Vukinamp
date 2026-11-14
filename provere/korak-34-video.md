@@ -118,7 +118,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 ## 9g. Titlovi, font prozora, × na queue-u
 
 1. Stavi `.srt` pored filma, sa istim imenom (`Film.mp4` i `Film.srt`), i pusti film: titlovi se vide dole na slici, bez ikakvog klika. Isto sa `Film.sr.srt` ili `.vtt`. Probaj i titl skinut sa interneta u staroj kodnoj strani: č, ć, š, đ, ž (i ćirilica) treba da budu ispravni.
-2. Film bez titlova pored sebe: desni klik na sliku > Subtitles > **Load subtitles…** i izaberi `.srt` iz bilo kog foldera; na slici piše "Subtitles: ime.srt". Isto prevlačenjem `.srt` fajla iz Explorera na sliku. Pusti drugu pesmu pa ponovo isti film: izabrani titlovi su i dalje tu.
+2. Film bez titlova pored sebe: desni klik na sliku > Subtitles > **Load subtitles…** i izaberi `.srt` iz bilo kog foldera; na slici piše "Subtitles: ime.srt". Isto prevlačenjem `.srt` fajla iz Explorera na sliku, ili dvoklikom na `.srt` u pretrazi (L) dok film svira (bez filma se fajl otvara svojim programom). Pusti drugu pesmu pa ponovo isti film: izabrani titlovi su i dalje tu.
 3. Kašnjenje: **H** pomera titlove kasnije, **G** ranije (po 100 ms; natpis "Subtitle delay: +100 ms"). Subtitles > Reset delay vraća na 0. Korak se menja u Preferences > Subtitles > "Subtitle delay step".
 4. Preferences > **Subtitles**: Font, Size (npr. 150%), Color (npr. Yellow) se vide odmah dok film svira, i na celom ekranu (titlovi su iznad trake sa komandama kad se ona pojavi). "Show subtitles" (i u meniju Subtitles) ih sakriva i vraća.
 5. Preferences > Windows > **Window font**: izaberi drugi font (npr. Georgia ili Consolas): natpis pesme u glavnom prozoru, displej tranzicije, kartice, lista i filter u plejlisti odmah prelaze na njega. Vreme (cifre) ostaje isto.

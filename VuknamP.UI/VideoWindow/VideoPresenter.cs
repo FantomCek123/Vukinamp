@@ -145,6 +145,9 @@ public sealed partial class VideoPresenter : IDisposable
     /// <summary>Kašnjenje učitanih titlova (pozitivno: titlovi kasnije); 0 bez titlova.</summary>
     public int SubtitleDelayMilliseconds => _subtitlePath is null ? 0 : _subtitleDelays.GetValueOrDefault(_subtitlePath);
 
+    /// <summary>Da li sada svira video kome mogu da se daju titlovi.</summary>
+    public bool CanLoadSubtitles => _path is not null;
+
     /// <summary>Poslednje učitavanje titlova (za testove); završeno kad ga nema.</summary>
     public Task SubtitleLoading { get; private set; } = Task.CompletedTask;
 

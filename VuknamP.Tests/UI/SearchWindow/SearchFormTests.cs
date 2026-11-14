@@ -167,6 +167,24 @@ public sealed class SearchFormTests
     }
 
     [Fact]
+    public void Activate_SubtitleFile_GoesToPlayingVideo()
+    {
+        RunOnSta(() =>
+        {
+            using var scope = new Scope([Item("Film.srt"), Item("Film.vtt")]);
+            scope.Open();
+
+            scope.Form.SelectRows(0);
+            scope.Form.ActivateSelection();
+            scope.Form.SelectRows(1);
+            scope.Form.ActivateSelection();
+
+            Assert.Equal([@"C:\Muzika\Film.srt", @"C:\Muzika\Film.vtt"], scope.Subtitles);
+            Assert.Empty(scope.Played);
+        });
+    }
+
+    [Fact]
     public void Activate_OneFolder_OpensItInPlace_OtherResultsStay_AgainCloses()
     {
         RunOnSta(() =>
@@ -343,8 +361,15 @@ public sealed class SearchFormTests
                 new SearchActions(
                     (owner, paths) => Played.Add((owner, paths)),
                     (owner, paths) => Added.Add((owner, paths)),
-                    (owner, paths) => Enqueued.Add((owner, paths))));
+                    (owner, paths) => Enqueued.Add((owner, paths)),
+                    path =>
+                    {
+                        Subtitles.Add(path);
+                        return true;
+                    }));
         }
+
+        public List<string> Subtitles { get; } = [];
 
         public FakeProvider Provider { get; }
 

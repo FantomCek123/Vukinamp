@@ -9,6 +9,7 @@ using VuknamP.Sources.Settings;
 using VuknamP.UI.Errors;
 using VuknamP.UI.Shell;
 using VuknamP.UI.Windows;
+using VuknamP.Video.Subtitles;
 
 namespace VuknamP.UI.SearchWindow;
 
@@ -383,7 +384,15 @@ public sealed class SearchForm : Form
         }
 
         var focused = _list.FocusedItem?.Tag as FileSearchItem;
-        ShellActions.Open(this, (focused ?? items[0]).FullPath);
+        var target = (focused is not null && items.Contains(focused) ? focused : items[0]).FullPath;
+
+        // Fajl titlova ide videu koji svira (zahtev korisnika posle koraka 34).
+        if (SubtitleFile.IsSubtitleFile(target) && _actions.LoadSubtitles?.Invoke(target) == true)
+        {
+            return;
+        }
+
+        ShellActions.Open(this, target);
     }
 
     /// <summary>Da li je red liste otvoren folder (sadržaj se vidi ispod njega).</summary>

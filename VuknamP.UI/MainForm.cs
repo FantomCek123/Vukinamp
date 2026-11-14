@@ -230,7 +230,8 @@ internal sealed class MainForm : Form
         _searchForm = new SearchForm(search, settings, new SearchActions(
             _adder.PlayPaths,
             (owner, paths) => _adder.AddPaths(owner, paths, playlistId: null, insertIndex: null),
-            _adder.EnqueuePaths));
+            _adder.EnqueuePaths,
+            LoadSubtitlesFromSearch));
         ApplyAlwaysOnTop();
 
         // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
@@ -1181,6 +1182,20 @@ internal sealed class MainForm : Form
         {
             Apply();
         }
+    }
+
+    // Dvoklik na fajl titlova u pretrazi: titl videa koji svira (natpis i na slici i u glavnom prozoru). Bez videa se
+    // fajl otvara svojim programom, kao ranije.
+    private bool LoadSubtitlesFromSearch(string path)
+    {
+        if (_video is not { CanLoadSubtitles: true } video)
+        {
+            return false;
+        }
+
+        _ = video.LoadSubtitlesAsync(path);
+        ShowNotice(VideoText.FormatSubtitlesLoaded(path));
+        return true;
     }
 
     // Natpis se meri ponovo (širina za pokretni natpis zavisi od fonta).
