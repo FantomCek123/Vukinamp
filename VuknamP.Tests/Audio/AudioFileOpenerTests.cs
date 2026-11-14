@@ -52,6 +52,7 @@ public sealed class AudioFileOpenerTests : IDisposable
     [InlineData("signal.mp3")]
     [InlineData("signal.m4a")]
     [InlineData("signal.mp4")]
+    [InlineData("signal.wma")]
     public void Open_LossyFile_DecodesSignal(string fileName)
     {
         var path = _directory.Combine(fileName);
@@ -66,6 +67,28 @@ public sealed class AudioFileOpenerTests : IDisposable
         var rms = Math.Sqrt(samples.Average(sample => (double)sample * sample));
 
         Assert.InRange(rms, MinimumLossyRms, MaximumLossyRms);
+    }
+
+    // AVI sa PCM zvukom (stari video fajlovi): zvuk je tačan; Windows AVI izvor preskoči prve dve milisekunde.
+    [Fact]
+    public void Open_Avi_DecodesPcmSound()
+    {
+        var path = _directory.Combine("stari spot.avi");
+        Video.AviTestWriter.Write(path);
+
+        using var reader = AudioFileOpener.Open(path);
+
+        AssertFloatStereo(reader.WaveFormat);
+        Assert.Equal(AudioTestFiles.Duration.TotalMilliseconds, reader.TotalTime.TotalMilliseconds, LossyDurationTolerance.TotalMilliseconds);
+
+        var expected = AudioTestFiles.CreateSignal();
+        var actual = ReadAllSamples(reader);
+        Assert.InRange(actual.Length, expected.Length * 99 / 100, expected.Length);
+        var skipped = expected.Length - actual.Length;
+        for (var i = 0; i < actual.Length; i++)
+        {
+            Assert.Equal((float)expected[i + skipped] / (short.MaxValue + 1), actual[i], LosslessSampleTolerance);
+        }
     }
 
     [Fact]
@@ -196,6 +219,12 @@ public sealed class AudioFileOpenerTests : IDisposable
                 break;
             case ".mp3":
                 AudioTestFiles.WriteMp3(path, _directory.Path);
+                break;
+            case ".avi":
+                Video.AviTestWriter.Write(path);
+                break;
+            case ".wma":
+                AudioTestFiles.WriteWma(path, _directory.Path);
                 break;
             default:
                 AudioTestFiles.WriteAac(path, _directory.Path);

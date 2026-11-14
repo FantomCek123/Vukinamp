@@ -6,6 +6,7 @@ public enum VideoWindowPart
     None,
     TitleBar,
     CloseButton,
+    MinimizeButton,
     Video,
     FullscreenButton,
     NormalSizeButton,

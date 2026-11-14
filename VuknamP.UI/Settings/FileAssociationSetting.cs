@@ -16,7 +16,7 @@ public sealed class FileAssociationSetting : BooleanSetting
         : base(
             key: "windows.fileAssociation",
             group: SettingGroups.Windows,
-            displayName: "Associate audio files",
+            displayName: "Associate audio and video files",
             defaultValue: false,
             description: "Adds VuknamP to \"Open with\" for " + FormatExtensions() + " files. To open them with a "
                 + "double-click, choose VuknamP when Windows asks how to open the file, or in Windows Settings > Apps > "

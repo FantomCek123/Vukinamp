@@ -12,6 +12,13 @@ public sealed class AudioFileTypesTests
     [InlineData(@"C:\Muzika\video.mp4")]
     [InlineData(@"C:\Muzika\pesma.wav")]
     [InlineData(@"C:\Muzika\pesma.Flac")]
+    [InlineData(@"C:\Muzika\pesma.wma")]
+    [InlineData(@"C:\Video\stari spot.AVI")]
+    [InlineData(@"C:\Video\koncert.mkv")]
+    [InlineData(@"C:\Video\snimak.mov")]
+    [InlineData(@"C:\Video\spot.m4v")]
+    [InlineData(@"C:\Video\spot.wmv")]
+    [InlineData(@"C:\Video\telefon.3gp")]
     [InlineData("pesma.mp3")]
     public void IsSupported_KnownExtension_ReturnsTrue(string path)
     {

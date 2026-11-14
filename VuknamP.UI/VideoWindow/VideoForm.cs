@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using VuknamP.Playback.Player;
 using VuknamP.UI.MainWindow;
+using VuknamP.UI.Shell;
 using VuknamP.UI.Shortcuts;
 using VuknamP.UI.Skins;
 using VuknamP.UI.Windows;
@@ -31,6 +32,9 @@ namespace VuknamP.UI.VideoWindow;
 public sealed class VideoForm : Form
 {
     private const string WindowTitle = "Video";
+    private const string TitleSeparator = " - ";
+    private const int WsMinimizeBox = 0x00020000;
+    private const int WsSysMenu = 0x00080000;
     private const string Caption = "VIDEO";
     private const int ReferenceDpi = 96;
     private const float TitleFontSize = 11f;
@@ -80,6 +84,7 @@ public sealed class VideoForm : Form
     private readonly ISkin _skin;
     private readonly Func<ShortcutAction, bool> _executeShortcut;
     private readonly Font _titleFont;
+    private readonly Icon _icon;
     private readonly VideoFramePainter _painter = new();
     private readonly BufferedGraphicsContext _buffers = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -134,10 +139,13 @@ public sealed class VideoForm : Form
         _executeShortcut = executeShortcut;
         _zoom = zoom;
 
+        // Svoje dugme na traci zadataka, da prozor može da se minimizuje i vrati kao svaki video plejer.
         Text = WindowTitle;
-        ShowInTaskbar = false;
-        ShowIcon = false;
-        MinimizeBox = false;
+        _icon = AppIcon.Load();
+        Icon = _icon;
+        ShowInTaskbar = true;
+        ShowIcon = true;
+        MinimizeBox = true;
         MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -187,8 +195,54 @@ public sealed class VideoForm : Form
     /// <summary>Natpis koji se sada vidi na slici; null kad ga nema.</summary>
     public string? OsdMessage => _osd.GetText(_clock.Elapsed);
 
-    /// <summary>Položaj i veličina za sesiju (u prozoru, i dok je ceo ekran); null dok prozor nije otvoren ni vraćen.</summary>
-    public Rectangle? SavedBounds => _isPlaced ? (_isFullscreen ? _windowedBounds : Bounds) : null;
+    /// <summary>
+    /// Položaj i veličina za sesiju (u prozoru, i dok je ceo ekran ili je prozor minimizovan); null dok prozor nije
+    /// otvoren ni vraćen.
+    /// </summary>
+    public Rectangle? SavedBounds
+    {
+        get
+        {
+            if (!_isPlaced)
+            {
+                return null;
+            }
+
+            if (_isFullscreen)
+            {
+                return _windowedBounds;
+            }
+
+            return WindowState == FormWindowState.Minimized ? RestoreBounds : Bounds;
+        }
+    }
+
+    /// <summary>Da li se slika vidi (prozor je otvoren i nije minimizovan); inače nema smisla dekodovati.</summary>
+    public bool IsPictureVisible => Visible && WindowState != FormWindowState.Minimized;
+
+    public bool IsMinimized => WindowState == FormWindowState.Minimized;
+
+    // Prozor bez okvira i dalje može da se minimizuje i vrati klikom na dugme na traci zadataka.
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.Style |= WsMinimizeBox | WsSysMenu;
+            return parameters;
+        }
+    }
+
+    /// <summary>Minimizovan prozor se vraća i aktivira (Alt+V, nova pesma kad korisnik to traži).</summary>
+    public void RestoreWindow()
+    {
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+
+        Activate();
+    }
 
     /// <summary>Naziv pesme za prikaz bez slike.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -204,6 +258,7 @@ public sealed class VideoForm : Form
             }
 
             _trackName = value;
+            Text = value.Length == 0 ? WindowTitle : value + TitleSeparator + WindowTitle;
             if (_frame is null)
             {
                 Invalidate();
@@ -387,6 +442,11 @@ public sealed class VideoForm : Form
     /// </summary>
     public void SetVideoSize(Size video)
     {
+        if (IsMinimized)
+        {
+            return;
+        }
+
         ExitFullscreen();
 
         var area = (_isPlaced ? Screen.FromControl(this) : Screen.PrimaryScreen ?? Screen.FromControl(this)).WorkingArea;
@@ -413,7 +473,7 @@ public sealed class VideoForm : Form
     /// <summary>Ceo ekran na monitoru na kome je prozor.</summary>
     public void EnterFullscreen()
     {
-        if (_isFullscreen || !Visible)
+        if (_isFullscreen || !Visible || IsMinimized)
         {
             return;
         }
@@ -460,6 +520,7 @@ public sealed class VideoForm : Form
             _uiTimer.Dispose();
             _toolTip.Dispose();
             _titleFont.Dispose();
+            _icon.Dispose();
             _osdFont?.Dispose();
             _painter.Dispose();
             _buffers.Dispose();
@@ -597,7 +658,7 @@ public sealed class VideoForm : Form
         }
 
         var part = HitTest(e.Location);
-        if (part is VideoWindowPart.CloseButton or VideoWindowPart.FullscreenButton or VideoWindowPart.NormalSizeButton
+        if (part is VideoWindowPart.CloseButton or VideoWindowPart.MinimizeButton or VideoWindowPart.FullscreenButton or VideoWindowPart.NormalSizeButton
             or VideoWindowPart.DoubleSizeButton or VideoWindowPart.MenuButton)
         {
             _pressed = part;
@@ -814,6 +875,9 @@ public sealed class VideoForm : Form
             case VideoWindowPart.CloseButton:
                 Close();
                 break;
+            case VideoWindowPart.MinimizeButton:
+                WindowState = FormWindowState.Minimized;
+                break;
             case VideoWindowPart.FullscreenButton:
                 ToggleFullscreen();
                 break;
@@ -956,6 +1020,7 @@ public sealed class VideoForm : Form
 
         graphics.ScaleTransform(_zoom, _zoom);
         _skin.DrawWindowTitleBar(graphics, areas.TitleBar, Caption, _isActive);
+        _skin.DrawButton(graphics, SkinButton.Minimize, areas.MinimizeButton, IsPressed(VideoWindowPart.MinimizeButton));
         _skin.DrawButton(graphics, SkinButton.Close, areas.CloseButton, IsPressed(VideoWindowPart.CloseButton));
 
         graphics.ResetTransform();

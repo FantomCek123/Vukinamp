@@ -15,6 +15,10 @@ internal static class SearchNativeMethods
     public const uint LvmFirst = 0x1000;
     public const uint LvmGetHeader = LvmFirst + 31;
     public const uint LvmSetItemState = LvmFirst + 43;
+    public const uint LvmGetItemState = LvmFirst + 44;
+    public const uint LvmSubItemHitTest = LvmFirst + 57;
+    public const uint LvmSetSelectionMark = LvmFirst + 67;
+    public const uint LvisFocused = 0x1;
     public const uint LvisSelected = 0x2;
 
     public const uint HdmFirst = 0x1200;
@@ -78,6 +82,18 @@ internal static class SearchNativeMethods
         public int Group;
     }
 
+    /// <summary>LVHITTESTINFO: red i kolona pod tačkom (LVM_SUBITEMHITTEST).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HitTestInfo
+    {
+        public int X;
+        public int Y;
+        public uint Flags;
+        public int Item;
+        public int SubItem;
+        public int Group;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct WindowRect
     {
@@ -116,4 +132,8 @@ internal static class SearchNativeMethods
     [DllImport("user32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static extern nint SendMessageW(nint window, uint message, nint wParam, ref ListItem lParam);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern nint SendMessageW(nint window, uint message, nint wParam, ref HitTestInfo lParam);
 }

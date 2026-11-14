@@ -33,6 +33,8 @@ public sealed partial class VideoPresenter : IDisposable
     private const int ActiveIntervalMilliseconds = 15;
     private const int IdleIntervalMilliseconds = 250;
     private const double NormalScale = 1;
+    private const double HalfScale = 0.5;
+    private const double DoubleScale = 2;
 
     private readonly IPlayer _player;
     private readonly ISettings _settings;
@@ -129,6 +131,14 @@ public sealed partial class VideoPresenter : IDisposable
     /// <summary>Alt+V i stavka menija: prikazuje ili sakriva prozor; prikazan ponovo otvara sliku pesme koja svira.</summary>
     public void ToggleWindow()
     {
+        // Minimizovan prozor se vraća (ne sakriva).
+        if (_form.Visible && _form.IsMinimized)
+        {
+            _form.RestoreWindow();
+            Update();
+            return;
+        }
+
         if (_form.Visible)
         {
             _form.Hide();
@@ -282,7 +292,7 @@ public sealed partial class VideoPresenter : IDisposable
             OnPathChanged(path, snapshot);
         }
 
-        if (_decoder is not null && _form.Visible)
+        if (_decoder is not null && _form.IsPictureVisible)
         {
             var time = GetVideoTime(snapshot);
             _lastVideoTime = time;
@@ -296,7 +306,7 @@ public sealed partial class VideoPresenter : IDisposable
         _previousDuration = snapshot.Duration;
         _previousStatus = snapshot.Status;
 
-        var isActive = (_decoder is not null || _fadingDecoder is not null) && _form.Visible;
+        var isActive = (_decoder is not null || _fadingDecoder is not null) && _form.IsPictureVisible;
         _timer.Interval = isActive ? ActiveIntervalMilliseconds : IdleIntervalMilliseconds;
     }
 
@@ -316,7 +326,7 @@ public sealed partial class VideoPresenter : IDisposable
     private void OnPathChanged(string? path, PlayerSnapshot snapshot)
     {
         // Promena pesme na kraju stare, dok obe sviraju, je crossfade: stara slika ostaje i bledi preko nove.
-        var fadeDuration = path is not null && _decoder is not null && _form.Visible
+        var fadeDuration = path is not null && _decoder is not null && _form.IsPictureVisible
             && _previousStatus == PlayerStatus.Playing && snapshot.Status == PlayerStatus.Playing
                 ? VideoCrossfade.GetFadeDuration(_previousPosition, _previousDuration, _settings.GetTrackTransitionOptions().Overlap)
                 : null;
@@ -358,7 +368,7 @@ public sealed partial class VideoPresenter : IDisposable
             fade.Advance(elapsed);
         }
 
-        if (fade.IsFinished || !_form.Visible)
+        if (fade.IsFinished || !_form.IsPictureVisible)
         {
             CloseFade();
             return;
@@ -443,13 +453,36 @@ public sealed partial class VideoPresenter : IDisposable
         _decoder = new VideoDecoder(source, GetVideoTime(_player.Snapshot), logger: _logging.CreateLogger<VideoDecoder>());
         _info = info;
         _form.InfoText = VideoText.FormatInfo(info);
-        if (_settings.GetValue(ResizeToVideoSetting.Instance) && !_form.IsFullscreen)
+        ApplyStartSize();
+        Update();
+    }
+
+    // Veličina pri novoj pesmi (podešavanje, podrazumevano Half size): ko gleda preko celog ekrana ostaje na njemu, a
+    // minimizovan prozor ostaje minimizovan.
+    private void ApplyStartSize()
+    {
+        var startSize = _settings.GetValue(VideoStartSizeSetting.Instance);
+        if (!_form.IsMinimized && !_form.IsFullscreen)
         {
-            SetSize(NormalScale);
+            switch (startSize)
+            {
+                case VideoStartSize.HalfSize:
+                    SetSize(HalfScale);
+                    break;
+                case VideoStartSize.NormalSize:
+                    SetSize(NormalScale);
+                    break;
+                case VideoStartSize.DoubleSize:
+                    SetSize(DoubleScale);
+                    break;
+            }
         }
 
         _form.ShowWindow(_owner);
-        Update();
+        if (startSize == VideoStartSize.Fullscreen)
+        {
+            _form.EnterFullscreen();
+        }
     }
 
     private void CloseDecoder()

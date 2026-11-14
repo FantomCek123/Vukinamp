@@ -65,10 +65,33 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 3. **Očekivano:** dok se zvuk pretapa, slika prvog spota postepeno bledi preko slike drugog (ne menja se naglo).
 4. Ručni Next usred spota menja sliku odmah (bez pretapanja), kao i Gapless.
 
-## 9. Ostatak strane "Video"
+## 9. Veličina pri novoj pesmi
 
-1. "Resize the window to the video" uključi: svaki novi spot postavi prozor na svoju veličinu (kao 1×). Isključeno (podrazumevano): prozor zadržava veličinu koju si mu dao.
-2. Sa "Show video" = "Never" sva nova podešavanja su posivljena.
+1. Podrazumevano (Preferences > Video > "Window size when a track starts" = Half size): svaki novi spot otvori prozor na polovini svoje veličine (spot 1920×1080 → slika 960×540).
+2. Izaberi "Full screen": svaki novi spot krene preko celog ekrana (i ako si izašao sa celog ekrana u prethodnom).
+3. "Keep the size I gave it": prozor zadržava veličinu koju si mu dao.
+4. Dok gledaš preko celog ekrana, sledeći spot ostaje na celom ekranu i uz Half size.
+5. Sa "Show video" = "Never" sva video podešavanja su posivljena.
+
+## 9a. Minimizovanje
+
+1. Prozor "Video" ima svoje dugme na traci zadataka (ikona VuknamP, naslov "Izvođač - Naslov - Video").
+2. Klik na dugme za minimizovanje (levo od ×): prozor ode na traku zadataka, zvuk svira dalje.
+3. Sledeći spot ne vraća prozor sam (ostaje minimizovan).
+4. Klik na dugme na traci zadataka ili **Alt+V** ga vraća na isto mesto i istu veličinu.
+
+## 9b. Novi formati
+
+1. Prevuci AVI, MKV, MOV, WMV ili WMA fajl u glavni prozor: svira, a za video fajlove se otvara prozor "Video".
+2. AVI sa starim kodekom koga Windows nema (npr. neki DivX/Xvid sa AC3 zvukom bez dekodera) se preskoči; u logu piše razlog.
+3. Dijalog "Add files" (L) prikazuje i nove tipove.
+
+## 9c. Više fajlova iz pretrage mišem
+
+1. Ctrl+F, ukucaj npr. `ext:mp3`.
+2. Pritisni levim tasterom na fajl koji nije izabran i, držeći taster, povuci miš pravo nadole preko nekoliko redova: izaberu se svi od prvog do onog pod mišem.
+3. Ne puštajući taster, pomeri miš u stranu i odvuci ga do plejliste ili glavnog prozora, pa pusti: ulaze svi izabrani fajlovi (u glavnom prozoru prvi odmah svira).
+4. I dalje radi: Ctrl+klik / Shift+klik za izbor, pa vučenje bilo kog izabranog reda.
 
 ## 10. Pamćenje
 

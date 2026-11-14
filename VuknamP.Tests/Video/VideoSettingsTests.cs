@@ -39,7 +39,7 @@ public sealed class VideoSettingsTests
         Assert.True(settings.Service.GetVideoSourceOptions().UseHardwareDecoding);
         Assert.Equal(TimeSpan.Zero, settings.Service.GetAudioDelay());
         Assert.Equal(50, settings.Service.GetValue(AudioDelayStepSetting.Instance));
-        Assert.False(settings.Service.GetValue(ResizeToVideoSetting.Instance));
+        Assert.Equal(VideoStartSize.HalfSize, settings.Service.GetValue(VideoStartSizeSetting.Instance));
         Assert.Equal(VideoAspectRatio.Auto, settings.Service.GetVideoAspectRatio());
         Assert.True(settings.Service.GetValue(FullscreenControlsSetting.Instance));
         Assert.True(settings.Service.GetValue(ShowTrackTitleSetting.Instance));
@@ -52,11 +52,12 @@ public sealed class VideoSettingsTests
     {
         Assert.Equal(
             [
-                "video.show", "video.hardwareDecoding", "video.audioDelay", "video.audioDelayStep", "video.resizeToVideo",
+                "video.show", "video.hardwareDecoding", "video.audioDelay", "video.audioDelayStep", "video.startSize",
                 "video.aspectRatio", "video.fullscreenControls", "video.showTitle", "video.titlePosition", "video.alwaysOnTop",
             ],
             VideoSettings.All.OrderBy(definition => definition.Order).Select(definition => definition.Key));
         Assert.Equal(4, VideoAspectRatioSetting.Instance.Choices.Count);
+        Assert.Equal(5, VideoStartSizeSetting.Instance.Choices.Count);
     }
 
     [Fact]

@@ -199,7 +199,15 @@ public sealed class SearchForm : Form
         _list.CacheVirtualItems += (_, e) => RequestRange(e.StartIndex, e.EndIndex);
         _list.ColumnClick += (_, e) => ChangeSort((FileSearchSortColumn)e.Column);
         _list.ItemActivate += (_, _) => ActivateSelection();
-        _list.ItemDrag += (_, _) => DragSelection();
+        // Vučenje sa reda koji nije izabran bira redove mišem (pa van prozora prevlači izabrano); sa izabranog odmah prevlači.
+        _list.ItemDrag += (_, _) =>
+        {
+            if (!_list.TryStartSweep())
+            {
+                DragSelection();
+            }
+        };
+        _list.SweepLeftWindow += (_, _) => DragSelection();
         _list.SelectedIndexChanged += (_, _) => OnSelectionChanged();
         _list.VirtualItemsSelectionRangeChanged += (_, _) => OnSelectionChanged();
         _list.OverlayPaint += OnOverlayPaint;

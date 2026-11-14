@@ -20,6 +20,7 @@ internal static class AudioTestFiles
     private const double RightFrequency = 660;
     private const int Mp3BitRate = 192_000;
     private const int AacBitRate = 192_000;
+    private const int WmaBitRate = 128_000;
 
     /// <summary>Isti signal kao u fajlovima, kanali naizmenično.</summary>
     public static short[] CreateSignal()
@@ -54,6 +55,10 @@ internal static class AudioTestFiles
     public static void WriteAac(string path, string workDirectory) =>
         EncodeFromWav(path, workDirectory, (reader, output) => MediaFoundationEncoder.EncodeToAac(reader, output, AacBitRate));
 
+    /// <summary>WMA (Windows Media Audio u ASF kontejneru) preko Media Foundation enkodera.</summary>
+    public static void WriteWma(string path, string workDirectory) =>
+        EncodeFromWav(path, workDirectory, (reader, output) => MediaFoundationEncoder.EncodeToWma(reader, output, WmaBitRate));
+
     /// <summary>Fajl sa nasumičnim bajtovima (nije audio), sa zadatom ekstenzijom.</summary>
     public static void WriteGarbage(string path, int length)
     {
@@ -72,7 +77,8 @@ internal static class AudioTestFiles
         WriteWav(wavPath);
 
         // Enkoder bira kontejner po ekstenziji, pa se piše u .mp4/.mp3 i tek onda preimenuje.
-        var encodedPath = Path.ChangeExtension(wavPath, Path.GetExtension(path) == ".mp3" ? ".mp3" : ".mp4");
+        var extension = Path.GetExtension(path);
+        var encodedPath = Path.ChangeExtension(wavPath, extension is ".mp3" or ".wma" ? extension : ".mp4");
         using (var reader = new WaveFileReader(wavPath))
         {
             encode(reader, encodedPath);

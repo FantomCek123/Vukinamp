@@ -7,6 +7,9 @@ public sealed record VideoWindowAreas
 
     public required Rectangle CloseButton { get; init; }
 
+    /// <summary>Minimizovanje (levo od dugmeta za zatvaranje); prozor ostaje na traci zadataka.</summary>
+    public required Rectangle MinimizeButton { get; init; }
+
     /// <summary>Prostor za sliku, između naslovne i donje trake.</summary>
     public required Rectangle Video { get; init; }
 

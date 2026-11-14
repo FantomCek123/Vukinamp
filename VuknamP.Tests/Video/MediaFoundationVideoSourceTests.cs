@@ -31,6 +31,31 @@ public sealed class MediaFoundationVideoSourceTests : IClassFixture<SyntheticVid
     }
 
     [Fact]
+    public void Avi_ReadsPictureLikeMp4()
+    {
+        var path = _fixture.Combine("stari spot.avi");
+        AviTestWriter.Write(path);
+
+        using var source = MediaFoundationVideoSource.TryOpen(path, Software);
+
+        Assert.NotNull(source);
+        Assert.Equal(AviTestWriter.Width, source.Info.Width);
+        Assert.Equal(AviTestWriter.Height, source.Info.Height);
+        Assert.Equal(AviTestWriter.FramesPerSecond, source.Info.FrameRate, precision: 2);
+
+        var pool = new VideoFramePool();
+        var index = 0;
+        while (source.ReadFrame(TimeSpan.Zero, pool) is { Status: VideoReadStatus.Frame, Frame: { } frame })
+        {
+            Assert.Equal(index, SyntheticVideoWriter.GetIndex(SyntheticVideoWriter.AverageLevel(frame)));
+            pool.Return(frame);
+            index++;
+        }
+
+        Assert.Equal(AviTestWriter.FramesPerSecond, index);
+    }
+
+    [Fact]
     public void ReadFrame_GivesEveryFrameInOrder_WithTimestampsAndContent()
     {
         using var source = MediaFoundationVideoSource.TryOpen(_fixture.VideoPath, Software)!;

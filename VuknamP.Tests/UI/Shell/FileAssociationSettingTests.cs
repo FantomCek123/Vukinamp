@@ -19,6 +19,6 @@ public sealed class FileAssociationSettingTests
     [Fact]
     public void Description_ListsSupportedFormats()
     {
-        Assert.Contains("MP3, M4A, AAC, MP4, WAV and FLAC", FileAssociationSetting.Instance.Description, StringComparison.Ordinal);
+        Assert.Contains("MP3, M4A, AAC, MP4, WAV, FLAC, WMA, AVI, MKV, MOV, M4V, WMV and 3GP", FileAssociationSetting.Instance.Description, StringComparison.Ordinal);
     }
 }

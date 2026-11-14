@@ -107,6 +107,8 @@ public sealed class VideoWindowLogicTests
         var areas = VideoWindowLayout.Compute(new Size(300, 200));
 
         Assert.Equal(VideoWindowPart.CloseButton, VideoWindowLayout.HitTest(areas, Center(areas.CloseButton)));
+        Assert.Equal(VideoWindowPart.MinimizeButton, VideoWindowLayout.HitTest(areas, Center(areas.MinimizeButton)));
+        Assert.True(areas.MinimizeButton.Right < areas.CloseButton.Left);
         Assert.Equal(VideoWindowPart.TitleBar, VideoWindowLayout.HitTest(areas, new Point(50, 5)));
         Assert.Equal(VideoWindowPart.Video, VideoWindowLayout.HitTest(areas, new Point(150, 100)));
         Assert.Equal(VideoWindowPart.FullscreenButton, VideoWindowLayout.HitTest(areas, Center(areas.FullscreenButton)));

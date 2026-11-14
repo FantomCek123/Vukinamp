@@ -70,6 +70,7 @@ public static class ShortcutCatalog
         new(Keys.None, "Move the mouse", "Full screen controls", "In full screen, moving the mouse shows the controls (they hide after 3 seconds).", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Right-click", "Menu", "Opens the Video menu: full screen, sizes, aspect ratio, audio delay, snapshot, always on top, video options.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Window edge", "Resize", "Drag an edge or corner; the picture keeps its shape, with black bars where it does not fill the window. The window snaps to the other windows.", ShortcutScope.VideoWindow, ShortcutAction.None),
+        new(Keys.None, "Minimize button", "Minimize", "The button left of × minimizes the Video window to its own taskbar button; the sound keeps playing. Alt+V or the taskbar button brings it back.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Close", "Hide the Video window", "Closing hides the window until the next track with video, or until Alt+V.", ShortcutScope.VideoWindow, ShortcutAction.None),
     ];
 

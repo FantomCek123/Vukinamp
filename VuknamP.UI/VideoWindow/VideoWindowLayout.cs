@@ -24,6 +24,7 @@ public static class VideoWindowLayout
     private const int CloseButtonSize = 9;
     private const int CloseButtonRightMargin = 2;
     private const int CloseButtonTop = 3;
+    private const int TitleButtonGap = 1;
 
     public static VideoWindowAreas Compute(Size size)
     {
@@ -37,11 +38,13 @@ public static class VideoWindowLayout
         var doubled = new Rectangle(normal.Right + ButtonGap, buttonTop, ButtonWidth, ButtonHeight);
         var menu = new Rectangle(doubled.Right + ButtonGap, buttonTop, ButtonWidth, ButtonHeight);
         var infoLeft = menu.Right + InfoGap;
+        var close = new Rectangle(width - CloseButtonRightMargin - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize);
 
         return new VideoWindowAreas
         {
             TitleBar = new Rectangle(0, 0, width, TitleBarHeight),
-            CloseButton = new Rectangle(width - CloseButtonRightMargin - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize),
+            CloseButton = close,
+            MinimizeButton = new Rectangle(close.Left - TitleButtonGap - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize),
             Video = new Rectangle(0, TitleBarHeight, width, bottomTop - TitleBarHeight),
             BottomBar = new Rectangle(0, bottomTop, width, BottomBarHeight),
             FullscreenButton = fullscreen,
@@ -60,6 +63,7 @@ public static class VideoWindowLayout
         (Rectangle Bounds, VideoWindowPart Part)[] hitAreas =
         [
             (areas.CloseButton, VideoWindowPart.CloseButton),
+            (areas.MinimizeButton, VideoWindowPart.MinimizeButton),
             (areas.TitleBar, VideoWindowPart.TitleBar),
             (areas.FullscreenButton, VideoWindowPart.FullscreenButton),
             (areas.NormalSizeButton, VideoWindowPart.NormalSizeButton),

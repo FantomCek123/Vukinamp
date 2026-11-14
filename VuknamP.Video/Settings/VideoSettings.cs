@@ -12,7 +12,7 @@ public static class VideoSettings
         HardwareVideoDecodingSetting.Instance,
         AudioDelaySetting.Instance,
         AudioDelayStepSetting.Instance,
-        ResizeToVideoSetting.Instance,
+        VideoStartSizeSetting.Instance,
         VideoAspectRatioSetting.Instance,
         FullscreenControlsSetting.Instance,
         ShowTrackTitleSetting.Instance,

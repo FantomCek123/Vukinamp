@@ -364,6 +364,90 @@ public sealed class VideoPresenterTests
     }
 
     [Fact]
+    public void StartSize_HalfByDefault_SizesWindowToVideo()
+    {
+        RunOnSta(scope =>
+        {
+            scope.Form.RestoreLayout(new Point(100, 100), new Size(800, 600));
+            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
+            WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
+
+            // Lažni video je 4×2, pa je pola od njega manje od najmanjeg prozora.
+            Assert.Equal(scope.Form.MinimumSize, scope.Form.ClientSize);
+        });
+    }
+
+    [Fact]
+    public void StartSize_Keep_LeavesWindowAlone()
+    {
+        RunOnSta(scope =>
+        {
+            scope.Settings.Set(VideoStartSizeSetting.Instance, VideoStartSize.Keep);
+            scope.Form.RestoreLayout(new Point(100, 100), new Size(800, 600));
+            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
+            WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
+
+            Assert.Equal(new Size(800, 600), scope.Form.Size);
+        });
+    }
+
+    [Fact]
+    public void StartSize_Fullscreen_EveryNewTrackGoesFullscreen()
+    {
+        RunOnSta(scope =>
+        {
+            scope.Settings.Set(VideoStartSizeSetting.Instance, VideoStartSize.Fullscreen);
+            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
+            WaitUntil(() => scope.Form.Visible && scope.Form.IsFullscreen);
+
+            scope.Presenter.ExitFullscreen();
+            scope.Player.SetSnapshot(Snapshot(NextVideoTrack, PlayerStatus.Playing, TimeSpan.Zero));
+            WaitUntil(() => scope.Form.IsFullscreen && scope.Sources.Opened.Count == 2);
+
+            scope.Presenter.ExitFullscreen();
+        });
+    }
+
+    [Fact]
+    public void MinimizedWindow_StaysMinimizedForNextTrack_AltVRestoresIt()
+    {
+        RunOnSta(scope =>
+        {
+            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
+            WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
+            var windowed = scope.Form.Bounds;
+
+            scope.Form.WindowState = Forms.FormWindowState.Minimized;
+            Assert.True(scope.Form.IsMinimized);
+            Assert.False(scope.Form.IsPictureVisible);
+            Assert.Equal(windowed, scope.Form.SavedBounds);
+
+            scope.Player.SetSnapshot(Snapshot(NextVideoTrack, PlayerStatus.Playing, TimeSpan.Zero));
+            WaitUntil(() => scope.Sources.Opened.Count == 2 && scope.Presenter.Decoder is not null);
+            Pump(TimeSpan.FromMilliseconds(100));
+            Assert.True(scope.Form.IsMinimized);
+
+            scope.Presenter.ToggleWindow();
+            Assert.False(scope.Form.IsMinimized);
+            Assert.True(scope.Form.Visible);
+            WaitUntil(() => scope.Form.Frame is not null);
+        });
+    }
+
+    [Fact]
+    public void VideoForm_HasTaskbarButton_WithTrackTitle()
+    {
+        RunOnSta(scope =>
+        {
+            Assert.True(scope.Form.ShowInTaskbar);
+            Assert.Equal("Video", scope.Form.Text);
+
+            scope.Form.TrackName = "Izvođač - Spot";
+            Assert.Equal("Izvođač - Spot - Video", scope.Form.Text);
+        });
+    }
+
+    [Fact]
     public void VideoForm_SetVideoSize_FitsWindowToPicture()
     {
         RunOnSta(scope =>
