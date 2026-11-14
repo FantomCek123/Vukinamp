@@ -13,7 +13,6 @@ public enum ShortcutAction
     SeekForward,
     VolumeUp,
     VolumeDown,
-    AddFiles,
     AddUrl,
     TogglePlaylistEditor,
     ToggleDoubleSize,

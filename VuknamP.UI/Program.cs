@@ -267,7 +267,7 @@ internal static partial class Program
             new YouTubeTrackImporter(ytDlp, settings.GetYouTubePlaylistLinkMode, youTubeCache, logging.CreateLogger<YouTubeTrackImporter>()),
         ]);
 
-        // Pretraga fajlova (prozor "Search", Ctrl+F): Everything kad radi, inače sopstveni indeks diskova, koji postoji
+        // Pretraga fajlova (prozor "Search", taster L): Everything kad radi, inače sopstveni indeks diskova, koji postoji
         // samo dok je prozor otvoren (i malo posle) i čuva se u fajl za sledeće otvaranje.
         var everything = new EverythingClient();
         var localSearch = new LocalFileSearch(

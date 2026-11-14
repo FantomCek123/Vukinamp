@@ -550,10 +550,6 @@ internal sealed class PlaylistForm : Form
             case ShortcutAction.TogglePlaylistEditor:
                 Hide();
                 return true;
-            case ShortcutAction.AddFiles:
-                // Kao u glavnom prozoru: pretraga programa umesto Windows dijaloga.
-                _forward(ShortcutAction.ShowSearch);
-                return true;
             case ShortcutAction.AddUrl:
                 _adder.AddUrl(this);
                 return true;

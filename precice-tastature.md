@@ -9,8 +9,10 @@ Napomene:
 - Ista prečica ne sme dva puta u istom prozoru (ni jednom u "Svuda" i jednom u nekom prozoru); ako se sudare, javiću
   i predložiti drugi taster.
 - Tasteri bez Ctrl/Alt (slova) dok kucaš u polju filtera plejliste ili pretrage su kucanje, ne prečica.
-- Slobodni tasteri sada (primeri): `Z`, `S`, `D`, `F`, `G`, `H`, `J`, `K`, `O`, `R`, `T`, `U`, `W`, `Y`, `P`, `I`,
-  `Space`, `F2`–`F12`.
+- Slobodni tasteri sada (primeri): `C`, `Z`, `S`, `D`, `F`, `G`, `H`, `J`, `K`, `O`, `R`, `T`, `U`, `W`, `Y`, `I`,
+  `Space`, `Ctrl+F`, `F2`–`F12`.
+- Primenjeno (poslednja izmena): Pauza C → P; pretraga fajlova Ctrl+F → L (L je i "Add files or folder", jer oba
+  otvaraju isti prozor pretrage). U samom prozoru pretrage Ctrl+F (i F3) i dalje vraća kursor u polje za pretragu.
 
 ## Svuda
 
@@ -19,14 +21,13 @@ Napomene:
 | Prethodna pesma (Previous) | B | |
 | Sledeća pesma (Next) | N | |
 | Play | X | |
-| Pauza / nastavak (Pause) | C | |
+| Pauza / nastavak (Pause) | P | |
 | Stop | V | |
 | Premotaj nazad (5 s) | Strelica levo | |
 | Premotaj napred (5 s) | Strelica desno | |
 | Utišaj / vrati zvuk (Mute) | M | |
-| Dodaj fajlove ili folder (otvara pretragu) | L | |
+| Pretraga fajlova / dodaj fajlove ili folder (Search files) | L | |
 | Dodaj YouTube link (Add URL) | Ctrl+L | |
-| Pretraga fajlova (Search files) | Ctrl+F | |
 | Vrati poslednju izmenu plejliste (Undo) | Ctrl+Z | |
 | Prozor plejliste (Playlist editor) | Alt+E | |
 | Dvostruka veličina prozora (Double size) | Ctrl+D | |

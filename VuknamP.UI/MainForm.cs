@@ -258,7 +258,7 @@ internal sealed class MainForm : Form
         _searchForm.LocationChanged += (_, _) => UpdateWindowLayout();
         _searchForm.SizeChanged += (_, _) => UpdateWindowLayout();
 
-        var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.AddFiles));
+        var add = new ToolStripMenuItem(WithKey("Add files or folder…", ShortcutAction.ShowSearch));
         add.Click += (_, _) => ShowSearch();
         var addUrl = new ToolStripMenuItem(WithKey("Add URL…", ShortcutAction.AddUrl));
         addUrl.Click += (_, _) => _adder.AddUrl(this);
@@ -409,10 +409,6 @@ internal sealed class MainForm : Form
                 return true;
             case ShortcutAction.VolumeDown:
                 ChangeVolume(-VolumeStep);
-                return true;
-            case ShortcutAction.AddFiles:
-                // "Add files or folder" otvara pretragu programa umesto Windows dijaloga (zahtev korisnika posle koraka 34).
-                ShowSearch();
                 return true;
             case ShortcutAction.AddUrl:
                 _adder.AddUrl(this);

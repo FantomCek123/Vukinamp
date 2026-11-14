@@ -73,7 +73,8 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 ## 9d. Meniji, prečice i dodavanje fajlova
 
 1. Desni klik na glavni prozor: prečica stoji u svojoj koloni desno, sa razmakom od naziva ("Undo" … "Ctrl+Z"). Isto u menijima plejliste i prozora "Video".
-2. **N** pušta sledeću pesmu, **B** prethodnu (Z više ne radi ništa).
+2. **N** pušta sledeću pesmu, **B** prethodnu, **P** pauzira i nastavlja (Z i C više ne rade ništa).
+2a. **L** otvara pretragu (Ctrl+F više ne radi u glavnom prozoru i plejlisti; u samoj pretrazi vraća kursor u polje).
 3. Meni > "Add files or folder…", dugme Eject (strelica nagore) u glavnom prozoru, dugme "+" u plejlisti i taster **L**: otvara se prozor "Search" (ne Windows dijalog). Enter pušta izabrano, desni klik > Add to playlist dodaje bez puštanja.
 
 ## 9a. Minimizovanje

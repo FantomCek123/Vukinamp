@@ -25,7 +25,7 @@ public static class WindowToolTips
         MainWindowPart.Pause => With("Pause / resume", ShortcutAction.Pause),
         MainWindowPart.Stop => With("Stop", ShortcutAction.Stop),
         MainWindowPart.Next => With("Next track", ShortcutAction.Next),
-        MainWindowPart.Eject => With("Add files or folder", ShortcutAction.AddFiles),
+        MainWindowPart.Eject => With("Add files or folder (Search)", ShortcutAction.ShowSearch),
         MainWindowPart.Shuffle => "Shuffle: play tracks in random order",
         MainWindowPart.Repeat => "Repeat: start over when all tracks have played",
         MainWindowPart.Playlist => With("Show / hide playlist editor", ShortcutAction.TogglePlaylistEditor),
@@ -35,7 +35,7 @@ public static class WindowToolTips
     public static string Get(PlaylistWindowPart part) => part switch
     {
         PlaylistWindowPart.CloseButton => With("Close playlist editor", ShortcutAction.TogglePlaylistEditor),
-        PlaylistWindowPart.AddButton => With("Add files or folder", ShortcutAction.AddFiles),
+        PlaylistWindowPart.AddButton => With("Add files or folder (Search)", ShortcutAction.ShowSearch),
         PlaylistWindowPart.RemoveButton => WithKeys("Remove selected tracks", "Del"),
         PlaylistWindowPart.EnqueueButton => With("Add selected tracks to queue", ShortcutAction.Enqueue),
         PlaylistWindowPart.ListMenuButton => "Playlist menu: new, rename, remove, load, save…",
