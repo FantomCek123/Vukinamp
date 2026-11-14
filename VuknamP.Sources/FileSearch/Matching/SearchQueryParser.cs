@@ -12,7 +12,8 @@ namespace VuknamP.Sources.FileSearch.Matching;
 /// <item>navodnici čuvaju razmake i znakove <c>|</c> i <c>!</c> kao tekst;</item>
 /// <item>termin sa <c>*</c> ili <c>?</c> mora da obuhvati celo ime;</item>
 /// <item>termin sa <c>\</c> se traži u celoj putanji;</item>
-/// <item>funkcije <c>ext:</c>, <c>file:</c>, <c>folder:</c>, <c>path:</c> i <c>regex:</c>; nepoznata funkcija je običan tekst.</item>
+/// <item>funkcije <c>ext:</c>, <c>file:</c>, <c>folder:</c>, <c>path:</c>, <c>parent:</c> (direktno u folderu) i
+/// <c>regex:</c>; nepoznata funkcija je običan tekst.</item>
 /// </list>
 /// Uz "Enable Regex" ceo tekst je jedan regularni izraz.
 /// </summary>
@@ -29,6 +30,7 @@ internal static class SearchQueryParser
     private const string FolderFunction = "folder";
     private const string PathFunction = "path";
     private const string RegexFunction = "regex";
+    private const string ParentFunction = "parent";
 
     // Izraz koji ne može bez vraćanja (npr. povratne reference) dobija granicu po proveri, da loš izraz ne zaledi pretragu.
     private static readonly TimeSpan BacktrackingTimeout = TimeSpan.FromMilliseconds(250);
@@ -179,6 +181,11 @@ internal static class SearchQueryParser
             if (name.Equals(PathFunction, StringComparison.OrdinalIgnoreCase))
             {
                 return CreateTermNode(argument, options, forcePath: true);
+            }
+
+            if (name.Equals(ParentFunction, StringComparison.OrdinalIgnoreCase))
+            {
+                return argument.Length == 0 ? null : new ParentNode(argument);
             }
 
             if (name.Equals(RegexFunction, StringComparison.OrdinalIgnoreCase))

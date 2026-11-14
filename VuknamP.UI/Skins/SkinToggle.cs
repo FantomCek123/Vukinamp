@@ -8,7 +8,4 @@ public enum SkinToggle
 
     /// <summary>"PL": prozor plejliste je otvoren.</summary>
     Playlist,
-
-    /// <summary>"MUTE": zvuk je utišan.</summary>
-    Mute,
 }

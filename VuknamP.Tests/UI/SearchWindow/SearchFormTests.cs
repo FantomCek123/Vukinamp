@@ -148,6 +148,29 @@ public sealed class SearchFormTests
     }
 
     [Fact]
+    public void Activate_OneFolder_OpensItInSearch_InsteadOfPlaylist()
+    {
+        RunOnSta(() =>
+        {
+            var album = new FileSearchItem("Album", Folder, IsFolder: true, IsDrive: false, null, null);
+            using var scope = new Scope([album, Item("song.mp3")]);
+            scope.Open();
+
+            scope.Form.SelectRows(0);
+            scope.Form.ActivateSelection();
+
+            Assert.Empty(scope.Played);
+            Assert.Equal("parent:\"C:\\Muzika\\Album\"", scope.Form.SearchTextValue);
+            Assert.Equal(@"C:\Muzika\Album", scope.Form.OpenedFolder);
+            Assert.Equal(FileSearchFilter.Everything, scope.Provider.Queries[^1].Filter);
+            Assert.Equal("parent:\"C:\\Muzika\\Album\"", scope.Provider.Queries[^1].Text);
+
+            scope.Form.OpenFolder(@"C:\");
+            Assert.Equal("parent:\"C:\"", scope.Form.SearchTextValue);
+        });
+    }
+
+    [Fact]
     public void Activate_RowNotYetLoaded_IsFetchedFirst()
     {
         RunOnSta(() =>

@@ -132,6 +132,24 @@ public sealed class SearchMatchingTests
     public void Functions(string text, string name, bool isFolder, bool expected) =>
         Assert.Equal(expected, Match(text, name, Default, isFolder: isFolder));
 
+    [Theory]
+    [InlineData("parent:\"C:\\Muzika\\Rock\"", true)]
+    [InlineData("parent:\"c:\\muzika\\rock\\\"", true)]
+    [InlineData("parent:\"C:\\Muzika\"", false)]
+    [InlineData("parent:\"C:\\Muzika\\Ro\"", false)]
+    public void Parent_MatchesOnlyDirectContents(string text, bool expected) =>
+        Assert.Equal(expected, Match(text, "Song.mp3"));
+
+    [Fact]
+    public void Parent_OfDrive()
+    {
+        var query = new FileSearchQuery("parent:\"C:\\\"", FileSearchFilter.Everything, default, FileSearchSort.Default);
+        Assert.True(CompiledSearch.TryCompile(query, out var search, out _));
+
+        Assert.True(search.IsMatch("C:", "Muzika", isFolder: true));
+        Assert.False(search.IsMatch(@"C:\Muzika", "Rock", isFolder: true));
+    }
+
     [Fact]
     public void Regex_UsesWholeText_AndRespectsCase()
     {

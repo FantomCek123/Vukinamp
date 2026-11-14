@@ -82,7 +82,8 @@ public static class PlaylistWindowLayout
             TitleBar = new Rectangle(0, 0, width, TitleBarHeight),
             CloseButton = new Rectangle(width - CloseButtonRightMargin - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize),
             Tabs = new Rectangle(Margin, TabsTop, inner, TabHeight),
-            Filter = new Rectangle(Margin, FilterTop, inner, FilterHeight),
+            Filter = new Rectangle(Margin, FilterTop, inner - ButtonWidth - ButtonGap, FilterHeight),
+            SortButton = new Rectangle(Margin + inner - ButtonWidth, FilterTop, ButtonWidth, FilterHeight),
             List = new Rectangle(Margin, ListTop, inner, listBottom - ListTop),
             QueueHeader = queueHeader,
             ClearQueueButton = clearQueue,
@@ -110,6 +111,7 @@ public static class PlaylistWindowLayout
             (areas.EnqueueButton, PlaylistWindowPart.EnqueueButton),
             (areas.ListMenuButton, PlaylistWindowPart.ListMenuButton),
             (areas.ClearQueueButton, PlaylistWindowPart.ClearQueueButton),
+            (areas.SortButton, PlaylistWindowPart.SortButton),
         ];
 
         foreach (var (bounds, part) in hitAreas)

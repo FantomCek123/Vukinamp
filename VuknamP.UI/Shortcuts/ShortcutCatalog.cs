@@ -45,7 +45,7 @@ public static class ShortcutCatalog
         new(Keys.None, "Drag tracks", "Reorder tracks", "Drag selected tracks to a new place in the list.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.None, "Drop files", "Add files", "Files, folders or YouTube links dropped on the list are inserted where they are dropped.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.J, "J", "Filter playlist", "Moves to the filter box: type part of a title or artist to show only matching tracks. Esc clears the filter, Enter plays the first match.", ShortcutScope.PlaylistEditor, ShortcutAction.FocusFilter),
-        new(Keys.None, "Sort menu", "Sort playlist", "Menu button > Sort: sorts the playlist at once (title, artist, file name, path, length, reverse, random). The playing track keeps playing.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Sort button", "Sort playlist", "The button right of the filter box: sorts the playlist at once (title, artist, file name, path, length, reverse, random). The playing track keeps playing.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.Control | Keys.Tab, "Ctrl+Tab", "Next playlist", "Shows the next playlist tab.", ShortcutScope.PlaylistEditor, ShortcutAction.NextPlaylist),
         new(Keys.Control | Keys.Shift | Keys.Tab, "Ctrl+Shift+Tab", "Previous playlist", "Shows the previous playlist tab.", ShortcutScope.PlaylistEditor, ShortcutAction.PreviousPlaylist),
         new(Keys.None, "Drag a tab", "Reorder playlists", "Changes the playlist order, which is the order of the transition.", ShortcutScope.PlaylistEditor, ShortcutAction.None),

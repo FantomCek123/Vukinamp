@@ -83,7 +83,10 @@ public static class MainWindowLayout
 
     public static Rectangle Repeat { get; } = new(210, 89, 28, 15);
 
-    /// <summary>Mute (sijalica i zvučnik): utišava zvuk i vraća ga (na mestu Winamp dugmeta "EQ", jer ekvilajzera nema).</summary>
+    /// <summary>
+    /// Lampica Mute (sijalica i zvučnik) na mestu Winamp dugmeta "EQ": samo pokazuje stanje, nije dugme (odluka
+    /// korisnika posle koraka 31b); Mute se menja tasterom M i iz menija. Klik na nju pomera prozor, kao pozadina.
+    /// </summary>
     public static Rectangle Mute { get; } = new(219, 58, 23, 12);
 
     /// <summary>"PL": otvara i zatvara prozor plejliste (na mestu gde je u Winampu).</summary>
@@ -109,7 +112,6 @@ public static class MainWindowLayout
         (Eject, MainWindowPart.Eject),
         (Shuffle, MainWindowPart.Shuffle),
         (Repeat, MainWindowPart.Repeat),
-        (Mute, MainWindowPart.Mute),
         (PlaylistToggle, MainWindowPart.Playlist),
     ];
 

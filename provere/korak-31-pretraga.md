@@ -32,7 +32,7 @@ Log: u Explorerovu traku za adresu upiši `%LOCALAPPDATA%\VuknamP\logs`, pa otvo
 4. Desni klik > **Add to playlist**: dodaju se na kraj plejliste bez prekida.
 5. U polju za pretragu pritisni Enter dok ništa nije izabrano: pušta se prvi rezultat.
 6. Prevuci pesmu iz liste u plejlistu ili na glavni prozor: radi kao prevlačenje iz Explorera.
-7. Filter **Folder** (meni Search), nađi folder albuma i Enter: dodaju se pesme koje su direktno u njemu.
+7. Filter **Folder** (meni Search), nađi folder albuma i dvoklik (ili Enter): folder se otvara u pretrazi, tekst postaje `parent:"…putanja…"`, filter Everything, i vide se podfolderi i fajlovi u njemu. Dvoklik na podfolder ide dublje, **Backspace** u listi vraća u folder iznad. Desni klik na folder > **Play** dodaje pesme koje su direktno u njemu.
 
 ## 4. Ostale radnje
 

@@ -29,7 +29,4 @@ public enum MainWindowPart
 
     /// <summary>Dugme "PL": prozor plejliste.</summary>
     Playlist,
-
-    /// <summary>Dugme "MUTE": utišava zvuk i vraća ga.</summary>
-    Mute,
 }

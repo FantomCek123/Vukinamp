@@ -28,7 +28,6 @@ public static class WindowToolTips
         MainWindowPart.Shuffle => "Shuffle: play tracks in random order",
         MainWindowPart.Repeat => "Repeat: start over when all tracks have played",
         MainWindowPart.Playlist => With("Show / hide playlist editor", ShortcutAction.TogglePlaylistEditor),
-        MainWindowPart.Mute => With("Mute: turn the sound off / on", ShortcutAction.ToggleMute),
         _ => string.Empty,
     };
 
@@ -40,6 +39,7 @@ public static class WindowToolTips
         PlaylistWindowPart.EnqueueButton => With("Add selected tracks to queue", ShortcutAction.Enqueue),
         PlaylistWindowPart.ListMenuButton => "Playlist menu: new, rename, remove, load, save…",
         PlaylistWindowPart.ClearQueueButton => "Clear queue",
+        PlaylistWindowPart.SortButton => "Sort playlist: title, artist, file name, path, length, reverse, random",
         _ => string.Empty,
     };
 

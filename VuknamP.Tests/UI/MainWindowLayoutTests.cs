@@ -23,7 +23,6 @@ public sealed class MainWindowLayoutTests
         MainWindowPart.Eject,
         MainWindowPart.Shuffle,
         MainWindowPart.Repeat,
-        MainWindowPart.Mute,
         MainWindowPart.Playlist,
     ];
 
@@ -33,6 +32,14 @@ public sealed class MainWindowLayoutTests
         Assert.Equal(new Rectangle(219, 58, 23, 12), MainWindowLayout.Mute);
         Assert.True(MainWindowLayout.Mute.Right <= MainWindowLayout.PlaylistToggle.Left);
         Assert.True(MainWindowLayout.Mute.Left > MainWindowLayout.Balance.Right);
+    }
+
+    [Fact]
+    public void Mute_IsOnlyAnIndicator_NotClickable()
+    {
+        var center = new Point(MainWindowLayout.Mute.X + (MainWindowLayout.Mute.Width / 2), MainWindowLayout.Mute.Y + (MainWindowLayout.Mute.Height / 2));
+
+        Assert.Equal(MainWindowPart.None, MainWindowLayout.HitTest(center));
     }
 
     [Fact]

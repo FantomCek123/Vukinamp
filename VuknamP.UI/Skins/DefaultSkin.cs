@@ -239,13 +239,6 @@ public sealed class DefaultSkin : ISkin
         var textArea = Rectangle.FromLTRB(led.Right + 1, bounds.Top, bounds.Right - 1, bounds.Bottom);
         var color = isPressed ? GlyphPressed : Glyph;
 
-        // Mute je uzak (mesto Winamp dugmeta "EQ"), pa umesto natpisa ima znak zvučnika.
-        if (toggle == SkinToggle.Mute)
-        {
-            DrawSpeaker(graphics, color, textArea, isPressed ? 1 : 0);
-            return;
-        }
-
         var label = toggle switch
         {
             SkinToggle.Shuffle => ShuffleLabel,
@@ -255,6 +248,16 @@ public sealed class DefaultSkin : ISkin
         };
 
         DrawCenteredText(graphics, label, _labelFont, color, textArea);
+    }
+
+    // Samo lampica i znak zvučnika na pozadini, bez lica dugmeta: pokazuje stanje, ne klikće se.
+    public void DrawMuteIndicator(Graphics graphics, Rectangle bounds, bool isOn)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+
+        var led = new Rectangle(bounds.X + 3, bounds.Y + ((bounds.Height - 4) / 2), 4, 4);
+        Fill(graphics, isOn ? LedOn : LedOff, led);
+        DrawSpeaker(graphics, Glyph, Rectangle.FromLTRB(led.Right + 1, bounds.Top, bounds.Right - 1, bounds.Bottom), shift: 0);
     }
 
     // Zvučnik sa jednim talasom, centriran u oblasti.
@@ -477,6 +480,14 @@ public sealed class DefaultSkin : ISkin
                 break;
             case SkinGlyph.Clear:
                 Cross(graphics, color, center);
+                break;
+            case SkinGlyph.Sort:
+                // Tri crte sve kraće (redosled) i strelica nadole desno.
+                Fill(graphics, color, new RectangleF(center.X - 5, center.Y - 3, 6, 1));
+                Fill(graphics, color, new RectangleF(center.X - 5, center.Y - 0.5f, 4.5f, 1));
+                Fill(graphics, color, new RectangleF(center.X - 5, center.Y + 2, 3, 1));
+                Fill(graphics, color, new RectangleF(center.X + 2.5f, center.Y - 3.5f, 1, 5));
+                Polygon(graphics, color, center, (1f, 1f), (5f, 1f), (3f, 3.5f));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(glyph), glyph, "Nepoznat simbol.");

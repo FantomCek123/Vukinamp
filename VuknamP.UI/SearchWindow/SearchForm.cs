@@ -74,6 +74,9 @@ public sealed class SearchForm : Form
     private const string PathColumnText = "Path";
     private const string SizeColumnText = "Size";
     private const string DateColumnText = "Date Modified";
+    private const string ParentPrefix = "parent:\"";
+    private const string Quote = "\"";
+    private const char PathSeparator = '\\';
     private static readonly CompositeFormat TooManyFormat = CompositeFormat.Parse("Select at most {0:N0} items.");
 
     /// <summary>Prozor ponovo u fokusu: sopstveni indeks stariji od ovoga se čita ponovo.</summary>
@@ -322,12 +325,21 @@ public sealed class SearchForm : Form
         }
     }
 
-    /// <summary>Pušta izabrano (Enter, dvoklik); fajl koji plejer ne pušta otvara se svojim programom.</summary>
+    /// <summary>
+    /// Enter ili dvoklik: jedan izabran folder (ili disk) se otvara u pretrazi (prikaže se šta je u njemu, kao
+    /// otvaranje foldera); inače se izabrano pušta, a fajl koji plejer ne pušta otvara se svojim programom.
+    /// </summary>
     public async void ActivateSelection()
     {
         var items = await GetSelectionAsync();
         if (items is null || items.Count == 0)
         {
+            return;
+        }
+
+        if (items is [{ IsFolder: true } folder])
+        {
+            OpenFolder(folder.FullPath);
             return;
         }
 
@@ -340,6 +352,43 @@ public sealed class SearchForm : Form
 
         var focused = _list.FocusedItem?.Tag as FileSearchItem;
         ShellActions.Open(this, (focused ?? items[0]).FullPath);
+    }
+
+    /// <summary>
+    /// Prikazuje šta je direktno u folderu (<c>parent:"…"</c>, kao u Everything-u), sa filterom Everything, da se
+    /// vide i podfolderi i svi fajlovi (filter može posle da se promeni u meniju).
+    /// </summary>
+    public void OpenFolder(string folderPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
+
+        _filter = FileSearchFilter.Everything;
+        UpdateMenuChecks();
+        SearchTextValue = ParentPrefix + folderPath.TrimEnd(PathSeparator) + Quote;
+        RunQuery();
+        _list.Focus();
+    }
+
+    /// <summary>Folder koji je otvoren u pretrazi (tekst je <c>parent:"…"</c>); null kad nije.</summary>
+    public string? OpenedFolder
+    {
+        get
+        {
+            var text = _searchBox.Text;
+            return text.StartsWith(ParentPrefix, StringComparison.OrdinalIgnoreCase) && text.EndsWith(Quote, StringComparison.Ordinal) && text.Length > ParentPrefix.Length + 1
+                ? text[ParentPrefix.Length..^1]
+                : null;
+        }
+    }
+
+    // Backspace u listi: folder iznad otvorenog (sa disk "C:" nema gde dalje).
+    private void OpenParentFolder()
+    {
+        if (OpenedFolder is { } folder && Path.GetDirectoryName(folder + PathSeparator) is { } current
+            && Path.GetDirectoryName(current) is { Length: > 0 } parent)
+        {
+            OpenFolder(parent);
+        }
     }
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -420,6 +469,9 @@ public sealed class SearchForm : Form
                 return true;
             case Keys.Q when inList:
                 EnqueueSelection();
+                return true;
+            case Keys.Back when inList:
+                OpenParentFolder();
                 return true;
             case Keys.Control | Keys.C when inList:
                 CopySelectedFiles();

@@ -17,4 +17,7 @@ public enum SkinGlyph
 
     /// <summary>"×": isprazni.</summary>
     Clear,
+
+    /// <summary>Crte sve kraće sa strelicom nadole: sortiraj plejlistu.</summary>
+    Sort,
 }

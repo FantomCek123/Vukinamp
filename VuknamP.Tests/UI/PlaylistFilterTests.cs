@@ -5,30 +5,34 @@ using VuknamP.UI.PlaylistWindow;
 
 namespace VuknamP.Tests.UI;
 
-/// <summary>Filter plejliste (korak 31b): naslov ili izvođač, sve reči, bez razlike slova i kvačica.</summary>
+/// <summary>
+/// Filter plejliste: ceo tekst (i razmaci) u nazivu kakav se vidi u listi, bez razlike slova i kvačica.
+/// </summary>
 public sealed class PlaylistFilterTests
 {
     private static readonly Track Balasevic = Song("01 x") with { Artist = "Đorđe Balašević", Title = "Ratnik paorske bune" };
-    private static readonly Track Queen = Song("02 y") with { Artist = "Queen", Title = "Bohemian Rhapsody" };
+    private static readonly Track Queen = Song("02 y") with { Artist = "Queen", Title = "All Dead, All Dead" };
+    private static readonly Track Small = Song("Smallville theme");
     private static readonly Track NoTags = Song("Ćevapi blues");
 
-    private static readonly ImmutableArray<Track> Tracks = [Balasevic, Queen, NoTags];
+    private static readonly ImmutableArray<Track> Tracks = [Balasevic, Queen, Small, NoTags];
 
     [Theory]
     [InlineData("queen", new[] { "02 y" })]
-    [InlineData("RHAPSODY", new[] { "02 y" })]
-    [InlineData("dorde ratnik", new[] { "01 x" })]
-    [InlineData("balasevic", new[] { "01 x" })]
+    [InlineData("ALL DEAD", new[] { "02 y" })]
+    [InlineData("balasevic - ratnik", new[] { "01 x" })]
+    [InlineData("dorde", new[] { "01 x" })]
     [InlineData("cevapi", new[] { "Ćevapi blues" })]
-    [InlineData("queen ratnik", new string[0])]
-    [InlineData("b", new[] { "01 x", "02 y", "Ćevapi blues" })]
-    public void Filter_MatchesTitleOrArtist_AllWords(string text, string[] expected) =>
+    [InlineData("all", new[] { "02 y", "Smallville theme" })]
+    [InlineData("all ", new[] { "02 y" })]
+    [InlineData(" all", new[] { "02 y" })]
+    [InlineData("dorde ratnik", new string[0])]
+    public void Filter_IsWholeTextInShownName_SpacesCount(string text, string[] expected) =>
         Assert.Equal(expected, PlaylistFilter.Apply(Tracks, text).Select(FileName));
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("   ")]
     public void EmptyFilter_ReturnsSameArray(string? text)
     {
         Assert.False(PlaylistFilter.IsActive(text));
@@ -37,9 +41,17 @@ public sealed class PlaylistFilterTests
     }
 
     [Fact]
+    public void OnlySpace_IsAFilterToo()
+    {
+        Assert.True(PlaylistFilter.IsActive(" "));
+        Assert.Equal(4, PlaylistFilter.Apply(Tracks, " ").Length);
+        Assert.Empty(PlaylistFilter.Apply(Tracks, "  "));
+    }
+
+    [Fact]
     public void Matches_SingleTrack()
     {
-        Assert.True(PlaylistFilter.Matches(Queen, "bohemian"));
+        Assert.True(PlaylistFilter.Matches(Queen, "dead, all"));
         Assert.False(PlaylistFilter.Matches(Queen, "abba"));
     }
 

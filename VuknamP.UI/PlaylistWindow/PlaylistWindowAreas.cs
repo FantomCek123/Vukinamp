@@ -14,6 +14,9 @@ public sealed record PlaylistWindowAreas
     /// <summary>Polje filtera plejliste (sa okvirom), između kartica i liste.</summary>
     public required Rectangle Filter { get; init; }
 
+    /// <summary>Dugme za sortiranje, u istom redu desno od filtera.</summary>
+    public required Rectangle SortButton { get; init; }
+
     /// <summary>Lista pesama izabrane plejliste (sa okvirom).</summary>
     public required Rectangle List { get; init; }
 

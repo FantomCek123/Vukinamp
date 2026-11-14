@@ -978,9 +978,6 @@ internal sealed class MainForm : Form
             case MainWindowPart.Transition:
                 ShowTransition();
                 break;
-            case MainWindowPart.Mute:
-                ToggleMute();
-                break;
         }
     }
 

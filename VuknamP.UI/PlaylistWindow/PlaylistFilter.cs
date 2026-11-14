@@ -5,16 +5,15 @@ using VuknamP.Sources.FileSearch.Matching;
 namespace VuknamP.UI.PlaylistWindow;
 
 /// <summary>
-/// Filter plejliste: pesme čiji naslov ili izvođač sadrži sve reči iz polja filtera, bez razlike velikih i malih slova
-/// i bez kvačica ("cevapi" nalazi "Ćevapi", "dorde" nalazi "Đorđe"), kao pretraga fajlova. Pesma bez naslova se traži
-/// po imenu fajla. Filter samo skriva redove; plejlista se ne menja.
+/// Filter plejliste: pesme čiji naziv, kakav se vidi u listi ("Izvođač - Naslov", a bez oznaka ime fajla), sadrži
+/// ceo ukucani tekst. Razmaci se računaju strogo (odluka korisnika posle koraka 31b): "all " nalazi samo "all" iza
+/// koga je razmak. Ne razlikuju se velika i mala slova ni kvačice ("cevapi" nalazi "Ćevapi", "dorde" nalazi
+/// "Đorđe"). Filter samo skriva redove; plejlista se ne menja.
 /// </summary>
 public static class PlaylistFilter
 {
-    private static readonly char[] Separators = [' ', '\t'];
-
-    /// <summary>Da li filter nešto skriva (tekst nije prazan).</summary>
-    public static bool IsActive(string? text) => !string.IsNullOrWhiteSpace(text);
+    /// <summary>Da li filter nešto skriva (tekst nije prazan; i sam razmak je filter).</summary>
+    public static bool IsActive(string? text) => !string.IsNullOrEmpty(text);
 
     /// <summary>Pesme koje odgovaraju filteru, redom kao u plejlisti; prazan filter vraća isti niz.</summary>
     public static ImmutableArray<Track> Apply(ImmutableArray<Track> tracks, string? text)
@@ -24,8 +23,8 @@ public static class PlaylistFilter
             return tracks;
         }
 
-        var terms = Fold(text!).Split(Separators, StringSplitOptions.RemoveEmptyEntries);
-        return [.. tracks.Where(track => Matches(track, terms))];
+        var folded = Fold(text!);
+        return [.. tracks.Where(track => MatchesFolded(track, folded))];
     }
 
     /// <summary>Da li pesma odgovara filteru.</summary>
@@ -33,22 +32,11 @@ public static class PlaylistFilter
     {
         ArgumentNullException.ThrowIfNull(track);
 
-        return !IsActive(text) || Matches(track, Fold(text!).Split(Separators, StringSplitOptions.RemoveEmptyEntries));
+        return !IsActive(text) || MatchesFolded(track, Fold(text!));
     }
 
-    private static bool Matches(Track track, string[] terms)
-    {
-        var haystack = Fold(track.Artist + "\n" + track.DisplayTitle);
-        foreach (var term in terms)
-        {
-            if (!haystack.Contains(term, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static bool MatchesFolded(Track track, string foldedText) =>
+        Fold(TrackRowText.GetName(track)).Contains(foldedText, StringComparison.Ordinal);
 
     private static string Fold(string text) => TextFolding.Fold(text, matchCase: false, matchDiacritics: false);
 }

@@ -76,6 +76,7 @@ internal sealed class PlaylistForm : Form
     private readonly ContextMenuStrip _trackMenu = new();
     private readonly ContextMenuStrip _queueMenu = new();
     private readonly ContextMenuStrip _tabMenu = new();
+    private readonly ContextMenuStrip _sortMenu = new();
     private readonly ToolStripMenuItem _removePlaylistItem;
     private readonly ToolStripMenuItem _moveLeftItem;
     private readonly ToolStripMenuItem _moveRightItem;
@@ -304,6 +305,7 @@ internal sealed class PlaylistForm : Form
             _trackMenu.Dispose();
             _queueMenu.Dispose();
             _tabMenu.Dispose();
+            _sortMenu.Dispose();
             _filterFont.Dispose();
         }
 
@@ -367,6 +369,7 @@ internal sealed class PlaylistForm : Form
         _skin.DrawWindowTitleBar(graphics, areas.TitleBar, Caption, _isActive);
         _skin.DrawButton(graphics, SkinButton.Close, areas.CloseButton, IsPressed(PlaylistWindowPart.CloseButton));
         _skin.DrawListFrame(graphics, areas.Filter);
+        _skin.DrawGlyphButton(graphics, areas.SortButton, SkinGlyph.Sort, IsPressed(PlaylistWindowPart.SortButton));
 
         if (_showQueue)
         {
@@ -731,19 +734,11 @@ internal sealed class PlaylistForm : Form
         var clear = new ToolStripMenuItem("Clear playlist");
         clear.Click += (_, _) => ClearSelectedPlaylist();
 
-        // Sortiranje odmah trajno menja redosled (kao u Winampu); pesma koja svira ostaje trenutna.
+        // Sortiranje odmah trajno menja redosled (kao u Winampu); pesma koja svira ostaje trenutna. Isti izbor je i na
+        // dugmetu desno od filtera (stavka može da bude samo u jednom meniju, pa se pravi dvaput).
         var sort = new ToolStripMenuItem("Sort");
-        sort.DropDownItems.AddRange(
-        [
-            CreateItem("Sort by title", () => SortSelectedPlaylist(PlaylistSortOrder.Title)),
-            CreateItem("Sort by artist", () => SortSelectedPlaylist(PlaylistSortOrder.Artist)),
-            CreateItem("Sort by file name", () => SortSelectedPlaylist(PlaylistSortOrder.FileName)),
-            CreateItem("Sort by path and file name", () => SortSelectedPlaylist(PlaylistSortOrder.Path)),
-            CreateItem("Sort by length", () => SortSelectedPlaylist(PlaylistSortOrder.Duration)),
-            new ToolStripSeparator(),
-            CreateItem("Reverse list", () => SortSelectedPlaylist(PlaylistSortOrder.Reverse)),
-            CreateItem("Randomize list", () => SortSelectedPlaylist(PlaylistSortOrder.Random)),
-        ]);
+        sort.DropDownItems.AddRange(CreateSortItems());
+        _sortMenu.Items.AddRange(CreateSortItems());
         var filterItem = new ToolStripMenuItem(WithKey("Filter…", ShortcutAction.FocusFilter));
         filterItem.Click += (_, _) =>
         {
@@ -815,6 +810,18 @@ internal sealed class PlaylistForm : Form
         ]);
     }
 
+    private ToolStripItem[] CreateSortItems() =>
+    [
+        CreateItem("Sort by title", () => SortSelectedPlaylist(PlaylistSortOrder.Title)),
+        CreateItem("Sort by artist", () => SortSelectedPlaylist(PlaylistSortOrder.Artist)),
+        CreateItem("Sort by file name", () => SortSelectedPlaylist(PlaylistSortOrder.FileName)),
+        CreateItem("Sort by path and file name", () => SortSelectedPlaylist(PlaylistSortOrder.Path)),
+        CreateItem("Sort by length", () => SortSelectedPlaylist(PlaylistSortOrder.Duration)),
+        new ToolStripSeparator(),
+        CreateItem("Reverse list", () => SortSelectedPlaylist(PlaylistSortOrder.Reverse)),
+        CreateItem("Randomize list", () => SortSelectedPlaylist(PlaylistSortOrder.Random)),
+    ];
+
     private static ToolStripMenuItem CreateItem(string text, Action action) => CreateItem(text, action, out _);
 
     private static ToolStripMenuItem CreateItem(string text, Action action, out ToolStripMenuItem item)
@@ -846,6 +853,10 @@ internal sealed class PlaylistForm : Form
                 break;
             case PlaylistWindowPart.ClearQueueButton:
                 _player.ClearQueue();
+                break;
+            case PlaylistWindowPart.SortButton:
+                var sortButton = Areas.SortButton;
+                _sortMenu.Show(PointToScreen(new Point(sortButton.Right * _zoom, sortButton.Bottom * _zoom)), ToolStripDropDownDirection.BelowLeft);
                 break;
         }
     }
