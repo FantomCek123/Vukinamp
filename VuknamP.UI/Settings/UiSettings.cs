@@ -14,5 +14,7 @@ public static class UiSettings
         AlwaysOnTopSetting.Instance,
         PreventSleepSetting.Instance,
         FileAssociationSetting.Instance,
+        ProcessPrioritySetting.Instance,
+        StartupActionSetting.Instance,
     ];
 }

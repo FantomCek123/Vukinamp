@@ -10,6 +10,7 @@ using VuknamP.Playback.Player;
 using VuknamP.Playback.Session;
 using VuknamP.Sources.FileSearch;
 using VuknamP.Sources.Metadata;
+using VuknamP.UI.Diagnostics;
 using VuknamP.UI.Errors;
 using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
@@ -93,6 +94,8 @@ internal sealed class MainForm : Form
     private const string SleepTimerEndedText = "Sleep timer ended";
     private const string UndoneText = "Undo: last playlist change undone";
     private const string NothingToUndoText = "Nothing to undo";
+    private const string SaveLogText = "Save log…";
+    private const string OpenLogFolderText = "Open log folder";
     private const string SignInRequiredText =
         "YouTube is asking to confirm that you are not a bot, so YouTube tracks cannot be played right now. "
         + "This usually passes on its own: wait a while (or change the network), then try again.";
@@ -164,6 +167,7 @@ internal sealed class MainForm : Form
     /// <param name="downloadStatus">Stanje skidanja YouTube pesama (natpis dok se pesma skida, oznake u plejlisti).</param>
     /// <param name="prefetcher">Skida YouTube pesmu stavljenu na vrh queue-a unapred, dok nešto drugo svira.</param>
     /// <param name="search">Pretraga fajlova za prozor "Search" (Everything ili sopstveni indeks).</param>
+    /// <param name="logActions">"Save log…" i "Open log folder" (meni i Preferences); bez njih stavki nema.</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
@@ -173,7 +177,8 @@ internal sealed class MainForm : Form
         WindowLayout windows,
         IMediaDownloadStatus downloadStatus,
         IMediaPrefetcher prefetcher,
-        IFileSearchProvider search)
+        IFileSearchProvider search,
+        LogActions? logActions = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -212,7 +217,7 @@ internal sealed class MainForm : Form
         _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, SetBusyNotice, ShowNotice, prefetcher);
         _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action), downloadStatus);
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
-        _preferencesForm = new PreferencesForm(settings);
+        _preferencesForm = new PreferencesForm(settings, logActions is null ? null : owner => logActions.SaveLog(owner, ShowNotice));
         _transitionForm = new TransitionForm(player, settings);
 
         // Pronađeni fajlovi idu istim putem kao prevučeni: u izabranu plejlistu (i odmah svira), ili u queue.
@@ -264,8 +269,19 @@ internal sealed class MainForm : Form
         [
             add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
-            new ToolStripSeparator(), exit,
         ]);
+
+        // Dijagnostika za prijavu problema: ZIP sa logom i podešavanjima, i folder logova u Exploreru.
+        if (logActions is not null)
+        {
+            var saveLog = new ToolStripMenuItem(SaveLogText);
+            saveLog.Click += (_, _) => logActions.SaveLog(this, ShowNotice);
+            var openLogFolder = new ToolStripMenuItem(OpenLogFolderText);
+            openLogFolder.Click += (_, _) => logActions.OpenLogFolder(this);
+            _menu.Items.AddRange([saveLog, openLogFolder]);
+        }
+
+        _menu.Items.AddRange([new ToolStripSeparator(), exit]);
 
         // Meni ikone u tray-u: osnovne komande plejera i izlaz, i kad je prozor skriven.
         _boldMenuFont = new Font(_menu.Font, FontStyle.Bold);

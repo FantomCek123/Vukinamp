@@ -4,6 +4,9 @@ obj/
 *.user
 TestResults/
 
+# Izdanja (publish.ps1, korak 32)
+artifacts/
+
 # Lična podešavanja Claude Code-a
 .claude/settings.local.json
 

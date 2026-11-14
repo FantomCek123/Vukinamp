@@ -75,6 +75,29 @@ public sealed class PreferencesFormTests
         });
     }
 
+    [Fact]
+    public void SaveLogButton_ExistsOnlyWithAction_AndCallsItWithTheDialog()
+    {
+        RunOnSta(() =>
+        {
+            var catalog = new SettingsCatalog(UiSettings.All);
+            using var settings = new SettingsServiceScope(catalog);
+            using (var without = new PreferencesForm(settings.Service))
+            {
+                Assert.Null(without.SaveLogButton);
+            }
+
+            System.Windows.Forms.IWin32Window? owner = null;
+            using var form = new PreferencesForm(settings.Service, window => owner = window) { Location = new Point(OffScreen, OffScreen) };
+            form.Show();
+            Assert.NotNull(form.SaveLogButton);
+            Assert.Equal("Save log…", form.SaveLogButton.Text);
+
+            form.SaveLogButton.PerformClick();
+            Assert.Same(form, owner);
+        });
+    }
+
     private static void RunOnSta(Action action)
     {
         ExceptionDispatchInfo? failure = null;

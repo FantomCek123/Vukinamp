@@ -31,6 +31,8 @@ public sealed class PreferencesForm : Form
     private const string ApplyText = "Apply";
     private const string DefaultsText = "Defaults";
     private const string DefaultsToolTip = "Restores the default values on this page. They take effect with OK or Apply.";
+    private const string SaveLogText = "Save log…";
+    private const string SaveLogToolTip = "Saves the log, settings and system details to one ZIP file you can send with a problem report.";
     private const string NameSuffix = ":";
 
     private static readonly CompositeFormat DefaultFormat = CompositeFormat.Parse("Default: {0}.");
@@ -72,7 +74,11 @@ public sealed class PreferencesForm : Form
     private TableLayoutPanel? _table;
     private bool _isPositioned;
 
-    public PreferencesForm(ISettings settings)
+    /// <summary>Dugme "Save log…" (null kad dijalog nema tu radnju).</summary>
+    public Button? SaveLogButton { get; }
+
+    /// <param name="saveLog">"Save log…" (dijagnostika u ZIP za prijavu problema); bez njega dugmeta nema.</param>
+    public PreferencesForm(ISettings settings, Action<IWin32Window>? saveLog = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -137,7 +143,16 @@ public sealed class PreferencesForm : Form
         bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        bottomBar.Controls.Add(_defaults, 0, 0);
+        var leftButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        leftButtons.Controls.Add(_defaults);
+        if (saveLog is not null)
+        {
+            SaveLogButton = CreateButton(SaveLogText, (_, _) => saveLog(this));
+            _toolTip.SetToolTip(SaveLogButton, SaveLogToolTip);
+            leftButtons.Controls.Add(SaveLogButton);
+        }
+
+        bottomBar.Controls.Add(leftButtons, 0, 0);
         bottomBar.Controls.Add(buttons, 2, 0);
 
         // Poslednja dodata kontrola se prva smešta: traka dole, pa spisak strana levo, pa strana preko ostatka.

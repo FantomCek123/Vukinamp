@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -29,6 +30,7 @@ using VuknamP.Sources.Settings;
 using VuknamP.Sources.Tools;
 using VuknamP.Sources.YouTube;
 using VuknamP.Sources.YtDlp;
+using VuknamP.UI.Diagnostics;
 using VuknamP.UI.Errors;
 using VuknamP.UI.Instances;
 using VuknamP.UI.MediaControls;
@@ -50,6 +52,9 @@ internal static partial class Program
 
     /// <summary>Koliko se najviše čeka upis sesije kad se Windows gasi ili se korisnik odjavljuje.</summary>
     private static readonly TimeSpan SessionEndingSaveTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>Koliko se najviše čeka da log stigne na disk pre "Save log…".</summary>
+    private static readonly TimeSpan LogFlushTimeout = TimeSpan.FromSeconds(2);
 
     private const string UnresponsiveInstanceText =
         "VuknamP is already running but is not responding. Wait a moment and try again, or close it in Task Manager.";
@@ -100,7 +105,7 @@ internal static partial class Program
         var isRunning = false;
         try
         {
-            Run(paths, logging, logger, errors, instanceServer, () => isRunning = true);
+            Run(paths, logging, logger, errors, instanceServer, hasStartupSources: sources.Count > 0, () => isRunning = true);
             LogStopped(logger);
         }
 #pragma warning disable CA1031 // Poslednja odbrana: svaka greška ide u log i u poruku korisniku.
@@ -122,6 +127,7 @@ internal static partial class Program
         ILogger logger,
         UnhandledErrorHandler errors,
         InstanceMessageServer instanceServer,
+        bool hasStartupSources,
         Action onRunning)
     {
         var catalog = new SettingsCatalog(
@@ -146,6 +152,9 @@ internal static partial class Program
         // Pre UI konteksta: čekanje na UI niti bez petlje poruka bi inače moglo da se zaglavi.
         var sessionLoad = sessionStore.LoadAsync();
         Task.WaitAll(settings.LoadAsync(), loudness.LoadAsync(), sessionLoad);
+
+        // Prioritet procesa (podešavanje "Other"); menja se i dok program radi.
+        ApplyProcessPriority(logger, settings.GetValue(ProcessPrioritySetting.Instance));
 
         var uiContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(uiContext);
@@ -224,6 +233,11 @@ internal static partial class Program
             {
                 associations.Apply(settings.GetValue(FileAssociationSetting.Instance));
             }
+
+            if (e.Affects(ProcessPrioritySetting.Instance))
+            {
+                ApplyProcessPriority(logger, settings.GetValue(ProcessPrioritySetting.Instance));
+            }
         }
 
         void OnSignInRequired(object? sender, EventArgs e) => mainForm?.ShowSignInRequired();
@@ -259,10 +273,13 @@ internal static partial class Program
             logging.CreateLogger<LocalFileSearch>());
         var fileSearch = new FileSearchService(everything, localSearch, settings.GetUseEverything, TimeProvider.System, logging.CreateLogger<FileSearchService>());
 
+        // "Save log…" i "Open log folder": log se spusti na disk pre pakovanja, da u ZIP uđu i poslednji redovi.
+        var logActions = new LogActions(paths, GetVersion(), () => logging.Flush(LogFlushTimeout), logging.CreateLogger<LogActions>());
+
         using var skin = new DefaultSkin();
         try
         {
-            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch);
+            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch, logActions);
             using (mainForm)
             {
                 // Windows medijske kontrole: medijski tasteri i slušalice rade i kad prozor nije u fokusu, a naslov se
@@ -280,6 +297,14 @@ internal static partial class Program
                 // Fajlovi sa komandne linije i iz drugih pokretanja stižu na UI nit, kad petlja poruka krene.
                 var form = mainForm;
                 instanceServer.SetHandler(form.OpenSources, uiContext);
+
+                // "When VuknamP starts: Start playing": poslednja pesma kreće kad petlja poruka počne. Pokretanje sa
+                // fajlovima ih ionako pušta, pa se tada ne dira.
+                if (!hasStartupSources && settings.GetValue(StartupActionSetting.Instance) == StartupAction.Play)
+                {
+                    LogStartupPlay(logger);
+                    player.Play();
+                }
 
                 onRunning();
                 Application.Run(mainForm);
@@ -328,6 +353,24 @@ internal static partial class Program
         {
             // Program se već gasi i poslednji upis je u toku.
             return false;
+        }
+    }
+
+    // Windows može da odbije (npr. politika sistema); program tada radi sa običnim prioritetom.
+    private static void ApplyProcessPriority(ILogger logger, ProcessPriorityClass priority)
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            if (process.PriorityClass != priority)
+            {
+                process.PriorityClass = priority;
+                LogProcessPriority(logger, priority);
+            }
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            LogProcessPriorityFailed(logger, priority, exception);
         }
     }
 
@@ -394,6 +437,15 @@ internal static partial class Program
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Korak gašenja {Step}: {Milliseconds} ms.")]
     private static partial void LogShutdownStepDone(ILogger logger, string step, long milliseconds);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Prioritet procesa: {Priority}.")]
+    private static partial void LogProcessPriority(ILogger logger, ProcessPriorityClass priority);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Prioritet procesa {Priority} nije postavljen.")]
+    private static partial void LogProcessPriorityFailed(ILogger logger, ProcessPriorityClass priority, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Podešavanje pokretanja: poslednja pesma kreće odmah.")]
+    private static partial void LogStartupPlay(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Korak gašenja {Step} nije uspeo.")]
     private static partial void LogShutdownStepFailed(ILogger logger, string step, Exception exception);
