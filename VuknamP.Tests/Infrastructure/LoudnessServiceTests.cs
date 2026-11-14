@@ -37,46 +37,6 @@ public sealed class LoudnessServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Prefetch_MeasuresInBackground_ThenRequestIsAnsweredFromCache()
-    {
-        using var analyzer = new FakeLoudnessAnalyzer();
-        await using var service = CreateService(analyzer);
-        var first = CreateFile("a.mp3");
-        var second = CreateFile("b.mp3");
-
-        service.Prefetch([first.FilePath, second.FilePath, first.FilePath, _directory.Combine("nema.mp3")]);
-        await WaitUntilAsync(() => service.Count == 2 && service.BackgroundCount == 0);
-
-        Assert.Equal(FakeLoudnessAnalyzer.DefaultResult, await service.GetLoudnessAsync(second).WaitAsync(Timeout));
-        Assert.Equal([first.FilePath, second.FilePath], analyzer.Calls);
-
-        // Već izmereni se ne šalju ponovo.
-        service.Prefetch([first.FilePath]);
-        Assert.Equal(0, service.BackgroundCount);
-    }
-
-    [Fact]
-    public async Task Prefetch_RealRequestInterruptsBackgroundMeasurement_AndGoesFirst()
-    {
-        using var analyzer = new FakeLoudnessAnalyzer { Gate = new ManualResetEventSlim() };
-        await using var service = CreateService(analyzer);
-        var background = CreateFile("pozadina.mp3");
-        var wanted = CreateFile("trazena.mp3");
-
-        service.Prefetch([background.FilePath]);
-        Assert.True(await analyzer.Started.WaitAsync(Timeout));
-
-        // Pravi zahtev prekida merenje unapred; pozadinski fajl se meri posle njega.
-        var request = service.GetLoudnessAsync(wanted);
-        Assert.True(await analyzer.Started.WaitAsync(Timeout));
-        analyzer.Gate!.Set();
-
-        Assert.Equal(FakeLoudnessAnalyzer.DefaultResult, await request.WaitAsync(Timeout));
-        await WaitUntilAsync(() => service.Count == 2);
-        Assert.Equal([background.FilePath, wanted.FilePath, background.FilePath], analyzer.Calls);
-    }
-
-    [Fact]
     public async Task GetLoudness_PathDiffersOnlyInCase_IsSameFile()
     {
         using var analyzer = new FakeLoudnessAnalyzer();

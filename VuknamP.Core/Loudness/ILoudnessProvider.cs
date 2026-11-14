@@ -15,13 +15,4 @@ public interface ILoudnessProvider
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> je otkazan.</exception>
     Task<TrackLoudness?> GetLoudnessAsync(PlayableMedia media, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Meri fajlove unapred, u pozadini, kad nema drugih merenja (pesme iz plejlisti), da glasnoća bude poznata čim
-    /// pesma krene. Već izmereni i već zatraženi fajlovi se preskaču; pravi zahtev (<see cref="GetLoudnessAsync"/>) uvek
-    /// ima prednost. Podrazumevano ne radi ništa.
-    /// </summary>
-    void Prefetch(IReadOnlyList<string> filePaths)
-    {
-    }
 }

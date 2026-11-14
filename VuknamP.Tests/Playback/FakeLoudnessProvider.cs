@@ -54,17 +54,6 @@ internal sealed class FakeLoudnessProvider : ILoudnessProvider
         }
     }
 
-    /// <summary>Spiskovi fajlova poslati na merenje unapred, redom.</summary>
-    public List<IReadOnlyList<string>> Prefetched { get; } = [];
-
-    public void Prefetch(IReadOnlyList<string> filePaths)
-    {
-        lock (_gate)
-        {
-            Prefetched.Add([.. filePaths]);
-        }
-    }
-
     /// <summary>Merenje fajla je završeno.</summary>
     public void Complete(string path, TrackLoudness? loudness)
     {

@@ -106,7 +106,6 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 4. Dok svira pojačana ili stišana pesma, povuci slajder do kraja nagore: na vrhu pesma svira punom jačinom (kao bez ispravke). Pojačana pesma pri tome raste sporije, stišana brže. Do kraja nadole: tišina.
 5. Na slajderu od 100% nema ispravke (po pravilu "na vrhu isto"); izjednačavanje radi kad slajder nije do kraja.
 6. "Match loudness to" = "The target loudness": sve pesme na isti cilj (−18 LUFS), sa istim ponašanjem slajdera.
-7. Glasnoća odmah dobra: posle tihe pesme pritisni N (ili dupli klik) na glasnu pesmu koju još nisi puštao: krene odmah na pravom nivou, bez "glasno pa se stiša". Može da prođe delić sekunde (najviše 3 s) pre nego što krene, dok se pesma izmeri. Kad plejlista stoji otvorena neko vreme, pesme su već izmerene u pozadini i kreću bez čekanja.
 
 ## 9f. Prozori, isključen video, kraj tranzicije
 

@@ -1900,45 +1900,6 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
-    public async Task Normalization_UnmeasuredTrack_WaitsForMeasurement_StartsAtRightLevel()
-    {
-        var loudness = new FakeLoudnessProvider();
-        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
-        await UseTargetNormalizationAsync(fixture);
-
-        // Pesma ne kreće dok merenje traje (u roku), pa ne svira preglasno pa tiše.
-        fixture.Controller.Play();
-        await fixture.SettleAsync();
-        await fixture.WaitUntilAsync(() => loudness.Requests.Contains(PathOf("p1")));
-        await fixture.SettleAsync();
-        Assert.Null(fixture.Engine.Current);
-        Assert.Equal(PlayerStatus.Loading, fixture.Controller.Snapshot.Status);
-
-        loudness.Complete(PathOf("p1"), new TrackLoudness(-9.5, 1.0));
-        await fixture.WaitUntilAsync(() => fixture.Engine.Current is not null);
-
-        var track = fixture.Engine.Current!;
-        Assert.Equal(-8.5, track.GainWhenStarted!.Value, 1e-9);
-        Assert.Equal(-8.5, Assert.Single(track.GainHistory), 1e-9);
-    }
-
-    [Fact]
-    public async Task Normalization_PlaylistTracks_AreMeasuredAhead_OpenPlaylistFirst()
-    {
-        var loudness = new FakeLoudnessProvider();
-        var first = PlaylistOf("a", 2);
-        var second = PlaylistOf("b", 2);
-        await using var fixture = new Fixture(new PlaylistSet([first, second]), loudness: loudness);
-
-        fixture.Controller.SetOpenPlaylist(second.Id);
-        fixture.Controller.AddTracks(second.Id, [Song("b3")]);
-        await fixture.SettleAsync();
-
-        var last = loudness.Prefetched[^1];
-        Assert.Equal([PathOf("b1"), PathOf("b2"), PathOf("b3"), PathOf("a1"), PathOf("a2")], last);
-    }
-
-    [Fact]
     public async Task Normalization_CachedLoudness_GainIsSetBeforeTrackStarts()
     {
         var loudness = new FakeLoudnessProvider();
@@ -1954,12 +1915,12 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
-    public async Task Normalization_MeasurementLongerThanWait_StartsAtZero_GainChangesWhilePlaying()
+    public async Task Normalization_LoudnessMeasuredLater_GainChangesWhilePlaying()
     {
         var loudness = new FakeLoudnessProvider();
         await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
         await UseTargetNormalizationAsync(fixture);
-        await fixture.PlayPastLoudnessWaitAsync();
+        await fixture.PlayAsync();
         var track = fixture.Engine.Current!;
         Assert.Equal(0, track.GainWhenStarted);
 
@@ -2018,13 +1979,11 @@ public sealed partial class PlayerControllerTests
     {
         var loudness = new FakeLoudnessProvider();
         await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
-        await fixture.PlayPastLoudnessWaitAsync();
+        await fixture.PlayAsync();
         var first = fixture.Engine.Current!;
 
         fixture.Controller.Next();
         await fixture.SettleAsync();
-        fixture.Time.Advance(PlayerController.LoudnessWaitTimeout);
-        await fixture.WaitUntilAsync(() => fixture.PlayingTitle == "p2");
 
         Assert.Equal("p2", fixture.PlayingTitle);
         Assert.True(loudness.TokenFor(PathOf("p1")).IsCancellationRequested);
@@ -2237,15 +2196,6 @@ public sealed partial class PlayerControllerTests
         {
             Controller.Play();
             await SettleAsync();
-        }
-
-        /// <summary>Play kad merenje glasnoće ne stigne: pesma kreće posle roka čekanja (sa 0 dB).</summary>
-        public async Task PlayPastLoudnessWaitAsync()
-        {
-            Controller.Play();
-            await SettleAsync();
-            Time.Advance(PlayerController.LoudnessWaitTimeout);
-            await WaitUntilAsync(() => Engine.Current is not null);
         }
 
         public async Task EndCurrentAsync()
