@@ -11,7 +11,7 @@ public sealed class SubtitleColorSetting : ChoiceSetting<SubtitleColor>
         : base(
             key: "subtitles.color",
             group: SettingGroups.Subtitles,
-            displayName: "Color",
+            displayName: "Text color",
             defaultValue: SubtitleColor.White,
             choices:
             [
@@ -20,8 +20,9 @@ public sealed class SubtitleColorSetting : ChoiceSetting<SubtitleColor>
                 SettingChoice.Of(SubtitleColor.Green, "Green"),
                 SettingChoice.Of(SubtitleColor.Cyan, "Cyan"),
                 SettingChoice.Of(SubtitleColor.LightGray, "Light gray"),
+                SettingChoice.Of(SubtitleColor.Black, "Black"),
             ],
-            description: "The color of the subtitle text; the outline stays black.",
+            description: "The color of the subtitle text (the outline color is set below).",
             order: DisplayOrder)
     {
     }

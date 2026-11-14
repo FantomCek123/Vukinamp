@@ -27,6 +27,7 @@ using VuknamP.Sources.Metadata;
 using VuknamP.Sources.Processes;
 using VuknamP.Sources.Resolving;
 using VuknamP.Sources.Settings;
+using VuknamP.Sources.Subtitles;
 using VuknamP.Sources.Tools;
 using VuknamP.Sources.YouTube;
 using VuknamP.Sources.YtDlp;
@@ -284,9 +285,13 @@ internal static partial class Program
         try
         {
             // Slika iz video fajlova (Media Foundation, hardversko dekodovanje gde postoji); zvuk ostaje sat.
+            // Titlovi i tekstovi pesama sa interneta (OpenSubtitles.org, bsplayer-subtitles.com, lrclib.net), samo na zahtev.
+            using var onlineSubtitles = SubtitleSearchService.CreateDefault(logging.CreateLogger<SubtitleSearchService>());
             var video = new VideoServices(
                 new MediaFoundationVideoSourceFactory(logging.CreateLogger<MediaFoundationVideoSource>()),
-                logging);
+                logging,
+                onlineSubtitles,
+                paths.SubtitlesDirectory);
             mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch, logActions, video);
             using (mainForm)
             {

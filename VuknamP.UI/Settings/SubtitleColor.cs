@@ -1,7 +1,7 @@
 
 namespace VuknamP.UI.Settings;
 
-/// <summary>Boja teksta titlova (obrub je uvek crn, da se čita i na svetloj slici).</summary>
+/// <summary>Boja teksta ili obruba titlova.</summary>
 public enum SubtitleColor
 {
     White,
@@ -9,4 +9,6 @@ public enum SubtitleColor
     Green,
     Cyan,
     LightGray,
+    Black,
+    DarkGray,
 }

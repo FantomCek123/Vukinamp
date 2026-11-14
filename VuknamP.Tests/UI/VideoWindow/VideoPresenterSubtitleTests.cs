@@ -2,9 +2,12 @@ using VuknamP.Core.Media;
 using VuknamP.Core.Settings;
 using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
+using VuknamP.Sources.Subtitles;
 using VuknamP.Tests.Infrastructure;
+using VuknamP.Tests.Sources.Subtitles;
 using VuknamP.UI.Settings;
 using VuknamP.UI.VideoWindow;
+using VuknamP.Video.Subtitles;
 
 namespace VuknamP.Tests.UI.VideoWindow;
 
@@ -168,6 +171,126 @@ public sealed partial class VideoPresenterTests
             WaitUntil(() => scope.Form.SubtitleStyle.SizePercent == 150);
 
             Assert.Equal(SubtitleSettings.ToColor(SubtitleColor.Yellow), scope.Form.SubtitleStyle.Color);
+        });
+    }
+
+    [Fact]
+    public void LyricsNextToSong_ShowUnderTheTitle_WhileTheWindowIsOpen()
+    {
+        using var folder = new TempDirectory();
+        File.WriteAllText(folder.Combine("Pesma.lrc"), "[00:01.00]Prvi stih\n[00:04.00]Drugi stih\n");
+        var song = FileTrack(folder.Combine("Pesma.mp3"));
+
+        RunOnSta(scope =>
+        {
+            scope.Presenter.ToggleWindow();
+            scope.Player.SetSnapshot(Snapshot(song, PlayerStatus.Playing, TimeSpan.FromMilliseconds(2105)));
+            WaitUntil(() => scope.Form.Subtitle == "Prvi stih");
+            Assert.Null(scope.Presenter.Decoder);
+            Assert.True(scope.Presenter.IsSongWithoutPicture);
+
+            scope.Player.SetSnapshot(Snapshot(song, PlayerStatus.Playing, TimeSpan.FromMilliseconds(4105)));
+            WaitUntil(() => scope.Form.Subtitle == "Drugi stih");
+        });
+    }
+
+    [Fact]
+    public void DownloadedSubtitles_AreSavedNextToTheVideo_AndShown()
+    {
+        using var folder = new TempDirectory();
+        var path = folder.Combine("Film.mp4");
+        var film = FileTrack(path);
+        var provider = new SubtitleSearchServiceTests.FakeProvider("Test", []);
+        var result = new SubtitleSearchResult(provider, "1", "Film.srt", SubtitleLanguage.Serbian, "Serbian", "srt");
+
+        RunOnSta(scope =>
+        {
+            scope.Player.SetSnapshot(Snapshot(film, PlayerStatus.Playing, TimeSpan.FromMilliseconds(1105)));
+            WaitUntil(() => scope.Presenter.Decoder is not null);
+
+            var saving = scope.Presenter.SaveDownloadedSubtitlesAsync(path, result, System.Text.Encoding.UTF8.GetBytes(OtherSubtitles));
+            WaitUntil(() => saving.IsCompleted);
+
+            Assert.Equal(folder.Combine("Film.sr.srt"), saving.Result);
+            WaitUntil(() => scope.Form.Subtitle == "Drugi fajl");
+            Assert.Equal(folder.Combine("Film.sr.srt"), scope.Presenter.SubtitlePath);
+        });
+    }
+
+    [Fact]
+    public void SearchRequest_VideoFromFileName_SongFromTags()
+    {
+        RunOnSta(scope =>
+        {
+            var video = scope.Presenter.CreateSearchRequest(@"C:\Filmovi\Breaking.Bad.S02E03.720p.mkv", track: null, isSong: false);
+            Assert.Equal("Breaking Bad", video.Query);
+            Assert.Equal(2, video.Season);
+            Assert.Equal(3, video.Episode);
+            Assert.Equal(@"C:\Filmovi\Breaking.Bad.S02E03.720p.mkv", video.FilePath);
+            Assert.Equal([SubtitleLanguage.Serbian, SubtitleLanguage.English], video.Languages);
+
+            var track = new Track(LocalFileLocation.FromPath(@"C:\Muzika\01.mp3")) { Artist = "Izvođač", Title = "Pesma", Duration = TimeSpan.FromSeconds(200) };
+            var song = scope.Presenter.CreateSearchRequest(@"C:\Muzika\01.mp3", track, isSong: true);
+            Assert.Equal("Izvođač - Pesma", song.Query);
+            Assert.Equal("Izvođač", song.Artist);
+            Assert.Equal("Pesma", song.Title);
+            Assert.Equal(TimeSpan.FromSeconds(200), song.Duration);
+            Assert.Null(song.FilePath);
+        });
+    }
+
+    [Fact]
+    public void Menu_HasCheckOnline_WithEachServiceAndAll()
+    {
+        using var online = new SubtitleSearchService(
+        [
+            new SubtitleSearchServiceTests.FakeProvider("OpenSubtitles.org", []),
+            new SubtitleSearchServiceTests.FakeProvider("lrclib.net", [], isForLyrics: true),
+        ]);
+
+        RunOnSta(
+            scope =>
+            {
+                scope.Presenter.Menu.UpdateItems();
+                var subtitles = scope.Presenter.Menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(item => item.Text == "Subtitles");
+                var check = subtitles.DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(item => item.Text == "Check for subtitles online");
+                Assert.Equal(
+                    ["OpenSubtitles.org", "lrclib.net (lyrics)", "All"],
+                    check.DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>().Select(item => item.Text));
+                Assert.Contains(subtitles.DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>(), item => item.Text == "Find subtitles manually…");
+
+                // Bez pesme koja svira nema šta da se traži.
+                Assert.False(check.Enabled);
+            },
+            online: online);
+    }
+
+    [Fact]
+    public void Menu_WithoutOnlineService_HasNoCheckOnline()
+    {
+        RunOnSta(scope =>
+        {
+            var subtitles = scope.Presenter.Menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(item => item.Text == "Subtitles");
+            Assert.DoesNotContain(subtitles.DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>(), item => item.Text == "Check for subtitles online");
+        });
+    }
+
+    [Fact]
+    public void ChangingTheEncoding_ReadsTheSubtitlesAgain()
+    {
+        using var folder = new TempDirectory();
+
+        // "ovo šđ" u Windows-1250 (bez oznake): Auto ga čita kao latinicu, Windows-1252 drugačije.
+        File.WriteAllBytes(folder.Combine("Film.srt"), [.. "1\n00:00:00,000 --> 00:00:10,000\novo "u8, 0x9A, 0xF0, (byte)'\n']);
+        var film = FileTrack(folder.Combine("Film.mp4"));
+
+        RunOnSta(scope =>
+        {
+            scope.Player.SetSnapshot(Snapshot(film, PlayerStatus.Playing, TimeSpan.FromMilliseconds(1105)));
+            WaitUntil(() => scope.Form.Subtitle == "ovo šđ");
+
+            scope.Settings.Set(SubtitleEncodingSetting.Instance, SubtitleEncoding.Western);
+            WaitUntil(() => scope.Form.Subtitle == "ovo šð");
         });
     }
 

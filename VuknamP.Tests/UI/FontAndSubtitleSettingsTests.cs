@@ -2,9 +2,11 @@ using System.Drawing;
 using Microsoft.Extensions.Time.Testing;
 using VuknamP.Core.Settings;
 using VuknamP.Infrastructure.Settings;
+using VuknamP.Sources.Subtitles;
 using VuknamP.Tests.Settings;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Skins;
+using VuknamP.Video.Subtitles;
 
 namespace VuknamP.Tests.UI;
 
@@ -18,7 +20,13 @@ public sealed class FontAndSubtitleSettingsTests
             .Where(definition => definition.Group == SettingGroups.Subtitles)
             .Select(definition => definition.Key);
 
-        Assert.Equal(["subtitles.show", "subtitles.font", "subtitles.size", "subtitles.color", "subtitles.delayStep"], keys);
+        Assert.Equal(
+            [
+                "subtitles.show", "subtitles.language", "subtitles.language2", "subtitles.encoding", "subtitles.font",
+                "subtitles.size", "subtitles.color", "subtitles.outline", "subtitles.outlineColor", "subtitles.shadow",
+                "subtitles.background", "subtitles.position", "subtitles.delayStep",
+            ],
+            keys);
 
         using var settings = CreateSettings();
         Assert.True(settings.Service.GetValue(ShowSubtitlesSetting.Instance));
@@ -82,6 +90,50 @@ public sealed class FontAndSubtitleSettingsTests
         Assert.Equal(installed, skin.FontFamily);
         using var font = skin.CreateListFont(2);
         Assert.Equal(installed, font.FontFamily.Name, ignoreCase: true);
+    }
+
+    [Fact]
+    public void SubtitleLanguages_PreferredThenSecond_WithoutNoneOrRepeat()
+    {
+        using var settings = CreateSettings();
+        Assert.Equal([SubtitleLanguage.Serbian, SubtitleLanguage.English], settings.Service.GetSubtitleLanguages());
+
+        settings.Service.Set(SecondSubtitleLanguageSetting.Instance, SubtitleLanguage.None);
+        Assert.Equal([SubtitleLanguage.Serbian], settings.Service.GetSubtitleLanguages());
+
+        settings.Service.Set(SecondSubtitleLanguageSetting.Instance, SubtitleLanguage.Croatian);
+        settings.Service.Set(SubtitleLanguageSetting.Instance, SubtitleLanguage.Croatian);
+        Assert.Equal([SubtitleLanguage.Croatian], settings.Service.GetSubtitleLanguages());
+        Assert.Equal(SubtitleEncoding.Auto, settings.Service.GetSubtitleEncoding());
+    }
+
+    [Fact]
+    public void SubtitleStyle_HasOutlineShadowBackgroundAndPosition()
+    {
+        using var settings = CreateSettings();
+        settings.Service.Set(SubtitleOutlineSetting.Instance, SubtitleOutline.Thick);
+        settings.Service.Set(SubtitleOutlineColorSetting.Instance, SubtitleColor.DarkGray);
+        settings.Service.Set(SubtitleShadowSetting.Instance, true);
+        settings.Service.Set(SubtitleBackgroundSetting.Instance, true);
+        settings.Service.Set(SubtitlePositionSetting.Instance, 40);
+
+        var style = settings.Service.GetSubtitleStyle();
+
+        Assert.Equal(SubtitleOutline.Thick, style.Outline);
+        Assert.Equal(SubtitleSettings.ToColor(SubtitleColor.DarkGray), style.OutlineColor);
+        Assert.True(style.Shadow);
+        Assert.True(style.Background);
+        Assert.Equal(40, style.RaisePixels);
+    }
+
+    [Fact]
+    public void OutlineColor_IsDisabledWithoutOutline()
+    {
+        object ValueOf(ISettingDefinition definition) =>
+            definition == SubtitleOutlineSetting.Instance ? SubtitleOutline.None : definition.DefaultValue;
+
+        Assert.False(SubtitleOutlineColorSetting.Instance.IsEnabled(ValueOf));
+        Assert.True(SubtitleOutlineColorSetting.Instance.IsEnabled(definition => definition.DefaultValue));
     }
 
     private static SettingsScope CreateSettings() => new();

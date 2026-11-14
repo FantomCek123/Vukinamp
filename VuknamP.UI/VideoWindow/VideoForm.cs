@@ -60,6 +60,14 @@ public sealed class VideoForm : Form
     private const float SubtitleOutlineDivisor = 8f;
     private const float SubtitleMinOutline = 2f;
     private const int SubtitleOutlineAlpha = 230;
+    private const float SubtitleThinOutlineDivisor = 14f;
+    private const float SubtitleThickOutlineDivisor = 5f;
+    private const float SubtitleMinThickOutline = 3f;
+    private const int SubtitleShadowAlpha = 150;
+    private const float SubtitleShadowDivisor = 14f;
+    private const float SubtitleMinShadowOffset = 2f;
+    private const int SubtitleBackgroundAlpha = 150;
+    private const float SubtitleBackgroundPaddingDivisor = 4f;
 
     // Windows poruke i odgovori na WM_NCHITTEST.
     private const int WmNcHitTest = 0x0084;
@@ -984,6 +992,7 @@ public sealed class VideoForm : Form
 
         var style = _subtitleStyle;
         var fontPixels = Math.Max(SubtitleMinFontPixels, area.Height * style.SizePercent / (PercentScale * SubtitleHeightDivisor));
+        bottom = Math.Max(area.Top + (fontPixels * 2), bottom - ScaleToDpi(style.RaisePixels));
         var key = new SubtitleLayoutKey(text, area, bottom, fontPixels, style.FontFamily);
         if (_subtitlePath is null || key != _subtitleKey)
         {
@@ -994,8 +1003,37 @@ public sealed class VideoForm : Form
 
         var state = graphics.Save();
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var pen = new Pen(Color.FromArgb(SubtitleOutlineAlpha, Color.Black), Math.Max(SubtitleMinOutline, fontPixels / SubtitleOutlineDivisor)) { LineJoin = LineJoin.Round })
+        var outline = GetSubtitleOutlineWidth(style.Outline, fontPixels);
+
+        if (style.Background)
         {
+            var bounds = _subtitlePath.GetBounds();
+            bounds.Inflate((fontPixels / SubtitleBackgroundPaddingDivisor) + (outline / 2), (fontPixels / SubtitleBackgroundPaddingDivisor) + (outline / 2));
+            using var background = new SolidBrush(Color.FromArgb(SubtitleBackgroundAlpha, Color.Black));
+            graphics.FillRectangle(background, bounds);
+        }
+
+        if (style.Shadow)
+        {
+            var offset = Math.Max(SubtitleMinShadowOffset, fontPixels / SubtitleShadowDivisor);
+            graphics.TranslateTransform(offset, offset);
+            using (var shadow = new SolidBrush(Color.FromArgb(SubtitleShadowAlpha, Color.Black)))
+            {
+                graphics.FillPath(shadow, _subtitlePath);
+            }
+
+            if (outline > 0)
+            {
+                using var shadowPen = new Pen(Color.FromArgb(SubtitleShadowAlpha, Color.Black), outline) { LineJoin = LineJoin.Round };
+                graphics.DrawPath(shadowPen, _subtitlePath);
+            }
+
+            graphics.TranslateTransform(-offset, -offset);
+        }
+
+        if (outline > 0)
+        {
+            using var pen = new Pen(Color.FromArgb(SubtitleOutlineAlpha, style.OutlineColor), outline) { LineJoin = LineJoin.Round };
             graphics.DrawPath(pen, _subtitlePath);
         }
 
@@ -1006,6 +1044,15 @@ public sealed class VideoForm : Form
 
         graphics.Restore(state);
     }
+
+    // Debljina obruba po podešavanju, srazmerna slovima (Normal je dosadašnji obrub).
+    private static float GetSubtitleOutlineWidth(SubtitleOutline outline, int fontPixels) => outline switch
+    {
+        SubtitleOutline.None => 0f,
+        SubtitleOutline.Thin => Math.Max(1f, fontPixels / SubtitleThinOutlineDivisor),
+        SubtitleOutline.Thick => Math.Max(SubtitleMinThickOutline, fontPixels / SubtitleThickOutlineDivisor),
+        _ => Math.Max(SubtitleMinOutline, fontPixels / SubtitleOutlineDivisor),
+    };
 
     // Obris teksta, prelomljen u širinu slike i spušten tako da mu je dno na zadatoj visini.
     private static GraphicsPath CreateSubtitlePath(SubtitleLayoutKey key)

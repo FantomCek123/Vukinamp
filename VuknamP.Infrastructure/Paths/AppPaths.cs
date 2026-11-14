@@ -19,6 +19,7 @@ public sealed class AppPaths : IAppPaths
     public const string CacheFolderName = "cache";
     public const string ToolsFolderName = "tools";
     public const string LogsFolderName = "logs";
+    public const string SubtitlesFolderName = "subtitles";
 
     private AppPaths(string rootDirectory, bool isPortable)
     {
@@ -32,6 +33,7 @@ public sealed class AppPaths : IAppPaths
         CacheDirectory = Path.Combine(rootDirectory, CacheFolderName);
         ToolsDirectory = Path.Combine(rootDirectory, ToolsFolderName);
         LogsDirectory = Path.Combine(rootDirectory, LogsFolderName);
+        SubtitlesDirectory = Path.Combine(rootDirectory, SubtitlesFolderName);
     }
 
     public bool IsPortable { get; }
@@ -53,6 +55,9 @@ public sealed class AppPaths : IAppPaths
     public string ToolsDirectory { get; }
 
     public string LogsDirectory { get; }
+
+    /// <summary>Skinuti titlovi za video u čiji folder ne može da se piše.</summary>
+    public string SubtitlesDirectory { get; }
 
     /// <summary>Putanje za program koji se trenutno izvršava (folder programa i lokalni podaci korisnika).</summary>
     public static AppPaths ForCurrentProcess() =>

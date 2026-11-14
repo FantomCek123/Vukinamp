@@ -12,6 +12,9 @@ public sealed class VideoMenu : IDisposable
 {
     private const string MenuKeySeparator = "\t";
     private const string NoSubtitlesText = "No subtitles";
+    private const string CheckOnlineText = "Check for subtitles online";
+    private const string AllText = "All";
+    private const string LyricsSuffix = " (lyrics)";
 
     private static readonly VideoAspectRatio[] AspectRatios =
         [VideoAspectRatio.Auto, VideoAspectRatio.Wide, VideoAspectRatio.Standard, VideoAspectRatio.Stretch];
@@ -28,6 +31,8 @@ public sealed class VideoMenu : IDisposable
     private readonly ToolStripMenuItem _subtitleLater;
     private readonly ToolStripMenuItem _subtitleEarlier;
     private readonly ToolStripMenuItem _subtitleReset;
+    private readonly ToolStripMenuItem? _checkOnline;
+    private readonly ToolStripMenuItem? _findManually;
     private readonly List<(VideoAspectRatio Mode, ToolStripMenuItem Item)> _aspectItems = [];
 
     public VideoMenu(VideoPresenter presenter, bool canOpenOptions)
@@ -64,9 +69,29 @@ public sealed class VideoMenu : IDisposable
         _subtitleLater = Item("Delay + (subtitles later)", ShortcutAction.SubtitleDelayIncrease, () => presenter.StepSubtitleDelay(1));
         _subtitleEarlier = Item("Delay − (subtitles earlier)", ShortcutAction.SubtitleDelayDecrease, () => presenter.StepSubtitleDelay(-1));
         _subtitleReset = Item("Reset delay", ShortcutAction.None, () => presenter.StepSubtitleDelay(0));
+        subtitles.DropDownItems.Add(Item("Load subtitles…", ShortcutAction.None, presenter.ChooseSubtitles));
+
+        // Kao u BS.Playeru: "Check for subtitles online" sa servisima i "All", pa ručna pretraga.
+        if (presenter.OnlineProviders.Count > 0)
+        {
+            _checkOnline = new ToolStripMenuItem(CheckOnlineText);
+            foreach (var provider in presenter.OnlineProviders)
+            {
+                var item = new ToolStripMenuItem(provider.IsForLyrics ? provider.Name + LyricsSuffix : provider.Name);
+                item.Click += (_, _) => presenter.SearchSubtitlesOnline(provider);
+                _checkOnline.DropDownItems.Add(item);
+            }
+
+            var all = new ToolStripMenuItem(AllText);
+            all.Click += (_, _) => presenter.SearchSubtitlesOnline(null);
+            _checkOnline.DropDownItems.AddRange([new ToolStripSeparator(), all]);
+
+            _findManually = Item("Find subtitles manually…", ShortcutAction.None, presenter.FindSubtitlesManually);
+            subtitles.DropDownItems.AddRange([_checkOnline, _findManually]);
+        }
+
         subtitles.DropDownItems.AddRange(
         [
-            Item("Load subtitles…", ShortcutAction.None, presenter.ChooseSubtitles),
             _showSubtitles,
             new ToolStripSeparator(),
             _subtitleFile,
@@ -116,6 +141,11 @@ public sealed class VideoMenu : IDisposable
         _subtitleLater.Enabled = hasSubtitles;
         _subtitleEarlier.Enabled = hasSubtitles;
         _subtitleReset.Enabled = hasSubtitles;
+
+        // Pretraga na internetu traži pesmu koja svira (titlovi za video, tekst za pesmu bez slike).
+        var canSearch = _presenter.CanLoadSubtitles;
+        _checkOnline?.Enabled = canSearch;
+        _findManually?.Enabled = canSearch;
 
         var current = _presenter.AspectRatio;
         foreach (var (mode, item) in _aspectItems)

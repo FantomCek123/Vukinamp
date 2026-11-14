@@ -5,6 +5,7 @@ using VuknamP.Core.Tracks;
 using VuknamP.Playback.Player;
 using VuknamP.Playback.Settings;
 using VuknamP.UI.PlaylistWindow;
+using VuknamP.Sources.Subtitles;
 using VuknamP.UI.Settings;
 using VuknamP.Video.Decoding;
 using VuknamP.Video.Playback;
@@ -35,6 +36,9 @@ public sealed partial class VideoPresenter : IDisposable
     private const int ActiveIntervalMilliseconds = 15;
     private const int IdleIntervalMilliseconds = 250;
 
+    // Tekst pesme bez slike: dovoljno često da stih krene na vreme, a ređe od slike.
+    private const int LyricsIntervalMilliseconds = 50;
+
     /// <summary>Najveće kašnjenje titlova u oba smera (10 minuta; titlovi za drugo izdanje filma znaju da kasne minutima).</summary>
     public const int MaxSubtitleDelayMilliseconds = 600_000;
 
@@ -49,6 +53,8 @@ public sealed partial class VideoPresenter : IDisposable
     private readonly System.Windows.Forms.Timer _timer;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly VideoMenu _menu;
+    private readonly SubtitleSearchService? _online;
+    private readonly string? _subtitlesFolder;
 
     private VideoDecoder? _decoder;
     private VideoStreamInfo? _info;
@@ -101,6 +107,8 @@ public sealed partial class VideoPresenter : IDisposable
         _logging = services.Logging;
         _logger = services.Logging.CreateLogger<VideoPresenter>();
         _openOptions = openOptions;
+        _online = services.OnlineSubtitles;
+        _subtitlesFolder = services.SubtitlesFolder;
         _menu = new VideoMenu(this, openOptions is not null);
 
         _form.Dismissed += OnDismissed;
@@ -147,6 +155,14 @@ public sealed partial class VideoPresenter : IDisposable
 
     /// <summary>Da li sada svira video kome mogu da se daju titlovi.</summary>
     public bool CanLoadSubtitles => _path is not null;
+
+    /// <summary>Servisi za "Check for subtitles online" (prazno kad pretraga na internetu nije uključena).</summary>
+    public IReadOnlyList<ISubtitleProvider> OnlineProviders => _online?.Providers ?? [];
+
+    /// <summary>
+    /// Pesma koja svira nema sliku (ili je prozor ne otvara): na internetu se traži tekst pesme, ne titlovi.
+    /// </summary>
+    public bool IsSongWithoutPicture => _path is not null && _info is null && !_isOpening;
 
     /// <summary>Poslednje učitavanje titlova (za testove); završeno kad ga nema.</summary>
     public Task SubtitleLoading { get; private set; } = Task.CompletedTask;
@@ -310,6 +326,92 @@ public sealed partial class VideoPresenter : IDisposable
         return TrackLoading(LoadSubtitlesForAsync(video, subtitlePath));
     }
 
+    /// <summary>
+    /// "Check for subtitles online": prozor sa rezultatima izabranog servisa (null: svi servisi za ovu vrstu pesme),
+    /// pretraga kreće odmah.
+    /// </summary>
+    public void SearchSubtitlesOnline(ISubtitleProvider? provider) =>
+        OpenSubtitleSearch(provider is null ? null : [provider], searchWhenShown: true);
+
+    /// <summary>"Find subtitles manually…": isti prozor, ali korisnik prvo proveri naziv, sezonu, epizodu i jezik.</summary>
+    public void FindSubtitlesManually() => OpenSubtitleSearch(null, searchWhenShown: false);
+
+    /// <summary>
+    /// Upit za pretragu na internetu: za video naziv, sezona i epizoda iz imena fajla i fajl za otisak; za pesmu izvođač,
+    /// naslov i trajanje iz tagova. Jezici su iz podešavanja.
+    /// </summary>
+    public SubtitleSearchRequest CreateSearchRequest(string mediaPath, Track? track, bool isSong)
+    {
+        ArgumentNullException.ThrowIfNull(mediaPath);
+
+        var languages = _settings.GetSubtitleLanguages();
+        if (isSong)
+        {
+            var artist = track?.Artist ?? string.Empty;
+            var title = track is { Title.Length: > 0 } ? track.Title : Path.GetFileNameWithoutExtension(mediaPath);
+            return new SubtitleSearchRequest
+            {
+                Query = artist.Length > 0 ? $"{artist} - {title}" : title,
+                Artist = artist,
+                Title = title,
+                Duration = track?.Duration ?? _player.Snapshot.Duration,
+                Languages = languages,
+            };
+        }
+
+        var release = ReleaseName.Parse(mediaPath);
+        return new SubtitleSearchRequest
+        {
+            Query = release.Title,
+            Season = release.Season,
+            Episode = release.Episode,
+            FilePath = mediaPath,
+            Languages = languages,
+        };
+    }
+
+    /// <summary>
+    /// Skinut titl: čuva se pored videa (<c>film.sr.srt</c>, <c>pesma.lrc</c>; ako tamo ne može, u folder titlova
+    /// programa) i uključuje se za taj video. Vraća putanju fajla ili null kad čuvanje ne uspe.
+    /// </summary>
+    public async Task<string?> SaveDownloadedSubtitlesAsync(string mediaPath, SubtitleSearchResult result, byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(mediaPath);
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(content);
+
+        var suffix = result.Language is { } language ? SubtitleLanguages.Get(language)?.FileSuffix : null;
+        var folder = _subtitlesFolder;
+        string saved;
+        try
+        {
+            saved = await Task.Run(() => DownloadedSubtitles.Save(mediaPath, suffix, result.Format, content, folder)).ConfigureAwait(true);
+        }
+        catch (IOException exception)
+        {
+            LogSubtitlesNotSaved(_logger, mediaPath, exception);
+            return null;
+        }
+
+        LogSubtitlesDownloaded(_logger, result.Provider.Name, saved);
+        if (_isDisposed)
+        {
+            return saved;
+        }
+
+        // Pesma se možda promenila dok je prozor bio otvoren: titl ostaje zapamćen za svoj video.
+        if (VideoTrackPolicy.IsSamePath(_path, mediaPath))
+        {
+            await LoadSubtitlesAsync(saved).ConfigureAwait(true);
+        }
+        else
+        {
+            _chosenSubtitles[mediaPath] = saved;
+        }
+
+        return saved;
+    }
+
     /// <summary>Stavka menija: svi prozori programa uvek na vrhu (zajedničko podešavanje), uz natpis na slici.</summary>
     public void ToggleAlwaysOnTop()
     {
@@ -406,7 +508,10 @@ public sealed partial class VideoPresenter : IDisposable
         }
         else if (_decoder is null)
         {
-            _form.ShowSubtitle(null);
+            // Pesma bez slike: tekst pesme (.lrc) ispod naziva, po zvuku koji se čuje (kašnjenje zvuka je za sliku).
+            _form.ShowSubtitle(_form.Visible && !_isOpening && _subtitles is not null
+                ? GetSubtitleText(VideoTimeline.GetVideoTime(snapshot.Position, snapshot.OutputLatency, TimeSpan.Zero))
+                : null);
         }
 
         UpdateFade(snapshot.Status, elapsed);
@@ -417,7 +522,8 @@ public sealed partial class VideoPresenter : IDisposable
         _previousStatus = snapshot.Status;
 
         var isActive = (_decoder is not null || _fadingDecoder is not null) && _form.IsPictureVisible;
-        _timer.Interval = isActive ? ActiveIntervalMilliseconds : IdleIntervalMilliseconds;
+        var hasLyrics = _decoder is null && _subtitles is not null && _form.Visible;
+        _timer.Interval = isActive ? ActiveIntervalMilliseconds : hasLyrics ? LyricsIntervalMilliseconds : IdleIntervalMilliseconds;
     }
 
     // Nova pesma (ne isti snimak): njen naziv čeka da se prozor otvori, pa se vidi na slici.
@@ -549,6 +655,7 @@ public sealed partial class VideoPresenter : IDisposable
     {
         var version = ++_subtitleVersion;
         var file = chosen ?? _chosenSubtitles.GetValueOrDefault(videoPath);
+        var encoding = _settings.GetSubtitleEncoding();
         string? found;
         SubtitleTrack? track;
         try
@@ -556,7 +663,7 @@ public sealed partial class VideoPresenter : IDisposable
             (found, track) = await Task.Run(() =>
             {
                 var path = file ?? SubtitleFile.FindFor(videoPath);
-                return path is null ? ((string?)null, (SubtitleTrack?)null) : (path, SubtitleFile.Load(path));
+                return path is null ? ((string?)null, (SubtitleTrack?)null) : (path, SubtitleFile.Load(path, encoding));
             }).ConfigureAwait(true);
         }
 #pragma warning disable CA1031 // Titlovi koji ne mogu da se pročitaju ne smeju da ometaju video; razlog ide u log.
@@ -593,6 +700,33 @@ public sealed partial class VideoPresenter : IDisposable
 
         Update();
         return true;
+    }
+
+    private void OpenSubtitleSearch(IReadOnlyList<ISubtitleProvider>? providers, bool searchWhenShown)
+    {
+        if (_online is null)
+        {
+            return;
+        }
+
+        if (_path is not { } media)
+        {
+            ShowNotice(VideoText.NoVideo);
+            return;
+        }
+
+        var isSong = IsSongWithoutPicture;
+        var request = CreateSearchRequest(media, _player.Snapshot.Track, isSong);
+        using var window = new SubtitleSearchForm(
+            _online,
+            request,
+            providers ?? _online.GetProvidersFor(isSong),
+            isSong,
+            searchWhenShown,
+            (result, content) => SaveDownloadedSubtitlesAsync(media, result, content));
+        window.TopMost = _form.TopMost;
+        IWin32Window owner = _form.Visible ? _form : _owner;
+        window.ShowDialog(owner);
     }
 
     // Otvaranje (Media Foundation, Direct3D uređaj) traje desetine ms ili više, pa ide van UI niti; rezultat koji je
@@ -710,13 +844,12 @@ public sealed partial class VideoPresenter : IDisposable
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
     {
         var reopen = e.Affects(HardwareVideoDecodingSetting.Instance);
+        var reloadSubtitles = e.Affects(SubtitleEncodingSetting.Instance);
         var window = e.Affects(AlwaysOnTopSetting.Instance)
             || e.Affects(TrackTitlePositionSetting.Instance)
             || e.Affects(FullscreenControlsSetting.Instance)
-            || e.Affects(SubtitleFontSetting.Instance)
-            || e.Affects(SubtitleSizeSetting.Instance)
-            || e.Affects(SubtitleColorSetting.Instance);
-        if (!reopen && !window)
+            || SubtitleSettings.AffectsStyle(e);
+        if (!reopen && !window && !reloadSubtitles)
         {
             return;
         }
@@ -731,6 +864,13 @@ public sealed partial class VideoPresenter : IDisposable
             if (window)
             {
                 ApplyWindowSettings();
+            }
+
+            // Druga kodna strana: titlovi videa koji svira se čitaju ponovo (kašnjenje ostaje, vezano je za fajl).
+            if (reloadSubtitles && _path is { } video)
+            {
+                ClearSubtitles();
+                TrackLoading(LoadSubtitlesForAsync(video, chosen: null));
             }
 
             // Nov način dekodovanja važi odmah: slika pesme koja svira se otvara ponovo.
@@ -765,6 +905,12 @@ public sealed partial class VideoPresenter : IDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Titlovi {Path} ne mogu da se pročitaju.")]
     private static partial void LogSubtitlesFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Titl sa {Provider} sačuvan: {Path}.")]
+    private static partial void LogSubtitlesDownloaded(ILogger logger, string provider, string path);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skinut titl za {Path} nije sačuvan.")]
+    private static partial void LogSubtitlesNotSaved(ILogger logger, string path, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Snimak slike sačuvan: {Path}.")]
     private static partial void LogSnapshotSaved(ILogger logger, string path);

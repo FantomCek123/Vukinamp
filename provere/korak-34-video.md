@@ -124,6 +124,16 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 5. Preferences > Windows > **Window font**: izaberi drugi font (npr. Georgia ili Consolas): natpis pesme u glavnom prozoru, displej tranzicije, kartice, lista i filter u plejlisti odmah prelaze na njega. Vreme (cifre) ostaje isto.
 6. Queue: uključi "Show queue" u meniju plejliste, dodaj par pesama (Q), pa klikni **×** desno u natpisu "QUEUE (n)": queue se sakrije, a pesme ostaju u redu (vide se oznake [1], [2] u plejlisti). Pražnjenje: desni klik na queue > Clear queue.
 
+## 9h. Titlovi i tekstovi pesama sa interneta
+
+1. Pusti film ili epizodu serije (najbolje sa imenom kao `Serija.S02E03.720p.mkv`). Desni klik na sliku > Subtitles > **Check for subtitles online** > **All**: otvara se prozor "Subtitles online" i odmah traži. Gore piše naziv iz imena fajla, sezona i epizoda; spisak je pun titlova, srpski prvi, pa engleski. Zvezdica (★) znači titl za baš taj fajl.
+2. Izaberi titl i klikni **Download** (ili dvoklik, ili Enter): prozor se zatvori, na slici piše "Subtitles: Serija.S02E03.720p.sr.srt", titlovi se vide. Fajl je sada pored filma, pa se sledeći put učita sam.
+3. Probaj samo jedan servis (OpenSubtitles.org ili bsplayer-subtitles.com). bsplayer nalazi samo titlove za tačno to izdanje, pa za mnoge fajlove nema ništa; tada piše "No subtitles found".
+4. **Find subtitles manually…**: isti prozor, ali čeka. Promeni naziv (npr. kad je ime fajla čudno), sezonu, epizodu ili jezik (npr. samo Croatian), pa **Search**.
+5. Pesma bez slike (mp3): Alt+V otvori prozor "Video" sa nazivom pesme. Desni klik > Subtitles > Check for subtitles online > **lrclib.net (lyrics)** (ili All): prozor "Lyrics online" traži tekst po izvođaču i naslovu. Download: tekst ide red po red ispod naziva pesme, u ritmu pesme, a čuva se kao `Pesma.lrc` pored pesme (sledeći put se učita sam). H/G pomeraju i tekst pesme.
+6. Bez interneta: Check for subtitles online piše koji servis ne odgovara; program radi dalje.
+7. Preferences > **Subtitles** (raspored kao u VLC-u): Preferred i Second subtitle language (za pretragu), Default encoding (kad slova izgledaju pogrešno, izaberi npr. Windows-1250 ili 1251; titlovi se odmah čitaju ponovo), Text color, Outline thickness (None, Thin, Normal, Thick), Outline color, Add a shadow, Add a background, Raise subtitles (px od dna). Sve se vidi odmah dok film svira.
+
 ## 10. Pamćenje
 
 1. Pomeri prozor "Video", ostavi ga otvorenog i zatvori VuknamP (Exit).

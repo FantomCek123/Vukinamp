@@ -11,6 +11,7 @@ using VuknamP.Playback.Player;
 using VuknamP.Playback.Playlists;
 using VuknamP.Playback.Queueing;
 using VuknamP.Playback.Settings;
+using VuknamP.Sources.Subtitles;
 using VuknamP.Tests.Infrastructure;
 using VuknamP.Tests.Settings;
 using VuknamP.Tests.Video;
@@ -583,7 +584,7 @@ public sealed partial class VideoPresenterTests
         }
     }
 
-    private static void RunOnSta(Action<Scope> action, Action? openOptions = null)
+    private static void RunOnSta(Action<Scope> action, Action? openOptions = null, SubtitleSearchService? online = null)
     {
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(() =>
@@ -592,7 +593,7 @@ public sealed partial class VideoPresenterTests
             {
                 Forms.Application.SetUnhandledExceptionMode(Forms.UnhandledExceptionMode.ThrowException, threadScope: true);
                 SynchronizationContext.SetSynchronizationContext(new Forms.WindowsFormsSynchronizationContext());
-                using var scope = new Scope(openOptions);
+                using var scope = new Scope(openOptions, online);
                 action(scope);
             }
             catch (Exception exception)
@@ -614,12 +615,12 @@ public sealed partial class VideoPresenterTests
         private readonly Forms.Form _owner = new() { StartPosition = Forms.FormStartPosition.Manual, Location = new Point(OffScreen, OffScreen), ShowInTaskbar = false };
         private readonly DefaultSkin _skin = new();
 
-        public Scope(Action? openOptions)
+        public Scope(Action? openOptions, SubtitleSearchService? online)
         {
             Player = new RecordingPlayer(Snapshot(AudioTrack, PlayerStatus.Stopped, TimeSpan.Zero) with { Track = null });
             Form = new VideoForm(_skin, _ => false);
             _owner.Show();
-            Presenter = new VideoPresenter(Player, _settings, Form, _owner, new VideoServices(Sources, NullLoggerFactory.Instance), openOptions);
+            Presenter = new VideoPresenter(Player, _settings, Form, _owner, new VideoServices(Sources, NullLoggerFactory.Instance, online), openOptions);
         }
 
         public RecordingPlayer Player { get; }

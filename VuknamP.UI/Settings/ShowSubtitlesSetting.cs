@@ -13,9 +13,9 @@ public sealed class ShowSubtitlesSetting : BooleanSetting
             group: SettingGroups.Subtitles,
             displayName: "Show subtitles",
             defaultValue: true,
-            description: "Subtitles with the same name as the video in its folder (film.srt, film.vtt, film.en.srt) "
-                + "load by themselves. Others: \"Subtitles > Load subtitles…\" in the Video menu, or drop the file on "
-                + "the picture.",
+            description: "Subtitles with the same name as the video in its folder (film.srt, film.vtt, film.en.srt, "
+                + "song.lrc) load by themselves. Others: \"Subtitles > Load subtitles…\" or \"Check for subtitles online\" "
+                + "in the Video menu, or drop the file on the picture.",
             order: DisplayOrder)
     {
     }
