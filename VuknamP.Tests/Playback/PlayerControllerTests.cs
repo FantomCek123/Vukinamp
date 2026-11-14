@@ -1966,6 +1966,30 @@ public sealed partial class PlayerControllerTests
     }
 
     [Fact]
+    public async Task Normalization_MatchPrevious_UserAdjustsSliderAfterNextIsPrepared_NextMatchesWhatIsHeardNow()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
+        loudness.Known[PathOf("p2")] = new TrackLoudness(-12, 0.9);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        fixture.Controller.SetVolume(0.5f);
+        await fixture.SettleAsync();
+        await fixture.PlayAsync();
+        await fixture.PreloadAsync();
+        var current = fixture.Engine.Current!;
+        var next = fixture.Engine.Scheduled!;
+        Assert.Equal(-12, next.GainDecibels, 1e-9);
+
+        // Korisnik stiša prvu pesmu (ona nema ispravku): nivo je sada to što čuje, pa se sledeća izjednačava sa njim
+        // na novom položaju slajdera, a ne na starom (bez ponovnog računanja bilo bi −24 dB).
+        fixture.Controller.SetVolume(0.25f);
+        await fixture.SettleAsync();
+
+        Assert.Equal(0, current.GainDecibels, 1e-9);
+        Assert.Equal(-12, next.GainDecibels, 1e-9);
+    }
+
+    [Fact]
     public async Task Normalization_GainFollowsVolumeSlider_FullLevelAtTheTop()
     {
         var loudness = new FakeLoudnessProvider();

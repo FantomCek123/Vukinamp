@@ -102,6 +102,7 @@ Treba ti nekoliko MP4 spotova (bar dva u istoj plejlisti, da jedan pređe u drug
 1. Slajder glasnoće u VuknamP-u stavi na oko pola (jačinu daj pojačalom). Preferences > Sound: "Volume normalization" uključeno, "Match loudness to" = "The previous track".
 2. Pusti tihu pesmu (npr. stari snimak), pa odmah iza nje glasnu (moderna, "glasno masterovana"): druga zvuči otprilike tiho kao prva, bez skoka.
 3. Obrnuto: posle glasne, tiha se pojača (najviše 12 dB).
+3a. Nivo zadaješ ti: dok svira prva pesma, pojačaj je ili stišaj slajderom kako ti prija (i u poslednjih 20 s pesme). Sledeća pesma krene na tom nivou. Isto važi za svako kasnije podešavanje.
 4. Dok svira pojačana ili stišana pesma, povuci slajder do kraja nagore: na vrhu pesma svira punom jačinom (kao bez ispravke). Pojačana pesma pri tome raste sporije, stišana brže. Do kraja nadole: tišina.
 5. Na slajderu od 100% nema ispravke (po pravilu "na vrhu isto"); izjednačavanje radi kad slajder nije do kraja.
 6. "Match loudness to" = "The target loudness": sve pesme na isti cilj (−18 LUFS), sa istim ponašanjem slajdera.

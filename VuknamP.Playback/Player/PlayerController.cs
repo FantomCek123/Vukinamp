@@ -1357,8 +1357,10 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     }
 
     /// <summary>
-    /// Slajder glasnoće je pomeren: pojačanje pesme koja svira i pripremljene prati ga odmah (izložilac ostaje isti), pa
-    /// je na vrhu svaka pesma na punoj jačini, a izjednačene ostaju izjednačene.
+    /// Slajder glasnoće je pomeren. Pesma koja svira prati ga odmah po svojoj krivoj (izložilac ostaje isti, pa je na
+    /// vrhu na punoj jačini). Pripremljena pesma se još ne čuje, pa se izjednačava ponovo, sa onim kako se trenutna čuje
+    /// na novom položaju: nivo zadaje korisnik slajderom (posle prve pesme i svakog kasnijeg podešavanja), a sledeća
+    /// pesma ga prati (zahtev korisnika posle koraka 34).
     /// </summary>
     private void ApplyVolumeToTrackGains()
     {
@@ -1369,7 +1371,8 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
         if (_next is { EngineTrack: { } prepared } next)
         {
-            _engine.SetTrackGain(prepared, LoudnessMatcher.GetGainDecibels(next.Loudness.Exponent, _volume), immediate: true);
+            next.Loudness.SetBasis(_loudnessReference);
+            ApplyTrackGain(prepared, next.Loudness, recompute: true);
         }
     }
 
