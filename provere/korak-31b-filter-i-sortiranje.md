@@ -8,8 +8,8 @@ Prozor plejliste: dugme **PL** u glavnom prozoru (ili Alt+E). Dugme za sortiranj
 
 ## 1. Filter
 
-1. Otvori plejlistu sa više pesama. Ispod kartica je polje "Filter by title or artist (J)". **J** je prečica: iz liste te odmah prebaci u polje filtera, da možeš da kucaš bez miša.
-2. Pritisni **J** (ili klikni u polje) i ukucaj deo naziva pesme (onako kako piše u listi: "Izvođač - Naslov").
+1. Otvori plejlistu sa više pesama. Ispod kartica je polje "Filter by title or artist".
+2. Klikni u polje i ukucaj deo naziva pesme (onako kako piše u listi: "Izvođač - Naslov"). Taster J više ništa ne radi.
 3. **Očekivano:** lista prikazuje samo pesme čiji naziv sadrži tačno taj tekst; brojevi ispred pesama ostaju brojevi iz cele plejliste (npr. 3, 7, 12). Vreme dole desno je i dalje za celu plejlistu.
 4. Razmak se računa strogo: `all` nalazi i "Smallville", a `all ` (sa razmakom na kraju) samo "all" iza koga je razmak.
 5. Probaj bez kvačica: `dorde` nalazi "Đorđe", `cevapi` nalazi "Ćevapi".
@@ -27,6 +27,15 @@ Prozor plejliste: dugme **PL** u glavnom prozoru (ili Alt+E). Dugme za sortiranj
 4. Pritisni Next (B) bez shuffle-a: svira pesma koja je posle nje u novom redosledu.
 5. Probaj i **Sort by artist**, **file name**, **path and file name**, **length**, **Reverse list** i **Randomize list**.
 6. Zatvori i ponovo pokreni VuknamP: plejlista je u novom redosledu (sortiranje je trajno).
+
+## 3. Prevlačenje između plejliste i queue-a
+
+1. Meni plejliste > **Show queue** (queue mora da se vidi ispod liste).
+2. Izaberi jednu ili više pesama u plejlisti i prevuci ih mišem u queue.
+3. **Očekivano:** dok vučeš preko queue-a, u njemu se vidi linija gde će pesme ući; kad pustiš, pesme su u queue-u na tom mestu, a plejlista je ista.
+4. Prevuci pesmu iz queue-a nazad u plejlistu (na neko mesto u listi).
+5. **Očekivano:** pesma izlazi iz queue-a; ako nije bila u plejlisti, dodaje se na to mesto (ako jeste, premešta se tamo).
+6. Uključi filter i prevuci pesmu iz filtrirane liste u queue: radi i tada.
 
 ---
 

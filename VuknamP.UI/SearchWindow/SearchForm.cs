@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using VuknamP.Core.Media;
@@ -41,6 +42,13 @@ public sealed class SearchForm : Form
     public const int MaxActionItems = 100_000;
 
     private const int MaxCachedPages = 64;
+
+    /// <summary>Najviše stavki koje se prikažu iz jednog otvorenog foldera.</summary>
+    private const int MaxFolderItems = 10_000;
+
+    // Okvir oko otvorenog foldera i providnost boje pozadine njegovog sadržaja (od boje izbora).
+    private const int BorderWidth = 2;
+    private const int OpenBackAlpha = 40;
     private const int BulkPageSize = 4096;
     private const int MaxOpenItems = 10;
     private const int MaxSizedSelection = 1000;
@@ -106,6 +114,9 @@ public sealed class SearchForm : Form
     private readonly Icon _icon;
     private readonly System.Windows.Forms.Timer _statusTimer;
     private readonly SearchPageCache<ListViewItem> _cache = new(PageSize, MaxCachedPages);
+    private readonly SearchRowMap _rows = new();
+    private readonly Color _openBackColor = Blend(SystemColors.Highlight, SystemColors.Window, OpenBackAlpha);
+    private int _baseTotal;
 
     private FileSearchFilter? _filter;
     private FileSearchSort _sort = FileSearchSort.Default;
@@ -191,6 +202,7 @@ public sealed class SearchForm : Form
         _list.ItemDrag += (_, _) => DragSelection();
         _list.SelectedIndexChanged += (_, _) => OnSelectionChanged();
         _list.VirtualItemsSelectionRangeChanged += (_, _) => OnSelectionChanged();
+        _list.OverlayPaint += OnOverlayPaint;
 
         _countLabel = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
         _stateLabel = new ToolStripStatusLabel();
@@ -326,20 +338,21 @@ public sealed class SearchForm : Form
     }
 
     /// <summary>
-    /// Enter ili dvoklik: jedan izabran folder (ili disk) se otvara u pretrazi (prikaže se šta je u njemu, kao
-    /// otvaranje foldera); inače se izabrano pušta, a fajl koji plejer ne pušta otvara se svojim programom.
+    /// Enter ili dvoklik: jedan izabran folder (ili disk) se otvara na mestu, a ponovo se zatvara (ostali rezultati
+    /// ostaju; sadržaj je uvučen ispod foldera i uokviren); inače se izabrano pušta, a fajl koji plejer ne pušta
+    /// otvara se svojim programom.
     /// </summary>
     public async void ActivateSelection()
     {
-        var items = await GetSelectionAsync();
-        if (items is null || items.Count == 0)
+        if (_list.SelectedIndices.Count == 1 && TryGetItem(_list.SelectedIndices[0], out var only) && only.IsFolder)
         {
+            await ToggleFolderAsync(_list.SelectedIndices[0]);
             return;
         }
 
-        if (items is [{ IsFolder: true } folder])
+        var items = await GetSelectionAsync();
+        if (items is null || items.Count == 0)
         {
-            OpenFolder(folder.FullPath);
             return;
         }
 
@@ -354,40 +367,143 @@ public sealed class SearchForm : Form
         ShellActions.Open(this, (focused ?? items[0]).FullPath);
     }
 
-    /// <summary>
-    /// Prikazuje šta je direktno u folderu (<c>parent:"…"</c>, kao u Everything-u), sa filterom Everything, da se
-    /// vide i podfolderi i svi fajlovi (filter može posle da se promeni u meniju).
-    /// </summary>
-    public void OpenFolder(string folderPath)
+    /// <summary>Da li je red liste otvoren folder (sadržaj se vidi ispod njega).</summary>
+    public bool IsFolderOpen(int displayIndex)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
-
-        _filter = FileSearchFilter.Everything;
-        UpdateMenuChecks();
-        SearchTextValue = ParentPrefix + folderPath.TrimEnd(PathSeparator) + Quote;
-        RunQuery();
-        _list.Focus();
+        var row = _rows.Resolve(displayIndex);
+        return row.Child is { } child ? child.IsExpanded : _rows.IsExpanded(row.BaseIndex);
     }
 
-    /// <summary>Folder koji je otvoren u pretrazi (tekst je <c>parent:"…"</c>); null kad nije.</summary>
-    public string? OpenedFolder
+    /// <summary>Stavka u redu liste, ako je stigla (osnovni rezultat ili sadržaj otvorenog foldera).</summary>
+    public bool TryGetItem(int displayIndex, [NotNullWhen(true)] out FileSearchItem? item)
     {
-        get
+        item = null;
+        if (displayIndex < 0 || displayIndex >= _list.VirtualListSize)
         {
-            var text = _searchBox.Text;
-            return text.StartsWith(ParentPrefix, StringComparison.OrdinalIgnoreCase) && text.EndsWith(Quote, StringComparison.Ordinal) && text.Length > ParentPrefix.Length + 1
-                ? text[ParentPrefix.Length..^1]
-                : null;
+            return false;
+        }
+
+        var row = _rows.Resolve(displayIndex);
+        if (row.Child is { } child)
+        {
+            item = child.Item;
+            return true;
+        }
+
+        if (_cache.TryGet(row.BaseIndex, out var view) && view.Tag is FileSearchItem found)
+        {
+            item = found;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Otvara folder u redu <paramref name="displayIndex"/> na mestu (sadržaj se traži funkcijom <c>parent:</c>, sa
+    /// svim vrstama fajlova, po imenu), ili ga zatvara ako je otvoren.
+    /// </summary>
+    public async Task ToggleFolderAsync(int displayIndex)
+    {
+        if (!TryGetItem(displayIndex, out var folder) || !folder.IsFolder)
+        {
+            return;
+        }
+
+        var row = _rows.Resolve(displayIndex);
+        if (IsFolderOpen(displayIndex))
+        {
+            if (row.Child is { } openChild)
+            {
+                _rows.Collapse(openChild);
+            }
+            else
+            {
+                _rows.Collapse(row.BaseIndex);
+            }
+
+            ApplyRowCount();
+            return;
+        }
+
+        var generation = _generation;
+        var query = new FileSearchQuery(ParentPrefix + folder.FullPath.TrimEnd(PathSeparator) + Quote, FileSearchFilter.Everything, default, FileSearchSort.Default);
+        FileSearchPage page;
+        try
+        {
+            page = await _provider.SearchAsync(query, 0, MaxFolderItems, _queryStop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (FileSearchUnavailableException)
+        {
+            return;
+        }
+
+        if (IsDisposed || generation != _generation)
+        {
+            return;
+        }
+
+        if (row.Child is { } child)
+        {
+            _rows.Expand(child, page.Items);
+        }
+        else
+        {
+            _rows.Expand(row.BaseIndex, page.Items);
+        }
+
+        ApplyRowCount();
+    }
+
+    // Broj redova se menja kad se folder otvori ili zatvori; izabran ostaje red foldera (sadržaj ide ispod njega).
+    private void ApplyRowCount()
+    {
+        _list.VirtualListSize = _rows.GetDisplayCount(_baseTotal);
+        _list.Invalidate();
+        if (!_rows.HasExpansions && _isRefreshPending && _list.SelectedIndices.Count == 0)
+        {
+            RefreshResults();
         }
     }
 
-    // Backspace u listi: folder iznad otvorenog (sa disk "C:" nema gde dalje).
-    private void OpenParentFolder()
+    private ListViewItem CreateChildItem(SearchChildRow row)
     {
-        if (OpenedFolder is { } folder && Path.GetDirectoryName(folder + PathSeparator) is { } current
-            && Path.GetDirectoryName(current) is { Length: > 0 } parent)
+        if (row.View is ListViewItem cached)
         {
-            OpenFolder(parent);
+            return cached;
+        }
+
+        var item = CreateListItem(row.Item);
+        item.IndentCount = row.Depth;
+        item.BackColor = _openBackColor;
+        row.View = item;
+        return item;
+    }
+
+    // Okvir oko otvorenog foldera i njegovog sadržaja, preko redova koje je nacrtao Windows.
+    private void OnOverlayPaint(object? sender, PaintEventArgs e)
+    {
+        if (!_rows.HasExpansions || _list.VirtualListSize == 0)
+        {
+            return;
+        }
+
+        var rowsTop = _list.RowsTop;
+        var width = Math.Min(_list.ClientSize.Width, _list.Columns.Cast<ColumnHeader>().Sum(column => column.Width)) - 1;
+        e.Graphics.SetClip(Rectangle.FromLTRB(0, rowsTop, _list.ClientSize.Width, _list.ClientSize.Height));
+        using var pen = new Pen(SystemColors.Highlight, BorderWidth) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset };
+        foreach (var (first, last) in _rows.GetGroups())
+        {
+            var top = _list.GetItemRect(first).Top;
+            var bottom = _list.GetItemRect(Math.Min(last, _list.VirtualListSize - 1)).Bottom;
+            if (bottom >= rowsTop && top <= _list.ClientSize.Height)
+            {
+                e.Graphics.DrawRectangle(pen, 0, top, Math.Max(1, width), Math.Max(1, bottom - top - 1));
+            }
         }
     }
 
@@ -469,9 +585,6 @@ public sealed class SearchForm : Form
                 return true;
             case Keys.Q when inList:
                 EnqueueSelection();
-                return true;
-            case Keys.Back when inList:
-                OpenParentFolder();
                 return true;
             case Keys.Control | Keys.C when inList:
                 CopySelectedFiles();
@@ -625,6 +738,7 @@ public sealed class SearchForm : Form
         _query = query;
         _generation++;
         _cache.Clear();
+        _rows.Clear();
         _isRefreshPending = false;
         _scrollToTop = scrollToTop;
         Text = SearchText.FormatTitle(query.Text);
@@ -638,7 +752,10 @@ public sealed class SearchForm : Form
             return;
         }
 
-        for (var page = _cache.GetPage(first); page <= _cache.GetPage(last); page++)
+        // Redovi liste se preslikavaju na osnovne rezultate (sadržaj otvorenih foldera je već tu).
+        var firstPage = _cache.GetPage(Math.Max(0, _rows.Resolve(first).PageIndex));
+        var lastPage = _cache.GetPage(Math.Max(0, _rows.Resolve(last).PageIndex));
+        for (var page = firstPage; page <= lastPage; page++)
         {
             RequestPage(page, isFirst: false);
         }
@@ -693,7 +810,7 @@ public sealed class SearchForm : Form
         }
 
         _cache.Store(page, [.. result.Items.Select(CreateListItem)]);
-        if (isFirst || result.TotalCount != _list.VirtualListSize)
+        if (isFirst || result.TotalCount != _baseTotal)
         {
             if (isFirst && _scrollToTop)
             {
@@ -701,7 +818,8 @@ public sealed class SearchForm : Form
             }
 
             // Lista sama čuva prvi vidljivi red pri promeni broja redova; nova pretraga počinje od vrha.
-            _list.VirtualListSize = result.TotalCount;
+            _baseTotal = result.TotalCount;
+            _list.VirtualListSize = _rows.GetDisplayCount(_baseTotal);
             if (isFirst && _scrollToTop && result.TotalCount > 0)
             {
                 _list.EnsureVisible(0);
@@ -711,8 +829,8 @@ public sealed class SearchForm : Form
         }
         else
         {
-            var first = page * PageSize;
-            var last = Math.Min(_list.VirtualListSize, first + result.Items.Count) - 1;
+            var first = _rows.ToDisplayIndex(page * PageSize);
+            var last = Math.Min(_list.VirtualListSize, _rows.ToDisplayIndex((page * PageSize) + result.Items.Count - 1) + 1) - 1;
             if (last >= first)
             {
                 _list.RedrawItems(first, last, invalidateOnly: true);
@@ -732,15 +850,37 @@ public sealed class SearchForm : Form
 
     private void OnRetrieveVirtualItem(object? sender, RetrieveVirtualItemEventArgs e)
     {
-        if (_cache.TryGet(e.ItemIndex, out var item))
+        var row = _rows.Resolve(e.ItemIndex);
+        if (row.Child is { } child)
         {
+            e.Item = CreateChildItem(child);
+            return;
+        }
+
+        if (_cache.TryGet(row.BaseIndex, out var item))
+        {
+            // Otvoren folder je istaknut kao i njegov sadržaj (nov red, da zapamćen ostane običan; Clone u virtuelnoj
+            // listi ponovo traži isti red i ide u krug).
+            if (row.AnchorIndex >= 0 && item.Tag is FileSearchItem folder)
+            {
+                var open = CreateListItem(folder);
+                open.BackColor = _openBackColor;
+                e.Item = open;
+                return;
+            }
+
             e.Item = item;
             return;
         }
 
         e.Item = CreatePlaceholder();
-        RequestPage(_cache.GetPage(e.ItemIndex), isFirst: false);
+        RequestPage(_cache.GetPage(row.BaseIndex), isFirst: false);
     }
+
+    private static Color Blend(Color top, Color bottom, int alpha) => Color.FromArgb(
+        ((top.R * alpha) + (bottom.R * (255 - alpha))) / 255,
+        ((top.G * alpha) + (bottom.G * (255 - alpha))) / 255,
+        ((top.B * alpha) + (bottom.B * (255 - alpha))) / 255);
 
     private void PollStatus()
     {
@@ -759,10 +899,11 @@ public sealed class SearchForm : Form
         UpdateStatus();
     }
 
-    // Rezultati iste pretrage su se promenili: osvežava se bez pomeranja, ali ne dok je nešto izabrano.
+    // Rezultati iste pretrage su se promenili: osvežava se bez pomeranja, ali ne dok je nešto izabrano ili otvoren
+    // folder (redovi bi se pomerili ispod korisnika).
     private void RefreshResults()
     {
-        if (_list.SelectedIndices.Count > 0)
+        if (_list.SelectedIndices.Count > 0 || _rows.HasExpansions)
         {
             _isRefreshPending = true;
             return;
@@ -796,7 +937,7 @@ public sealed class SearchForm : Form
         }
         else
         {
-            count = SearchText.FormatObjectCount(_list.VirtualListSize);
+            count = SearchText.FormatObjectCount(_baseTotal);
         }
 
         SetText(_countLabel, count);
@@ -816,7 +957,7 @@ public sealed class SearchForm : Form
         long total = 0;
         foreach (int index in _list.SelectedIndices)
         {
-            if (!_cache.TryGet(index, out var row) || row.Tag is not FileSearchItem item)
+            if (!TryGetItem(index, out var item))
             {
                 return null;
             }
@@ -834,7 +975,7 @@ public sealed class SearchForm : Form
         isComplete = true;
         foreach (int index in _list.SelectedIndices)
         {
-            if (_cache.TryGet(index, out var row) && row.Tag is FileSearchItem item)
+            if (TryGetItem(index, out var item))
             {
                 items.Add(item);
             }
@@ -873,12 +1014,14 @@ public sealed class SearchForm : Form
         var missing = false;
         for (var i = 0; i < count; i++)
         {
-            if (_cache.TryGet(indices[i], out var row) && row.Tag is FileSearchItem item)
+            if (TryGetItem(indices[i], out var item))
             {
                 items[i] = item;
             }
             else
             {
+                // Nedostaju samo osnovni rezultati (sadržaj otvorenih foldera je uvek tu); traže se po svom mestu.
+                indices[i] = _rows.Resolve(indices[i]).BaseIndex;
                 missing = true;
             }
         }

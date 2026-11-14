@@ -250,13 +250,14 @@ public sealed class DefaultSkin : ISkin
         DrawCenteredText(graphics, label, _labelFont, color, textArea);
     }
 
-    // Samo lampica i znak zvučnika na pozadini, bez lica dugmeta: pokazuje stanje, ne klikće se.
-    public void DrawMuteIndicator(Graphics graphics, Rectangle bounds, bool isOn)
+    // Samo lampica i znak zvučnika na pozadini, bez lica dugmeta: pokazuje stanje, ne klikće se. Lampica svetli dok
+    // se zvuk čuje, a gasi se kad je Mute uključen (odluka korisnika).
+    public void DrawMuteIndicator(Graphics graphics, Rectangle bounds, bool isMuted)
     {
         ArgumentNullException.ThrowIfNull(graphics);
 
         var led = new Rectangle(bounds.X + 3, bounds.Y + ((bounds.Height - 4) / 2), 4, 4);
-        Fill(graphics, isOn ? LedOn : LedOff, led);
+        Fill(graphics, isMuted ? LedOff : LedOn, led);
         DrawSpeaker(graphics, Glyph, Rectangle.FromLTRB(led.Right + 1, bounds.Top, bounds.Right - 1, bounds.Bottom), shift: 0);
     }
 

@@ -27,5 +27,4 @@ public enum ShortcutAction
     ToggleMute,
     ToggleAlwaysOnTop,
     ShowSearch,
-    FocusFilter,
 }

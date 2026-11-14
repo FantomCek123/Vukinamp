@@ -30,7 +30,7 @@ internal sealed class PlaylistForm : Form
     private const string Caption = "PLAYLIST";
     private const string EmptyListText = "Playlist is empty. Click + or drop files here.";
     private const string NoMatchesText = "No tracks match the filter. Esc clears it.";
-    private const string FilterPlaceholder = "Filter by title or artist (J)";
+    private const string FilterPlaceholder = "Filter by title or artist";
     private const int FilterTextInset = 2;
     private const string EmptyQueueText = "Queue is empty. Select tracks and press Q.";
     private const string DefaultPlaylistName = "Playlist";
@@ -165,7 +165,7 @@ internal sealed class PlaylistForm : Form
             Font = _filterFont,
             PlaceholderText = FilterPlaceholder,
 
-            // Fokus dobija samo klikom ili tasterom J; inače bi pri aktiviranju prozora prečice postale kucanje.
+            // Fokus dobija samo klikom (ili stavkom "Filter…"); inače bi pri aktiviranju prozora prečice postale kucanje.
             TabStop = false,
         };
         _filterBox.TextChanged += (_, _) => RefreshView();
@@ -198,6 +198,12 @@ internal sealed class PlaylistForm : Form
         _queue.MoveRequested += (_, e) => _player.MoveTracksInQueue(e.TrackIds, e.InsertIndex);
         _queue.ContextMenuRequested += (_, e) => _queueMenu.Show(e.ScreenPoint);
         _queue.FilesDropped += (_, e) => _adder.EnqueuePaths(this, e.Paths);
+
+        // Pesme se prevlače iz plejliste u queue (dodaju se u red) i iz queue-a u plejlistu (izlaze iz reda).
+        _list.DragPartner = _queue;
+        _queue.DragPartner = _list;
+        _list.TransferRequested += (_, e) => EnqueueAt(e.Tracks, e.TargetIndex);
+        _queue.TransferRequested += (_, e) => MoveFromQueueToPlaylist(e.Tracks, e.TargetIndex);
 
         ApplySizes(PlaylistWindowLayout.DefaultSize);
 
@@ -535,10 +541,6 @@ internal sealed class PlaylistForm : Form
         {
             case ShortcutAction.None:
                 return base.ProcessCmdKey(ref msg, keyData);
-            case ShortcutAction.FocusFilter:
-                _filterBox.Focus();
-                _filterBox.SelectAll();
-                return true;
             case ShortcutAction.TogglePlaylistEditor:
                 Hide();
                 return true;
@@ -739,7 +741,7 @@ internal sealed class PlaylistForm : Form
         var sort = new ToolStripMenuItem("Sort");
         sort.DropDownItems.AddRange(CreateSortItems());
         _sortMenu.Items.AddRange(CreateSortItems());
-        var filterItem = new ToolStripMenuItem(WithKey("Filter…", ShortcutAction.FocusFilter));
+        var filterItem = new ToolStripMenuItem("Filter…");
         filterItem.Click += (_, _) =>
         {
             _filterBox.Focus();
@@ -1120,6 +1122,40 @@ internal sealed class PlaylistForm : Form
                 ? string.Format(CultureInfo.CurrentCulture, QueuedOneFormat, TrackRowText.GetName(tracks[0]))
                 : string.Format(CultureInfo.CurrentCulture, QueuedManyFormat, tracks.Count));
         }
+    }
+
+    // Prevučeno iz plejliste u queue: pesme idu u red na mesto spuštanja (već u redu se samo premeštaju).
+    private void EnqueueAt(IReadOnlyList<Track> tracks, int targetIndex)
+    {
+        var queueCount = _queueTracks.Count;
+        foreach (var track in tracks)
+        {
+            _player.Enqueue(track);
+        }
+
+        if (targetIndex >= 0 && targetIndex < queueCount)
+        {
+            _player.MoveTracksInQueue([.. tracks.Select(track => track.Id)], targetIndex);
+        }
+    }
+
+    // Prevučeno iz queue-a u plejlistu: pesme izlaze iz reda; koje nisu u plejlisti dodaju se, i sve idu na mesto
+    // spuštanja (dok filter skriva redove, mesto nije poznato, pa nove idu na kraj).
+    private void MoveFromQueueToPlaylist(IReadOnlyList<Track> tracks, int targetIndex)
+    {
+        if (_tabs.SelectedId is not { } id || SelectedPlaylist is not { } playlist)
+        {
+            return;
+        }
+
+        _player.AddTracks(id, tracks);
+        if (targetIndex >= 0 && !IsFiltering && targetIndex < playlist.Count)
+        {
+            _player.MoveTracks(id, [.. tracks.Select(track => track.Id)], targetIndex);
+        }
+
+        RemoveFromQueue([.. tracks.Select(track => track.Id)]);
+        _adder.LoadMetadata(tracks);
     }
 
     private void OnListMoveRequested(object? sender, TracksMoveEventArgs e)

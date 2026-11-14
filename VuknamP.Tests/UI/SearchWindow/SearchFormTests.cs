@@ -148,25 +148,48 @@ public sealed class SearchFormTests
     }
 
     [Fact]
-    public void Activate_OneFolder_OpensItInSearch_InsteadOfPlaylist()
+    public void Activate_OneFolder_OpensItInPlace_OtherResultsStay_AgainCloses()
     {
         RunOnSta(() =>
         {
             var album = new FileSearchItem("Album", Folder, IsFolder: true, IsDrive: false, null, null);
+            var disc = new FileSearchItem("CD2", @"C:\Muzika\Album", IsFolder: true, IsDrive: false, null, null);
+            var inside = new FileSearchItem("01 intro.mp3", @"C:\Muzika\Album", IsFolder: false, IsDrive: false, 10, null);
+            var deeper = new FileSearchItem("02 outro.mp3", @"C:\Muzika\Album\CD2", IsFolder: false, IsDrive: false, 10, null);
             using var scope = new Scope([album, Item("song.mp3")]);
+            scope.Provider.Children[@"C:\Muzika\Album"] = [disc, inside];
+            scope.Provider.Children[@"C:\Muzika\Album\CD2"] = [deeper];
             scope.Open();
 
             scope.Form.SelectRows(0);
             scope.Form.ActivateSelection();
 
             Assert.Empty(scope.Played);
-            Assert.Equal("parent:\"C:\\Muzika\\Album\"", scope.Form.SearchTextValue);
-            Assert.Equal(@"C:\Muzika\Album", scope.Form.OpenedFolder);
-            Assert.Equal(FileSearchFilter.Everything, scope.Provider.Queries[^1].Filter);
+            Assert.Equal(string.Empty, scope.Form.SearchTextValue);
+            Assert.Equal(4, scope.Form.ResultCount);
+            Assert.True(scope.Form.IsFolderOpen(0));
+            Assert.True(scope.Form.TryGetItem(2, out var second));
+            Assert.Equal(inside, second);
+            Assert.True(scope.Form.TryGetItem(3, out var last));
+            Assert.Equal("song.mp3", last.Name);
             Assert.Equal("parent:\"C:\\Muzika\\Album\"", scope.Provider.Queries[^1].Text);
+            Assert.Equal(FileSearchFilter.Everything, scope.Provider.Queries[^1].Filter);
 
-            scope.Form.OpenFolder(@"C:\");
-            Assert.Equal("parent:\"C:\"", scope.Form.SearchTextValue);
+            // Podfolder se otvara ispod sebe, a datoteka iz otvorenog foldera se pušta.
+            scope.Form.SelectRows(1);
+            scope.Form.ActivateSelection();
+            Assert.Equal(5, scope.Form.ResultCount);
+            Assert.True(scope.Form.TryGetItem(2, out var nested));
+            Assert.Equal(deeper, nested);
+
+            scope.Form.SelectRows(3);
+            scope.Form.ActivateSelection();
+            Assert.Equal([inside.FullPath], Assert.Single(scope.Played).Paths);
+
+            scope.Form.SelectRows(0);
+            scope.Form.ActivateSelection();
+            Assert.Equal(2, scope.Form.ResultCount);
+            Assert.False(scope.Form.IsFolderOpen(0));
         });
     }
 
@@ -368,6 +391,9 @@ public sealed class SearchFormTests
         {
         }
 
+        /// <summary>Sadržaj foldera za upit <c>parent:"…"</c>.</summary>
+        public Dictionary<string, FileSearchItem[]> Children { get; } = [];
+
         public Task<FileSearchPage> SearchAsync(FileSearchQuery query, int offset, int count, CancellationToken cancellationToken)
         {
             if (offset == 0)
@@ -376,7 +402,10 @@ public sealed class SearchFormTests
             }
 
             Requests.Add((query, offset, count));
-            var matches = items.Where(item => Filter(query, item)).ToList();
+            const string ParentPrefix = "parent:\"";
+            var matches = query.Text.StartsWith(ParentPrefix, StringComparison.Ordinal)
+                ? [.. Children.GetValueOrDefault(query.Text[ParentPrefix.Length..^1], [])]
+                : items.Where(item => Filter(query, item)).ToList();
             return Task.FromResult(new FileSearchPage(query, matches.Count, offset, [.. matches.Skip(offset).Take(count)], Error));
         }
     }

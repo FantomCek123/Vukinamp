@@ -31,8 +31,11 @@ public interface ISkin : IDisposable
 
     void DrawToggle(Graphics graphics, SkinToggle toggle, Rectangle bounds, bool isOn, bool isPressed);
 
-    /// <summary>Lampica Mute u glavnom prozoru: samo pokazuje stanje (uključuje se tasterom M ili iz menija).</summary>
-    void DrawMuteIndicator(Graphics graphics, Rectangle bounds, bool isOn);
+    /// <summary>
+    /// Lampica zvuka u glavnom prozoru: svetli dok se zvuk čuje, ugašena je uz Mute; samo pokazuje stanje (Mute se
+    /// menja tasterom M ili iz menija).
+    /// </summary>
+    void DrawMuteIndicator(Graphics graphics, Rectangle bounds, bool isMuted);
 
     /// <summary>Znak stanja plejera (svira, pauza, stoji, učitava se).</summary>
     void DrawStatus(Graphics graphics, PlayerStatus status, Rectangle bounds);

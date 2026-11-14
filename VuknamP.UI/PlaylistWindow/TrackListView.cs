@@ -43,6 +43,10 @@ public sealed class TrackListView : Control
     private bool _isScrollDragging;
     private int _scrollGrabOffset;
 
+    // Prevlačenje u drugu listu: izvor zna da je miš iznad partnera, a partner crta svoje mesto umetanja.
+    private bool _isOverPartner;
+    private int _externalDropIndex = -1;
+
     public TrackListView(ISkin skin)
     {
         ArgumentNullException.ThrowIfNull(skin);
@@ -71,6 +75,14 @@ public sealed class TrackListView : Control
 
     /// <summary>Fajlovi ili folderi prevučeni iz Explorera, sa mestom umetanja.</summary>
     public event EventHandler<FilesDroppedEventArgs>? FilesDropped;
+
+    /// <summary>Izabrane pesme su prevučene u listu <see cref="DragPartner"/> (plejlista ↔ queue).</summary>
+    public event EventHandler<TracksTransferEventArgs>? TransferRequested;
+
+    /// <summary>Druga lista u koju se izabrane pesme mogu prevući (za plejlistu queue, za queue plejlista).</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public TrackListView? DragPartner { get; set; }
 
     /// <summary>Uvećanje: broj piksela ekrana po pikselu skina.</summary>
     [System.ComponentModel.Browsable(false)]
@@ -194,6 +206,41 @@ public sealed class TrackListView : Control
         Invalidate();
     }
 
+    /// <summary>Mesto umetanja pesama koje se prevlače iz partnera; −1 kad miš nije iznad ove liste.</summary>
+    public int ExternalDropIndex => _externalDropIndex;
+
+    /// <summary>
+    /// Pesme iz druge liste se prevlače preko ove: ako je <paramref name="screenPoint"/> iznad nje, crta se mesto
+    /// umetanja (kraj liste kad premeštanje nije dozvoljeno) i vraća se tačno.
+    /// </summary>
+    public bool TrySetExternalDrop(Point screenPoint)
+    {
+        if (!Visible || !RectangleToScreen(ClientRectangle).Contains(screenPoint))
+        {
+            return false;
+        }
+
+        var y = ToSkinPoint(PointToClient(screenPoint)).Y - PlaylistWindowLayout.FrameThickness;
+        var index = AllowReorder ? _viewport.InsertIndexAt(y) : _items.Length;
+        if (index != _externalDropIndex)
+        {
+            _externalDropIndex = index;
+            Invalidate();
+        }
+
+        return true;
+    }
+
+    /// <summary>Miš je napustio listu ili je prevlačenje gotovo.</summary>
+    public void ClearExternalDrop()
+    {
+        if (_externalDropIndex >= 0)
+        {
+            _externalDropIndex = -1;
+            Invalidate();
+        }
+    }
+
     /// <summary>Mesto pesme u prikazanoj listi; −1 kad je nema.</summary>
     public int IndexOf(TrackId id)
     {
@@ -267,9 +314,13 @@ public sealed class TrackListView : Control
 
         DrawRows(graphics, style, content);
 
-        if (_isDragging || _isFileDragOver)
+        if ((_isDragging && !_isOverPartner && AllowReorder) || _isFileDragOver)
         {
-            DrawDropMarker(graphics, style, content);
+            DrawDropMarker(graphics, style, content, _dropIndex);
+        }
+        else if (_externalDropIndex >= 0)
+        {
+            DrawDropMarker(graphics, style, content, _externalDropIndex);
         }
 
         graphics.Restore(state);
@@ -363,12 +414,30 @@ public sealed class TrackListView : Control
                 return;
             }
 
-            if (!_selection.IsSelected(_pressedRow) || !AllowReorder)
+            if (!_selection.IsSelected(_pressedRow))
             {
                 return;
             }
 
             _isDragging = true;
+        }
+
+        // Iznad druge liste (plejlista ↔ queue) mesto umetanja crta ona; ova lista se tada ne pomera.
+        var isOverPartner = DragPartner is { } partner && partner.TrySetExternalDrop(PointToScreen(e.Location));
+        if (!isOverPartner)
+        {
+            DragPartner?.ClearExternalDrop();
+        }
+
+        if (isOverPartner != _isOverPartner)
+        {
+            _isOverPartner = isOverPartner;
+            Invalidate();
+        }
+
+        if (isOverPartner)
+        {
+            return;
         }
 
         // Pri vučenju iznad ili ispod liste, lista se pomera red po red.
@@ -401,8 +470,12 @@ public sealed class TrackListView : Control
 
         var row = _pressedRow;
         var wasDragging = _isDragging;
+        var wasOverPartner = _isOverPartner;
+        var partnerIndex = DragPartner?.ExternalDropIndex ?? -1;
         _pressedRow = -1;
         _isDragging = false;
+        _isOverPartner = false;
+        DragPartner?.ClearExternalDrop();
         Capture = false;
 
         if (e.Button != MouseButtons.Left || row < 0)
@@ -410,7 +483,16 @@ public sealed class TrackListView : Control
             return;
         }
 
-        if (wasDragging)
+        if (wasDragging && wasOverPartner)
+        {
+            var tracks = _selection.GetSelectedTracks();
+            if (tracks.Count > 0)
+            {
+                var target = DragPartner is { AllowReorder: true } ? partnerIndex : -1;
+                TransferRequested?.Invoke(this, new TracksTransferEventArgs(tracks, target));
+            }
+        }
+        else if (wasDragging && AllowReorder)
         {
             var ids = _selection.GetSelectedIds();
             if (ids.Count > 0)
@@ -437,6 +519,8 @@ public sealed class TrackListView : Control
             _pressedRow = -1;
             _isDragging = false;
             _isScrollDragging = false;
+            _isOverPartner = false;
+            DragPartner?.ClearExternalDrop();
             Invalidate();
         }
     }
@@ -630,9 +714,9 @@ public sealed class TrackListView : Control
         }
     }
 
-    private void DrawDropMarker(Graphics graphics, ListStyle style, Rectangle content)
+    private void DrawDropMarker(Graphics graphics, ListStyle style, Rectangle content, int dropIndex)
     {
-        var y = content.Y + ((_dropIndex - _viewport.FirstRow) * PlaylistWindowLayout.RowHeight) - (DropMarkerHeight / 2);
+        var y = content.Y + ((dropIndex - _viewport.FirstRow) * PlaylistWindowLayout.RowHeight) - (DropMarkerHeight / 2);
         using var brush = new SolidBrush(style.DropMarker);
         graphics.FillRectangle(brush, content.X, y, content.Width, DropMarkerHeight);
     }

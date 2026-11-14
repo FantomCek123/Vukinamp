@@ -10,6 +10,7 @@ internal sealed class SearchResultList : ListView
 {
     private const string ExplorerTheme = "Explorer";
     private const nint AllItems = -1;
+    private const int WmPaint = 0x000F;
 
     private int _sortColumn = -1;
     private bool _isDescending;
@@ -26,6 +27,32 @@ internal sealed class SearchResultList : ListView
         ShowItemToolTips = true;
         UseCompatibleStateImageBehavior = false;
         DoubleBuffered = true;
+    }
+
+    /// <summary>
+    /// Posle svakog crtanja liste (i delimičnog): prozor ovde crta okvire oko sadržaja otvorenih foldera, preko
+    /// redova koje je nacrtao Windows. Druga vrednost je gornja ivica prvog reda (ispod zaglavlja).
+    /// </summary>
+    public event EventHandler<PaintEventArgs>? OverlayPaint;
+
+    /// <summary>Gornja ivica prostora za redove (ispod zaglavlja kolona), u pikselima liste.</summary>
+    public int RowsTop
+    {
+        get
+        {
+            var header = IsHandleCreated ? SendMessageW(Handle, LvmGetHeader, 0, 0) : 0;
+            return header != 0 && GetWindowRect(header, out var bounds) ? bounds.Bottom - bounds.Top : 0;
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == WmPaint && OverlayPaint is { } paint && IsHandleCreated)
+        {
+            using var graphics = CreateGraphics();
+            paint(this, new PaintEventArgs(graphics, ClientRectangle));
+        }
     }
 
     /// <summary>Strelica u zaglavlju kolone po kojoj su rezultati poređani.</summary>

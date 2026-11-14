@@ -43,8 +43,8 @@ Log: u Explorerovu traku za adresu upiši `%LOCALAPPDATA%\VuknamP\logs`, pa otvo
 
 ## 5. Mute
 
-1. Dok svira, pritisni **M** (ili desni klik > **Mute**). Levo od PL je samo lampica sa zvučnikom; nije dugme.
-2. **Očekivano:** zvuk nestaje, lampica svetli, klizač glasnoće ostaje gde je bio.
+1. Levo od PL je lampica sa zvučnikom (nije dugme); dok se zvuk čuje, svetli. Dok svira, pritisni **M** (ili desni klik > **Mute**).
+2. **Očekivano:** zvuk nestaje, lampica se gasi, klizač glasnoće ostaje gde je bio.
 3. Ponovo M: zvuk se vraća na istu glasnoću.
 4. Uključi Mute, pa pomeri klizač glasnoće (ili točkić miša): Mute se isključuje.
 5. Uključi Mute, zatvori i pokreni program: Mute je i dalje uključen.
