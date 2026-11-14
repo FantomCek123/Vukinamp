@@ -9,7 +9,7 @@ public static class VolumeCurve
     public const float MinLevel = 0f;
     public const float MaxLevel = 1f;
 
-    private const double Exponent = 3;
+    private const double Exponent = Core.Engine.VolumeScale.CurveExponent;
 
     /// <summary>Pojačanje za dati položaj slajdera.</summary>
     public static float ToGain(float level)

@@ -52,6 +52,7 @@ public sealed class PlaybackSettingsTests
         Assert.Equal(
             [
                 "sound.normalization",
+                "sound.normalizationMode",
                 "sound.normalizationTarget",
                 "sound.normalizationMaxBoost",
                 "sound.trackTransition",
@@ -147,12 +148,20 @@ public sealed class PlaybackSettingsTests
     {
         await using var service = CreateService();
 
-        Assert.True(service.IsEnabled(NormalizationTargetSetting.Instance));
+        // Podrazumevano se izjednačava sa prethodnom pesmom, pa cilj u LUFS nema uticaja.
+        Assert.Equal(NormalizationMode.MatchPrevious, service.GetNormalizationOptions().Mode);
+        Assert.False(service.IsEnabled(NormalizationTargetSetting.Instance));
+        Assert.True(service.IsEnabled(NormalizationModeSetting.Instance));
         Assert.True(service.IsEnabled(NormalizationMaxBoostSetting.Instance));
+
+        service.Set(NormalizationModeSetting.Instance, NormalizationMode.Target);
+        Assert.True(service.IsEnabled(NormalizationTargetSetting.Instance));
+        Assert.Equal(NormalizationMode.Target, service.GetNormalizationOptions().Mode);
 
         service.Set(NormalizationEnabledSetting.Instance, false);
 
         Assert.False(service.IsEnabled(NormalizationTargetSetting.Instance));
+        Assert.False(service.IsEnabled(NormalizationModeSetting.Instance));
         Assert.False(service.IsEnabled(NormalizationMaxBoostSetting.Instance));
         Assert.True(service.IsEnabled(NormalizationEnabledSetting.Instance));
     }

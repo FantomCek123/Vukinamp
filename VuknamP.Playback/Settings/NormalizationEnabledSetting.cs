@@ -12,8 +12,10 @@ public sealed class NormalizationEnabledSetting : BooleanSetting
             group: SettingGroups.Sound,
             displayName: "Volume normalization",
             defaultValue: NormalizationOptions.DefaultIsEnabled,
-            description: "Every track is brought to the same loudness, so quiet and loud tracks sound equally loud. "
-                + "Loudness is measured ahead of time and remembered for each file.",
+            description: "Smooths the loudness between tracks: the next track is turned up or down inside VuknamP "
+                + "(not your amplifier), so there is no sudden jump. The correction follows the volume slider: at the "
+                + "top of the slider every track plays at its full level and at the bottom all are silent, so you never "
+                + "lose volume range. Loudness is measured ahead of time and remembered for each file.",
             order: 10)
     {
     }

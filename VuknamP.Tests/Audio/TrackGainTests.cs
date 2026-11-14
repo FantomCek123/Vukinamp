@@ -116,6 +116,22 @@ public sealed class TrackGainTests : IDisposable
     }
 
     [Fact]
+    public async Task SetTrackGain_Immediate_WhilePlaying_FollowsVolumeSliderWithinMilliseconds()
+    {
+        var track = await PrepareAsync(Level);
+        _engine.Play(track);
+        ReadOutput(Rate / 10);
+
+        // Pojačanje koje prati slajder ne čeka rampu od 1 s, nego stiže za nekoliko milisekundi (bez skoka).
+        ((IPlaybackEngine)_engine).SetTrackGain(track, Half, immediate: true);
+        var rampFrames = (int)(AudioEngine.ImmediateGainRamp.TotalSeconds * Rate);
+        var output = ReadOutput(LimiterLatency + rampFrames + (BlockFrames * 2));
+
+        Assert.Equal(Half, track.GainDecibels);
+        Assert.Equal(Level / 2, output[^1], Tolerance);
+    }
+
+    [Fact]
     public async Task SetTrackGain_ScheduledTrack_AppliesBeforeItStarts()
     {
         // Prva pesma 0,1 kratko, druga 0,4 uz četvrtinu pojačanja: gapless prelaz mora biti ravan, bez rampe na početku druge.

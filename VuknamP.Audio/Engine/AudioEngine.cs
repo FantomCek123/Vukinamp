@@ -50,6 +50,9 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     /// <summary>Najveće pojačanje pesme (normalizacija) koje engine prihvata, u dB.</summary>
     public const double MaxTrackGainDecibels = 30;
 
+    /// <summary>Koliko traje promena pojačanja pesme koje prati slajder glasnoće (dovoljno kratko da se ne čuje kašnjenje).</summary>
+    public static readonly TimeSpan ImmediateGainRamp = TimeSpan.FromMilliseconds(15);
+
     private readonly AudioEngineOptions _options;
     private readonly AudioMixer _mixer;
     private readonly FaderSampleProvider _pauseFader;
@@ -64,6 +67,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     private readonly int _manualFadeFrames;
     private readonly int _pauseFadeFrames;
     private readonly int _trackGainRampFrames;
+    private readonly int _immediateGainRampFrames;
 
     private EngineTrack? _current;
     private EngineTrack? _scheduled;
@@ -117,6 +121,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         _manualFadeFrames = ToFrames(_options.ManualFadeDuration);
         _pauseFadeFrames = ToFrames(_options.PauseFadeDuration);
         _trackGainRampFrames = ToFrames(_options.TrackGainRampDuration);
+        _immediateGainRampFrames = ToFrames(ImmediateGainRamp);
 
         _mixer = new AudioMixer(SampleRate);
         _pauseFader = new FaderSampleProvider(_mixer, initialGain: 1f, holdSourceWhenSilent: true);
@@ -324,6 +329,9 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
     void IPlaybackEngine.SetTrackGain(IEngineTrack track, double gainDecibels) => SetTrackGain(AsEngineTrack(track), gainDecibels);
 
+    void IPlaybackEngine.SetTrackGain(IEngineTrack track, double gainDecibels, bool immediate) =>
+        SetTrackGain(AsEngineTrack(track), gainDecibels, immediate);
+
     /// <summary>
     /// Pušta pripremljenu pesmu odmah, umesto trenutne: stara se kratko utišava, nova kreće odmah (od sredine pesme sa
     /// kratkim fade-om). Ako je engine bio pauziran, nastavlja da svira. Zakazana pesma tako kreće odmah, ne čekajući
@@ -435,7 +443,13 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     /// <exception cref="ArgumentOutOfRangeException">
     /// Pojačanje nije konačno ili je van opsega <see cref="MinTrackGainDecibels"/>–<see cref="MaxTrackGainDecibels"/>.
     /// </exception>
-    public void SetTrackGain(EngineTrack track, double gainDecibels)
+    public void SetTrackGain(EngineTrack track, double gainDecibels) => SetTrackGain(track, gainDecibels, immediate: false);
+
+    /// <summary>
+    /// Kao <see cref="SetTrackGain(EngineTrack, double)"/>; uz <paramref name="immediate"/> se pesma koja svira menja za
+    /// <see cref="ImmediateGainRamp"/> (pojačanje prati slajder glasnoće, koji takođe važi odmah).
+    /// </summary>
+    public void SetTrackGain(EngineTrack track, double gainDecibels, bool immediate)
     {
         ArgumentNullException.ThrowIfNull(track);
         if (!double.IsFinite(gainDecibels) || gainDecibels < MinTrackGainDecibels || gainDecibels > MaxTrackGainDecibels)
@@ -460,7 +474,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
 
             if (track.Input is { } input)
             {
-                input.TrackGain.FadeTo(gain, IsAudible(input) ? _trackGainRampFrames : 0);
+                var ramp = immediate ? _immediateGainRampFrames : _trackGainRampFrames;
+                input.TrackGain.FadeTo(gain, IsAudible(input) ? ramp : 0);
             }
         }
     }

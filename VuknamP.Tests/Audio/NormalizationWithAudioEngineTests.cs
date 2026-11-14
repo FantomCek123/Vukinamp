@@ -10,6 +10,7 @@ using VuknamP.Core.Settings;
 using VuknamP.Core.Tracks;
 using VuknamP.Infrastructure.Loudness;
 using VuknamP.Infrastructure.Settings;
+using VuknamP.Playback.Normalization;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Picking;
 using VuknamP.Playback.Player;
@@ -71,7 +72,14 @@ public sealed class NormalizationWithAudioEngineTests : IAsyncLifetime
             _time,
             new PlayerStartup(new PlaylistSet([playlist]), PlaybackSessionState.Initial),
             loudness: _loudness);
+
+        // Normalizacija na cilj, uz slajder na pola: tamo je ispravka tačna (na vrhu je po definiciji nema).
+        _settings.Set(NormalizationModeSetting.Instance, NormalizationMode.Target);
+        _player.SetVolume(Volume);
     }
+
+    // Slajder na pola: glavno pojačanje je 0,5³ (kubna kriva).
+    private const float Volume = 0.5f;
 
     private string CacheFile => _directory.Combine("loudness.json");
 
@@ -108,12 +116,12 @@ public sealed class NormalizationWithAudioEngineTests : IAsyncLifetime
         _player.Play();
         await WaitUntilAsync(() => _engine.CurrentTrack is { } track && Math.Abs(track.GainDecibels - QuietGain) < Precision);
 
-        // Posle rampe: vrh sinusa −30 dBFS + 12 dB = −18 dBFS.
+        // Posle rampe: vrh sinusa −30 dBFS + 12 dB = −18 dBFS, puta glavno pojačanje slajdera.
         ReadOutput(Rate / 2);
         var output = ReadOutput(Rate / 2);
 
         var peak = output.Max(Math.Abs);
-        Assert.Equal(Math.Pow(10, (QuietLevel + QuietGain) / 20), peak, 0.002);
+        Assert.Equal(Math.Pow(10, (QuietLevel + QuietGain) / 20) * Math.Pow(Volume, 3), peak, 0.001);
     }
 
     [Fact]

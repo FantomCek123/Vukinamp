@@ -25,10 +25,11 @@ public sealed class NormalizationTargetSetting : IntegerSetting
 
     public static NormalizationTargetSetting Instance { get; } = new();
 
-    /// <summary>Bez normalizacije se ne koristi, pa ga UI gasi; vrednost ostaje sačuvana.</summary>
+    /// <summary>Koristi se samo uz normalizaciju na cilj, pa ga UI inače gasi; vrednost ostaje sačuvana.</summary>
     public override bool IsEnabled(Func<ISettingDefinition, object> valueOf)
     {
         ArgumentNullException.ThrowIfNull(valueOf);
-        return valueOf(NormalizationEnabledSetting.Instance) is true;
+        return valueOf(NormalizationEnabledSetting.Instance) is true
+            && valueOf(NormalizationModeSetting.Instance) is NormalizationMode.Target;
     }
 }

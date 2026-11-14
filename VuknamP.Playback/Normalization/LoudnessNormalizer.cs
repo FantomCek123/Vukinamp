@@ -2,14 +2,13 @@ using VuknamP.Core.Loudness;
 
 namespace VuknamP.Playback.Normalization;
 
-/// <summary>Pojačanje normalizacije za jednu pesmu: čista funkcija izmerene glasnoće i podešavanja.</summary>
+/// <summary>Ispravka glasnoće jedne pesme u dB: čiste funkcije izmerene glasnoće i podešavanja.</summary>
 public static class LoudnessNormalizer
 {
     /// <summary>
-    /// Pojačanje u dB koje pesmu dovodi na cilj (cilj minus izmerena glasnoća). Pojačavanje je ograničeno na
-    /// <see cref="NormalizationOptions.MaxBoost"/> i na rezervu do plafona, da vrh × pojačanje ne pređe
-    /// <see cref="NormalizationOptions.PeakCeiling"/>. Plafon samo ograničava pojačavanje: pesma čiji vrh je već iznad
-    /// njega se zbog toga ne utišava. Utišavanje glasne pesme nije ograničeno.
+    /// Pojačanje u dB koje pesmu dovodi na cilj (cilj minus izmerena glasnoća), ograničeno kao u
+    /// <see cref="LimitBoost"/>. Ne gleda način (<see cref="NormalizationOptions.Mode"/>): to je ispravka za
+    /// <see cref="NormalizationMode.Target"/>.
     /// </summary>
     /// <returns>0 dB kad je normalizacija isključena, kad glasnoća nije izmerena i kad ne može da se izmeri (tišina).</returns>
     public static double GetGainDecibels(TrackLoudness? loudness, NormalizationOptions options)
@@ -21,7 +20,19 @@ public static class LoudnessNormalizer
             return 0;
         }
 
-        var gain = options.TargetLoudness - integrated;
+        return LimitBoost(options.TargetLoudness - integrated, loudness, options);
+    }
+
+    /// <summary>
+    /// Pojačavanje je ograničeno na <see cref="NormalizationOptions.MaxBoost"/> i na rezervu do plafona, da vrh ×
+    /// pojačanje ne pređe <see cref="NormalizationOptions.PeakCeiling"/>. Plafon samo ograničava pojačavanje: pesma čiji
+    /// vrh je već iznad njega se zbog toga ne utišava. Utišavanje nije ograničeno.
+    /// </summary>
+    public static double LimitBoost(double gain, TrackLoudness loudness, NormalizationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(loudness);
+        ArgumentNullException.ThrowIfNull(options);
+
         if (gain <= 0)
         {
             return gain;

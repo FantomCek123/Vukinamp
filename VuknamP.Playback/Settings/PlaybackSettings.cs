@@ -23,6 +23,7 @@ public static class PlaybackSettings
         TrackTransitionModeSetting.Instance,
         CrossfadeDurationSetting.Instance,
         NormalizationEnabledSetting.Instance,
+        NormalizationModeSetting.Instance,
         NormalizationTargetSetting.Instance,
         NormalizationMaxBoostSetting.Instance,
         AntiRepeatCountSetting.Instance,
@@ -57,7 +58,7 @@ public static class PlaybackSettings
         };
     }
 
-    /// <summary>Normalizacija glasnoće: uključena ili ne, cilj i najveće pojačanje.</summary>
+    /// <summary>Normalizacija glasnoće: uključena ili ne, na šta se izjednačava, cilj i najveće pojačanje.</summary>
     public static NormalizationOptions GetNormalizationOptions(this ISettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -65,6 +66,7 @@ public static class PlaybackSettings
         return new NormalizationOptions
         {
             IsEnabled = settings.GetValue(NormalizationEnabledSetting.Instance),
+            Mode = settings.GetValue(NormalizationModeSetting.Instance),
             TargetLoudness = settings.GetValue(NormalizationTargetSetting.Instance),
             MaxBoost = settings.GetValue(NormalizationMaxBoostSetting.Instance),
         };

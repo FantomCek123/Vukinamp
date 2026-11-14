@@ -108,6 +108,9 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private PlaybackModes _modes;
     private TimeSpan _resumePosition;
     private float _volume;
+
+    // Poslednja pesma sa poznatom glasnoćom (izmerena glasnoća i izložilac ispravke): sledeća se izjednačava sa njom.
+    private LoudnessReference? _loudnessReference;
     private float _balance;
     private bool _muted;
     private CurrentPlayback? _current;
@@ -284,6 +287,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
             _volume = level;
             _muted = false;
             ApplyEngineVolume();
+            ApplyVolumeToTrackGains();
             Publish();
         });
     }
@@ -679,6 +683,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
 
         if (e.Affects(NormalizationEnabledSetting.Instance)
+            || e.Affects(NormalizationModeSetting.Instance)
             || e.Affects(NormalizationTargetSetting.Instance)
             || e.Affects(NormalizationMaxBoostSetting.Instance))
         {
@@ -1201,7 +1206,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         request.Loudness.Result ??= loudness;
 
         // Pesma se još ne čuje, pa pojačanje važi odmah, od prvog uzorka.
-        ApplyTrackGain(engineTrack, request.Loudness.Result);
+        ApplyTrackGain(engineTrack, request.Loudness);
         if (request.PlayWhenReady)
         {
             StartNow(request);
@@ -1283,6 +1288,7 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
     private void Begin(StartRequest request, IEngineTrack engineTrack, LoudnessMeasurement loudness)
     {
         ReplaceCurrent(new CurrentPlayback(request.Track, engineTrack, loudness));
+        UpdateLoudnessReference();
 
         if (request.CommitState is { } state)
         {
@@ -1307,25 +1313,75 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
         }
 
         measurement.Result = loudness;
-        ApplyTrackGain(engineTrack, loudness);
+        ApplyTrackGain(engineTrack, measurement);
+        UpdateLoudnessReference();
     }
 
-    /// <summary>Podešavanja normalizacije su promenjena: važe odmah, za pesmu koja svira i za pripremljenu.</summary>
+    /// <summary>
+    /// Podešavanja normalizacije su promenjena: ispravka se računa ponovo i važi odmah, za pesmu koja svira (prema pesmi
+    /// pre nje) i za pripremljenu (prema pesmi koja svira, sa novom ispravkom).
+    /// </summary>
     private void ApplyTrackGains()
     {
         if (_current is { } current)
         {
-            ApplyTrackGain(current.EngineTrack, current.Loudness.Result);
+            ApplyTrackGain(current.EngineTrack, current.Loudness, recompute: true);
+            UpdateLoudnessReference();
         }
 
         if (_next is { EngineTrack: { } prepared } next)
         {
-            ApplyTrackGain(prepared, next.Loudness.Result);
+            next.Loudness.SetBasis(_loudnessReference);
+            ApplyTrackGain(prepared, next.Loudness, recompute: true);
         }
     }
 
-    private void ApplyTrackGain(IEngineTrack engineTrack, TrackLoudness? loudness) =>
-        _engine.SetTrackGain(engineTrack, LoudnessNormalizer.GetGainDecibels(loudness, _settings.GetNormalizationOptions()));
+    /// <summary>
+    /// Pojačanje pesme za izjednačavanje glasnoće (<see cref="LoudnessMatcher"/>). Izložilac se računa jednom, kad je
+    /// glasnoća poznata, prema pesmi pre nje i položaju slajdera u tom trenutku; pojačanje zatim prati slajder.
+    /// </summary>
+    private void ApplyTrackGain(IEngineTrack engineTrack, LoudnessMeasurement measurement, bool recompute = false)
+    {
+        if (!measurement.IsBasisSet)
+        {
+            measurement.SetBasis(_loudnessReference);
+        }
+
+        if (recompute || !measurement.HasExponent)
+        {
+            measurement.Exponent = LoudnessMatcher.GetExponent(measurement.Result, measurement.Basis, _volume, _settings.GetNormalizationOptions());
+            measurement.HasExponent = measurement.Result is not null;
+        }
+
+        _engine.SetTrackGain(engineTrack, LoudnessMatcher.GetGainDecibels(measurement.Exponent, _volume));
+    }
+
+    /// <summary>
+    /// Slajder glasnoće je pomeren: pojačanje pesme koja svira i pripremljene prati ga odmah (izložilac ostaje isti), pa
+    /// je na vrhu svaka pesma na punoj jačini, a izjednačene ostaju izjednačene.
+    /// </summary>
+    private void ApplyVolumeToTrackGains()
+    {
+        if (_current is { } current)
+        {
+            _engine.SetTrackGain(current.EngineTrack, LoudnessMatcher.GetGainDecibels(current.Loudness.Exponent, _volume), immediate: true);
+        }
+
+        if (_next is { EngineTrack: { } prepared } next)
+        {
+            _engine.SetTrackGain(prepared, LoudnessMatcher.GetGainDecibels(next.Loudness.Exponent, _volume), immediate: true);
+        }
+    }
+
+    // Pesma koja svira, kad joj je glasnoća poznata, postaje mera za sledeću (izjednačavanje sa prethodnom). Pesma bez
+    // izmerene glasnoće (YouTube pre skidanja, neuspelo merenje) meru ne menja.
+    private void UpdateLoudnessReference()
+    {
+        if (_current?.Loudness is { HasExponent: true, Result.IntegratedLoudness: { } integrated } measurement)
+        {
+            _loudnessReference = new LoudnessReference(integrated, measurement.Exponent);
+        }
+    }
 
     /// <summary>Menja trenutnu pesmu; merenje glasnoće pesme koja više ne svira se prekida (ako još traje).</summary>
     private void ReplaceCurrent(CurrentPlayback? current)

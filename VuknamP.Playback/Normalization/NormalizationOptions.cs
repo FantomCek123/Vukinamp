@@ -1,8 +1,9 @@
 namespace VuknamP.Playback.Normalization;
 
 /// <summary>
-/// Normalizacija glasnoće: svaka pesma se dovodi na isti cilj (LUFS, ITU-R BS.1770), uz ograničeno pojačanje.
-/// Pravi se iz podešavanja pri svakom korišćenju (<c>GetNormalizationOptions</c>), pa promena važi odmah.
+/// Normalizacija glasnoće (LUFS, ITU-R BS.1770): sledeća pesma se izjednačava sa prethodnom ili sa zajedničkim ciljem,
+/// uz ograničeno pojačanje; ispravka prati slajder glasnoće (<see cref="LoudnessMatcher"/>). Pravi se iz podešavanja
+/// pri svakom korišćenju (<c>GetNormalizationOptions</c>), pa promena važi odmah.
 /// </summary>
 public sealed record NormalizationOptions
 {
@@ -28,7 +29,12 @@ public sealed record NormalizationOptions
 
     public static NormalizationOptions Disabled { get; } = new() { IsEnabled = false };
 
+    public const NormalizationMode DefaultMode = NormalizationMode.MatchPrevious;
+
     public bool IsEnabled { get; init; } = DefaultIsEnabled;
+
+    /// <summary>Na šta se izjednačava: prethodna pesma (podrazumevano) ili zajednički cilj.</summary>
+    public NormalizationMode Mode { get; init; } = DefaultMode;
 
     /// <summary>Glasnoća na koju se dovodi svaka pesma, u LUFS.</summary>
     public double TargetLoudness

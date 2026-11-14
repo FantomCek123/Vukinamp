@@ -7,6 +7,7 @@ using VuknamP.Core.Tracks;
 using VuknamP.Infrastructure.Settings;
 using VuknamP.Playback.Failures;
 using VuknamP.Playback.History;
+using VuknamP.Playback.Normalization;
 using VuknamP.Playback.Ordering;
 using VuknamP.Playback.Picking;
 using VuknamP.Playback.Player;
@@ -1821,12 +1822,13 @@ public sealed partial class PlayerControllerTests
         var loudness = new FakeLoudnessProvider();
         loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
         await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await UseTargetNormalizationAsync(fixture);
 
         await fixture.PlayAsync();
 
         var track = fixture.Engine.Current!;
         Assert.Equal(6, track.GainWhenStarted!.Value, 1e-9);
-        Assert.Equal([6.0], track.GainHistory);
+        Assert.Equal(6, Assert.Single(track.GainHistory), 1e-9);
     }
 
     [Fact]
@@ -1834,6 +1836,7 @@ public sealed partial class PlayerControllerTests
     {
         var loudness = new FakeLoudnessProvider();
         await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await UseTargetNormalizationAsync(fixture);
         await fixture.PlayAsync();
         var track = fixture.Engine.Current!;
         Assert.Equal(0, track.GainWhenStarted);
@@ -1841,7 +1844,9 @@ public sealed partial class PlayerControllerTests
         loudness.Complete(PathOf("p1"), new TrackLoudness(-9.5, 1.0));
         await fixture.WaitUntilAsync(() => track.GainHistory.Count == 2);
 
-        Assert.Equal([0, -8.5], track.GainHistory);
+        Assert.Equal(2, track.GainHistory.Count);
+        Assert.Equal(0, track.GainHistory[0]);
+        Assert.Equal(-8.5, track.GainHistory[1], 1e-9);
         Assert.Equal("p1", fixture.PlayingTitle);
     }
 
@@ -1852,6 +1857,7 @@ public sealed partial class PlayerControllerTests
         loudness.Known[PathOf("p1")] = new TrackLoudness(-18, 0.5);
         loudness.Known[PathOf("p2")] = new TrackLoudness(-20, 0.1);
         await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await UseTargetNormalizationAsync(fixture);
         await fixture.PlayAsync();
 
         await fixture.PreloadAsync();
@@ -1867,6 +1873,7 @@ public sealed partial class PlayerControllerTests
         var loudness = new FakeLoudnessProvider();
         loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
         await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await UseTargetNormalizationAsync(fixture);
         await fixture.PlayAsync();
         var track = fixture.Engine.Current!;
 
@@ -1939,6 +1946,69 @@ public sealed partial class PlayerControllerTests
         await fixture.PlayAsync();
 
         Assert.Equal(0, fixture.Engine.Current!.GainWhenStarted);
+    }
+
+    [Fact]
+    public async Task Normalization_MatchPrevious_NextTrackSoundsLikeThePreviousOne()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
+        loudness.Known[PathOf("p2")] = new TrackLoudness(-12, 0.9);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        fixture.Controller.SetVolume(0.5f);
+        await fixture.SettleAsync();
+        await fixture.PlayAsync();
+
+        // Prva pesma nema prethodnu, pa svira kako jeste; glasna druga se stišava na tihu prvu.
+        Assert.Equal(0, fixture.Engine.Current!.GainWhenStarted);
+        await fixture.PreloadAsync();
+        Assert.Equal(-12, fixture.Engine.Scheduled!.GainWhenStarted!.Value, 1e-9);
+    }
+
+    [Fact]
+    public async Task Normalization_GainFollowsVolumeSlider_FullLevelAtTheTop()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        await UseTargetNormalizationAsync(fixture);
+        await fixture.PlayAsync();
+        var track = fixture.Engine.Current!;
+        Assert.Equal(6, track.GainDecibels, 1e-9);
+
+        // Na vrhu svaka pesma svira punom jačinom; na četvrtini (dvostruko tiše u dB) ispravka je dvostruka.
+        fixture.Controller.SetVolume(1f);
+        await fixture.SettleAsync();
+        Assert.Equal(0, track.GainDecibels, 1e-9);
+
+        fixture.Controller.SetVolume(0.25f);
+        await fixture.SettleAsync();
+        Assert.Equal(12, track.GainDecibels, 1e-9);
+
+        fixture.Controller.SetVolume(0.5f);
+        await fixture.SettleAsync();
+        Assert.Equal(6, track.GainDecibels, 1e-9);
+    }
+
+    [Fact]
+    public async Task Normalization_SliderAtTheTop_NoCorrection()
+    {
+        var loudness = new FakeLoudnessProvider();
+        loudness.Known[PathOf("p1")] = new TrackLoudness(-24, 0.1);
+        await using var fixture = new Fixture(PlaylistOf("p", 3), loudness: loudness);
+        fixture.Settings.Set(NormalizationModeSetting.Instance, NormalizationMode.Target);
+
+        await fixture.PlayAsync();
+
+        Assert.Equal(0, fixture.Engine.Current!.GainWhenStarted);
+    }
+
+    // Normalizacija na cilj, uz slajder na pola: tamo je ispravka tačna (na vrhu je po definiciji nema).
+    private static async Task UseTargetNormalizationAsync(Fixture fixture)
+    {
+        fixture.Settings.Set(NormalizationModeSetting.Instance, NormalizationMode.Target);
+        fixture.Controller.SetVolume(0.5f);
+        await fixture.SettleAsync();
     }
 
     private static string PathOf(string name) => ((LocalFileLocation)Song(name).Location).Path;

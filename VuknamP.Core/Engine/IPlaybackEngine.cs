@@ -73,6 +73,12 @@ public interface IPlaybackEngine
     /// <exception cref="ArgumentOutOfRangeException">Pojačanje nije konačno ili je van opsega koji engine podržava.</exception>
     void SetTrackGain(IEngineTrack track, double gainDecibels);
 
+    /// <summary>
+    /// Kao <see cref="SetTrackGain(IEngineTrack, double)"/>, a uz <paramref name="immediate"/> se i pesma koja svira
+    /// menja odmah (za par milisekundi), a ne glatko: pojačanje prati pomeranje slajdera glasnoće, koje važi odmah.
+    /// </summary>
+    void SetTrackGain(IEngineTrack track, double gainDecibels, bool immediate) => SetTrackGain(track, gainDecibels);
+
     /// <summary>Premotava pesmu koja svira; bez nje ne radi ništa.</summary>
     /// <exception cref="MediaOpenException">Pesma ne može ponovo da se otvori; stara pozicija svira dalje.</exception>
     Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default);
