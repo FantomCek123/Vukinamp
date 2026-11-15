@@ -54,7 +54,7 @@ Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše 
 ## Vizuelizacija
 - Dodatni Winamp stilovi spektra ("Fire", "Line": boja po visini celog stubića) i osciloskopa ("Dots", "Solid"), ako zatrebaju.
 - Paleta iz `viscolor.txt` kad dođu klasični skinovi (`VisualizationPalette` već prati taj raspored).
-- Prozor "Visualization": više stilova (druge boje, drugi oblici talasa i tokovi dima) i izbor stila, kao "Select plug-in" u Winampu; skrivanje kursora na celom ekranu.
+- Prozor "Visualization": još vizualizatora po želji (npr. zvezdano polje, plazma, 3D oblici); skrivanje kursora na celom ekranu; zaključavanje trenutnog vizualizatora jednim tasterom (sada: "Change automatically" > Off).
 
 ## Van opsega (samo ako korisnik zatraži)
 - Ekvilajzer, editovanje tagova, Last.fm.

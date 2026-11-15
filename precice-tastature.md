@@ -74,6 +74,16 @@ Napomene:
 | Snimak slike (Take snapshot) | Shift+S | |
 | Uvek na vrhu, svi prozori (Always on top) | Ctrl+A | |
 
+## Prozor "Visualization"
+
+U njemu rade i sve prečice glavnog prozora.
+
+| Radnja | Trenutna prečica | Nova prečica |
+|---|---|---|
+| Sledeći vizualizator | Space | |
+| Prethodni vizualizator | Backspace | |
+| Izađi sa celog ekrana | Esc | |
+
 ## Prozor "Search" (pretraga fajlova)
 
 | Radnja | Trenutna prečica | Nova prečica |

@@ -76,6 +76,49 @@ public sealed class VisualizationFormTests
     }
 
     [Fact]
+    public void Shortcuts_SpaceAndBackspace_OnlyInVisualizationWindow()
+    {
+        Assert.Equal(ShortcutAction.NextVisualizer, ShortcutCatalog.Find(Forms.Keys.Space, ShortcutScope.VisualizationWindow));
+        Assert.Equal(ShortcutAction.PreviousVisualizer, ShortcutCatalog.Find(Forms.Keys.Back, ShortcutScope.VisualizationWindow));
+        Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Space, ShortcutScope.MainWindow));
+        Assert.Equal(ShortcutAction.Play, ShortcutCatalog.Find(Forms.Keys.X, ShortcutScope.VisualizationWindow));
+    }
+
+    // Ručna promena pamti izbor; izbor sa strane podešavanja (ili iz glavnog menija) menja vizualizator u prozoru.
+    [Fact]
+    public void ChoosingVisualizer_IsRememberedAndFollowsSettings()
+    {
+        RunOnSta(() =>
+        {
+            var settings = CreateSettings();
+            using var form = new VisualizationForm(CreatePlayer(), settings, _ => false)
+            {
+                StartPosition = Forms.FormStartPosition.Manual,
+                Location = new Point(OffScreen, OffScreen),
+            };
+            form.Show();
+            form.RenderFrame();
+            Assert.Equal(VisualizerKind.SmokeAndLightning, form.CurrentVisualizer);
+            Assert.Equal("Smoke and lightning", form.Caption);
+
+            form.NextVisualizer();
+            Assert.Equal(VisualizerPresets.All[1].Kind, form.CurrentVisualizer);
+            Assert.Equal(VisualizerPresets.All[1].Kind, settings.GetValue(VisualizerSetting.Instance));
+
+            form.PreviousVisualizer();
+            Assert.Equal(VisualizerKind.SmokeAndLightning, settings.GetValue(VisualizerSetting.Instance));
+
+            settings.Set(VisualizerSetting.Instance, VisualizerKind.BurningBars);
+            Forms.Application.DoEvents();
+            Assert.Equal(VisualizerKind.BurningBars, form.CurrentVisualizer);
+
+            form.SelectVisualizer(VisualizerKind.Aurora);
+            Assert.Equal(VisualizerKind.Aurora, form.CurrentVisualizer);
+            settings.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        });
+    }
+
+    [Fact]
     public void QualityChange_ResizesInternalImage()
     {
         RunOnSta(() =>

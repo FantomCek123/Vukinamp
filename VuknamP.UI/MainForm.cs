@@ -115,6 +115,7 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _visualizationMenu;
     private readonly VisualizationForm _visualizationForm;
     private ToolStripMenuItem? _visualizationWindowItem;
+    private ToolStripMenuItem? _visualizerMenu;
     private readonly VisualizationView _visualization;
     private readonly ToolStripMenuItem _alwaysOnTopItem;
     private readonly ToolStripMenuItem _muteItem;
@@ -1076,7 +1077,24 @@ internal sealed class MainForm : Form
         var menu = new ToolStripMenuItem("Visualization");
         _visualizationWindowItem = new ToolStripMenuItem(WithKey("Start/Stop visualization window", ShortcutAction.ToggleVisualizationWindow));
         _visualizationWindowItem.Click += (_, _) => ToggleVisualizationWindow();
-        menu.DropDownItems.AddRange([_visualizationWindowItem, new ToolStripSeparator()]);
+
+        // Izbor vizualizatora (Winamp: "Select plug-in"); izbor otvara i prozor.
+        _visualizerMenu = new ToolStripMenuItem("Select visualizer");
+        foreach (var preset in VisualizerPresets.All)
+        {
+            var item = new ToolStripMenuItem(preset.Name) { Tag = preset.Kind };
+            item.Click += (_, _) =>
+            {
+                _visualizationForm.SelectVisualizer(preset.Kind);
+                if (!_visualizationForm.Visible)
+                {
+                    _visualizationForm.Open(this);
+                }
+            };
+            _visualizerMenu.DropDownItems.Add(item);
+        }
+
+        menu.DropDownItems.AddRange([_visualizationWindowItem, _visualizerMenu, new ToolStripSeparator()]);
 
         // Mali displej u glavnom prozoru.
         foreach (var choice in VisualizationModeSetting.Instance.Choices)
@@ -1155,6 +1173,12 @@ internal sealed class MainForm : Form
         _playlistItem.Checked = _playlistForm.Visible;
         _queueItem.Checked = _settings.GetValue(ShowQueueSetting.Instance);
         _visualizationWindowItem!.Checked = _visualizationForm.Visible;
+        var visualizer = _visualizationForm.CurrentVisualizer;
+        foreach (var item in _visualizerMenu!.DropDownItems.OfType<ToolStripMenuItem>())
+        {
+            item.Checked = item.Tag is VisualizerKind kind && kind == visualizer;
+        }
+
         var visualizationMode = _settings.GetValue(VisualizationModeSetting.Instance);
         foreach (var item in _visualizationMenu.DropDownItems.OfType<ToolStripMenuItem>())
         {
