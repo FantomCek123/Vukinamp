@@ -110,6 +110,7 @@ internal sealed class MainForm : Form
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _doubleSizeItem;
     private readonly ToolStripMenuItem _playlistItem;
+    private readonly ToolStripMenuItem _queueItem;
     private readonly ToolStripMenuItem _alwaysOnTopItem;
     private readonly ToolStripMenuItem _muteItem;
     private readonly ToolStripMenuItem _undoItem;
@@ -278,6 +279,8 @@ internal sealed class MainForm : Form
         _undoItem.Click += (_, _) => Undo();
         _playlistItem = new ToolStripMenuItem(WithKey("Playlist editor", ShortcutAction.TogglePlaylistEditor));
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
+        _queueItem = new ToolStripMenuItem("Show queue");
+        _queueItem.Click += (_, _) => ToggleQueue();
         _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
         _videoItem = new ToolStripMenuItem(WithKey("Video window", ShortcutAction.ToggleVideoWindow)) { Visible = _video is not null };
@@ -299,7 +302,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _videoItem, transition, _doubleSizeItem, _alwaysOnTopItem,
+            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _queueItem, _videoItem, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
         ]);
 
@@ -1026,6 +1029,17 @@ internal sealed class MainForm : Form
         }
     }
 
+    // Queue je deo prozora plejliste: uključivanje otvara i plejlistu ako je skrivena, da bi se queue odmah video.
+    private void ToggleQueue()
+    {
+        var show = !_settings.GetValue(ShowQueueSetting.Instance);
+        _settings.Set(ShowQueueSetting.Instance, show);
+        if (show && !_playlistForm.Visible)
+        {
+            _playlistForm.ShowBelow(this);
+        }
+    }
+
     private void ShowPreferences() => _preferencesForm.Open(this);
 
     private void ShowTransition() => _transitionForm.Open(this);
@@ -1059,6 +1073,7 @@ internal sealed class MainForm : Form
     {
         _doubleSizeItem.Checked = _isDoubleSize;
         _playlistItem.Checked = _playlistForm.Visible;
+        _queueItem.Checked = _settings.GetValue(ShowQueueSetting.Instance);
         _alwaysOnTopItem.Checked = TopMost;
         _muteItem.Checked = _player.Snapshot.IsMuted;
         _undoItem.Enabled = _player.Snapshot.CanUndo;
