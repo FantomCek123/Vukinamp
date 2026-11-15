@@ -54,12 +54,13 @@
 
   <!--
     Pomoćni program za Winamp vizualizacione dodatke (32-bitni) gradi se u podfolder VisHost izlaza, uvek kao win-x86
-    (i kad se VuknamP gradi ili objavljuje za win-x64). Izdanje ga objavljuje posebno (publish.ps1).
+    (i kad se VuknamP gradi ili objavljuje za win-x64). Izdanje ga objavljuje posebno (publish.ps1). OutDir mora da
+    bude apsolutan (TargetDir): relativan bi pomoćni projekat razrešio u odnosu na svoj folder.
   -->
   <Target Name="BuildVisHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
     <MSBuild Projects="..\VuknamP.VisHost\VuknamP.VisHost.csproj"
              Targets="Restore;Build"
-             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x86;SelfContained=false;OutDir=$(OutDir)VisHost\;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x86;SelfContained=false;OutDir=$(TargetDir)VisHost\;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
   </Target>
 
 </Project>
