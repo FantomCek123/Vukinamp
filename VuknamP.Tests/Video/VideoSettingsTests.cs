@@ -28,7 +28,8 @@ public sealed class VideoSettingsTests
 
         Assert.Equal(groups.IndexOf(SettingGroups.Player) + 1, groups.IndexOf(SettingGroups.Video));
         Assert.Equal(groups.IndexOf(SettingGroups.Video) + 1, groups.IndexOf(SettingGroups.Subtitles));
-        Assert.Equal(groups.IndexOf(SettingGroups.Subtitles) + 1, groups.IndexOf(SettingGroups.Windows));
+        Assert.Equal(groups.IndexOf(SettingGroups.Subtitles) + 1, groups.IndexOf(SettingGroups.Visualization));
+        Assert.Equal(groups.IndexOf(SettingGroups.Visualization) + 1, groups.IndexOf(SettingGroups.Windows));
     }
 
     [Fact]

@@ -51,5 +51,9 @@ Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše 
 - Brže pokretanje yt-dlp-a: izdanje bez raspakivanja (`yt-dlp_win.zip`) bi skratilo pokretanje (~2 s po pozivu), ali
   nema `-U`, pa bi ažuriranje išlo ponovnim preuzimanjem.
 
+## Vizuelizacija
+- Dodatni Winamp stilovi spektra ("Fire", "Line": boja po visini celog stubića) i osciloskopa ("Dots", "Solid"), ako zatrebaju.
+- Paleta iz `viscolor.txt` kad dođu klasični skinovi (`VisualizationPalette` već prati taj raspored).
+
 ## Van opsega (samo ako korisnik zatraži)
-- Ekvilajzer, vizuelizacija, editovanje tagova, Last.fm.
+- Ekvilajzer, editovanje tagova, Last.fm.

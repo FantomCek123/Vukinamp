@@ -284,7 +284,14 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - strana "Subtitles" je dopunjena po VLC slici: Preferred subtitle language (Serbian) i Second subtitle language (English, ili bez), Default encoding (Auto, UTF-8, 1250, 1251, 1252), Text color (dodata crna), Outline thickness (None/Thin/Normal/Thick), Outline color (Black, Dark gray, White), Add a shadow, Add a background, Raise subtitles (0–500 px od dna). Iz VLC slike nije uzet deo "On Screen Display": naziv pesme na početku i njegov položaj već postoje na strani "Video".
 - **Urađeno:** korak 33 (slika, sinhronizacija, kašnjenje zvuka, osnovni prozor) i korak 34 (sve ostalo iz ovog spiska); vidi korake 33 i 34 u odeljku 6. Izabrane prečice (korak 34): Alt+Enter ceo ekran (svuda, dok je prozor otvoren), Esc izlaz, Alt+1 Normal, Alt+2 Double, Alt+3 Half size, A odnos stranica, Shift+S snimak slike, Ctrl+A uvek na vrhu (samo u prozoru "Video"; u glavnom prozoru Ctrl+A ostaje "Always on top" programa).
 
-**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi `za-uraditi.md`), vizuelizacija, editovanje tagova, Last.fm. Video (slika iz MP4) je dodat u plan kao koraci 33–34 (zahtev korisnika posle koraka 18; detaljni zahtevi posle koraka 32 su u "Video" iznad). Arhitektura ne sme da ih blokira.
+**Vizuelizacija (zahtev korisnika posle koraka 34, "kao kod Winampa"):**
+- Displej 76×16 ispod vremena u glavnom prozoru (isto mesto i veličina kao u Winampu). Režimi: **Spectrum analyzer** (podrazumevano), **Oscilloscope**, **Off**; klik na displej ide redom kroz njih, a isti izbor je u glavnom meniju (podmeni "Visualization", sa "Visualization options…").
+- Spektar: 19 debelih stubića (3 px + 1 px razmaka) ili tanki (jedan po koloni), boje po redovima kao Winamp `viscolor.txt` (zelena dole, žuta, narandžasta, crvena gore), sivi vrhovi koji kratko lebde pa padaju ubrzano; stubić odmah skoči, pa pada ravnomerno. Pozadina sa tačkicama u svakom drugom redu i koloni.
+- Osciloskop: talasni oblik poslednjih 20 ms kao linija, svetlija bliže sredini.
+- Prikazuje zvuk koji se upravo čuje (uračunato kašnjenje izlaza), pre glasnoće (slajder i Mute ne utiču na njega, kao u Winampu); u pauzi i stopu stubići padnu.
+- Strana podešavanja "Visualization": Visualization (režim), Bands (Thick / Thin), Show peaks, Analyzer falloff i Peaks falloff (Slower, Slow, Moderate, Fast, Faster); izgled spektra je posivljen kad spektar nije izabran.
+
+**Van opsega (sada):** ekvilajzer, učitavanje skinova (sloj skina postoji od koraka 17, vidi `za-uraditi.md`), editovanje tagova, Last.fm. Video (slika iz MP4) je dodat u plan kao koraci 33–34 (zahtev korisnika posle koraka 18; detaljni zahtevi posle koraka 32 su u "Video" iznad). Arhitektura ne sme da ih blokira.
 
 ## 3. Izgled
 - **Klasičan Winamp:** mali glavni prozor sa LCD prikazom, playlist prozor, dugmad Prev/Play/Pause/Stop/Next/Eject, Shuffle i Repeat, slajderi za glasnoću i balans.
@@ -377,7 +384,7 @@ Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playb
 - Jedan `WasapiOut`, otvoren u fiksnom formatu (npr. 48 kHz, stereo, float) dok program radi. Ne otvara se ponovo po pesmi.
 - Deck (jedna pesma): na dekoder niti reader → kanali u stereo → resampler na zajednički format → ring buffer; na audio niti `Deck.Read` → gain normalizacije (`MixerInput.TrackGain`, korak 16) → fade-ovi ulaza miksera (ručni i pretapanje, korak 15). Kanali idu pre resamplera, da se 5.1 ne resampluje u šest kanala.
 - Sopstveni mikser za 2–3 deck-a.
-- Posle miksera: glasnoća → balans → limiter → izlaz.
+- Posle miksera: fade pauze → tap vizuelizacije (samo kopira zvuk u kružni bafer) → glasnoća → balans → limiter → izlaz.
 
 **Komunikacija:**
 - UI → `IPlayer` → `Channel<PlayerCommand>` → kontroler. Sve promene stanja su na jednoj niti.
@@ -416,7 +423,7 @@ Implementacija lanca po koracima (11–16) i svega ostalog: `istorija-implementa
 
 ## 9. Stanje projekta (novembar 2026)
 - Svih 34 koraka prvobitnog plana je urađeno, uključujući izdanje 1.0.0 (`publish.ps1`, self-contained i prenosivi režim). Redosled i detalji svakog koraka: `istorija-implementacije.md`.
-- Posle koraka 34 urađeno po zahtevima korisnika: više formata (WMA, AVI, MKV, MOV, WMV...), izbor više fajlova mišem u pretrazi, minimizovanje prozora "Video" i jedna veličina prozora ili ceo ekran, prečice u svojoj koloni u menijima, "Always on top" za sve prozore, prečice po `precice-tastature.md`, "Add files or folder" otvara pretragu programa, izjednačavanje glasnoće uz slajder, spoljni titlovi (`.srt`, `.vtt`, kašnjenje, stil kao u VLC-u), titlovi i tekstovi pesama sa interneta (OpenSubtitles.org, bsplayer-subtitles.com, lrclib.net, `.lrc`), zajednički font prozora, × na queue-u, "Show queue" i u glavnom meniju.
+- Posle koraka 34 urađeno po zahtevima korisnika: više formata (WMA, AVI, MKV, MOV, WMV...), izbor više fajlova mišem u pretrazi, minimizovanje prozora "Video" i jedna veličina prozora ili ceo ekran, prečice u svojoj koloni u menijima, "Always on top" za sve prozore, prečice po `precice-tastature.md`, "Add files or folder" otvara pretragu programa, izjednačavanje glasnoće uz slajder, spoljni titlovi (`.srt`, `.vtt`, kašnjenje, stil kao u VLC-u), titlovi i tekstovi pesama sa interneta (OpenSubtitles.org, bsplayer-subtitles.com, lrclib.net, `.lrc`), zajednički font prozora, × na queue-u, "Show queue" i u glavnom meniju, vizuelizacija u stilu Winampa (spektar i osciloskop, vidi odeljak 2).
 - Sve što je ostalo da se uradi ili odluči: `za-uraditi.md`.
 - `precice-tastature.md`: spisak svih prečica; korisnik u njemu upisuje izmene, pa kaže "primeni prečice iz fajla". Posle promene prečica fajl se ažurira.
 

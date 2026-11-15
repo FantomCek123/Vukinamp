@@ -29,6 +29,7 @@ public static class WindowToolTips
         MainWindowPart.Shuffle => "Shuffle: play tracks in random order",
         MainWindowPart.Repeat => "Repeat: start over when all tracks have played",
         MainWindowPart.Playlist => With("Show / hide playlist editor", ShortcutAction.TogglePlaylistEditor),
+        MainWindowPart.Visualization => "Visualization: click to switch between spectrum analyzer, oscilloscope and off",
         _ => string.Empty,
     };
 

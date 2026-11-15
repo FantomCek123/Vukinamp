@@ -18,5 +18,6 @@ public static class UiSettings
         StartupActionSetting.Instance,
         WindowFontSetting.Instance,
         .. SubtitleSettings.All,
+        .. VisualizationSettings.All,
     ];
 }

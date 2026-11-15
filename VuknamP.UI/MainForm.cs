@@ -26,6 +26,7 @@ using VuknamP.UI.Taskbar;
 using VuknamP.UI.TransitionWindow;
 using VuknamP.UI.Tray;
 using VuknamP.UI.VideoWindow;
+using VuknamP.UI.Visualization;
 using VuknamP.UI.Windows;
 
 namespace VuknamP.UI;
@@ -111,6 +112,8 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _doubleSizeItem;
     private readonly ToolStripMenuItem _playlistItem;
     private readonly ToolStripMenuItem _queueItem;
+    private readonly ToolStripMenuItem _visualizationMenu;
+    private readonly VisualizationView _visualization;
     private readonly ToolStripMenuItem _alwaysOnTopItem;
     private readonly ToolStripMenuItem _muteItem;
     private readonly ToolStripMenuItem _undoItem;
@@ -204,6 +207,11 @@ internal sealed class MainForm : Form
         _player = player;
         _settings = settings;
         _skin = skin;
+        _visualization = new VisualizationView(
+            player,
+            settings,
+            MainWindowLayout.Visualization.Width,
+            MainWindowLayout.Visualization.Height);
         _measureGraphics = Graphics.FromImage(_measureBitmap);
         _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAlias;
 
@@ -281,6 +289,7 @@ internal sealed class MainForm : Form
         _playlistItem.Click += (_, _) => TogglePlaylistWindow();
         _queueItem = new ToolStripMenuItem("Show queue");
         _queueItem.Click += (_, _) => ToggleQueue();
+        _visualizationMenu = CreateVisualizationMenu();
         _doubleSizeItem = new ToolStripMenuItem(WithKey("Double size", ShortcutAction.ToggleDoubleSize));
         _doubleSizeItem.Click += (_, _) => ToggleDoubleSize();
         _videoItem = new ToolStripMenuItem(WithKey("Video window", ShortcutAction.ToggleVideoWindow)) { Visible = _video is not null };
@@ -302,7 +311,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _queueItem, _videoItem, transition, _doubleSizeItem, _alwaysOnTopItem,
+            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _queueItem, _videoItem, _visualizationMenu, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
         ]);
 
@@ -724,6 +733,9 @@ internal sealed class MainForm : Form
             case MainWindowPart.Time:
                 _timeMode = _timeMode == LcdTimeMode.Elapsed ? LcdTimeMode.Remaining : LcdTimeMode.Elapsed;
                 break;
+            case MainWindowPart.Visualization:
+                CycleVisualization();
+                break;
             case MainWindowPart.None:
             case MainWindowPart.TitleBar:
                 break;
@@ -1029,6 +1041,27 @@ internal sealed class MainForm : Form
         }
     }
 
+    // Podmeni kao Winamp "Visualization": režimi (trenutni je štikliran) i strana podešavanja.
+    private ToolStripMenuItem CreateVisualizationMenu()
+    {
+        var menu = new ToolStripMenuItem("Visualization");
+        foreach (var choice in VisualizationModeSetting.Instance.Choices)
+        {
+            var mode = (VisualizationMode)choice.Value;
+            var item = new ToolStripMenuItem(choice.DisplayName) { Tag = mode };
+            item.Click += (_, _) => _settings.Set(VisualizationModeSetting.Instance, mode);
+            menu.DropDownItems.Add(item);
+        }
+
+        var options = new ToolStripMenuItem("Visualization options…");
+        options.Click += (_, _) => _preferencesForm.Open(this, SettingGroups.Visualization.Id);
+        menu.DropDownItems.AddRange([new ToolStripSeparator(), options]);
+        return menu;
+    }
+
+    private void CycleVisualization() =>
+        _settings.Set(VisualizationModeSetting.Instance, VisualizationSettings.Next(_settings.GetValue(VisualizationModeSetting.Instance)));
+
     // Queue je deo prozora plejliste: uključivanje otvara i plejlistu ako je skrivena, da bi se queue odmah video.
     private void ToggleQueue()
     {
@@ -1074,6 +1107,12 @@ internal sealed class MainForm : Form
         _doubleSizeItem.Checked = _isDoubleSize;
         _playlistItem.Checked = _playlistForm.Visible;
         _queueItem.Checked = _settings.GetValue(ShowQueueSetting.Instance);
+        var visualizationMode = _settings.GetValue(VisualizationModeSetting.Instance);
+        foreach (var item in _visualizationMenu.DropDownItems.OfType<ToolStripMenuItem>())
+        {
+            item.Checked = item.Tag is VisualizationMode mode && mode == visualizationMode;
+        }
+
         _alwaysOnTopItem.Checked = TopMost;
         _muteItem.Checked = _player.Snapshot.IsMuted;
         _undoItem.Enabled = _player.Snapshot.CanUndo;
@@ -1352,8 +1391,18 @@ internal sealed class MainForm : Form
         var state = BuildState(snapshot);
         if (state != _drawn)
         {
+            // Kad se promeni samo vizuelizacija, ponovo se iscrtava samo njen displej.
+            var onlyVisualization = _drawn is not null && state with { Visualization = _drawn.Visualization } == _drawn;
             _drawn = state;
-            Invalidate();
+            if (onlyVisualization)
+            {
+                var bounds = MainWindowLayout.Visualization;
+                Invalidate(new Rectangle(bounds.X * _zoom, bounds.Y * _zoom, bounds.Width * _zoom, bounds.Height * _zoom));
+            }
+            else
+            {
+                Invalidate();
+            }
         }
     }
 
@@ -1400,6 +1449,7 @@ internal sealed class MainForm : Form
                 ? _dragging
                 : _isPressedOver ? _pressed : MainWindowPart.None,
             IsActive = _isActive,
+            Visualization = _visualization.Update(now),
         };
     }
 

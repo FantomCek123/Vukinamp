@@ -199,6 +199,11 @@ public sealed partial class PlayerController : IPlayer, IAsyncDisposable
 
     public event EventHandler<SleepTimerElapsedEventArgs>? SleepTimerElapsed;
 
+    // Vizuelizacija čita engine direktno (bez reda komandi): engine je bezbedan sa bilo koje niti.
+    public bool ReadSpectrum(Span<float> bands) => _engine.ReadSpectrum(bands);
+
+    public bool ReadWaveform(Span<float> samples) => _engine.ReadWaveform(samples);
+
     public PlayerSnapshot Snapshot
     {
         get

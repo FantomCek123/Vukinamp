@@ -1,4 +1,5 @@
 using VuknamP.Playback.Player;
+using VuknamP.UI.Visualization;
 
 namespace VuknamP.UI.MainWindow;
 
@@ -52,4 +53,7 @@ public sealed record MainWindowState
 
     /// <summary>Prozor je aktivan (naslovna traka se crta jače).</summary>
     public bool IsActive { get; init; } = true;
+
+    /// <summary>Sličica displeja vizuelizacije; null kad je vizuelizacija isključena.</summary>
+    public VisualizationFrame? Visualization { get; init; }
 }

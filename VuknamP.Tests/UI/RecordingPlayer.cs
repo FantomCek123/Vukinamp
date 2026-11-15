@@ -40,6 +40,16 @@ internal sealed class RecordingPlayer : IPlayer
 
     public PlayerSnapshot Snapshot { get; private set; }
 
+    /// <summary>Spektar koji vraća <see cref="ReadSpectrum"/>; null znači da se ništa ne čuje.</summary>
+    public float[]? Spectrum { get; set; }
+
+    /// <summary>Talasni oblik koji vraća <see cref="ReadWaveform"/>; null znači da se ništa ne čuje.</summary>
+    public float[]? Waveform { get; set; }
+
+    public bool ReadSpectrum(Span<float> bands) => CopyTo(Spectrum, bands);
+
+    public bool ReadWaveform(Span<float> samples) => CopyTo(Waveform, samples);
+
     public List<string> Commands { get; } = [];
 
     /// <summary>Broj pretplatnika na <see cref="StateChanged"/>.</summary>
@@ -52,6 +62,18 @@ internal sealed class RecordingPlayer : IPlayer
     {
         Snapshot = snapshot;
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static bool CopyTo(float[]? values, Span<float> destination)
+    {
+        destination.Clear();
+        if (values is null)
+        {
+            return false;
+        }
+
+        values.AsSpan(0, Math.Min(values.Length, destination.Length)).CopyTo(destination);
+        return true;
     }
 
     public void PauseTransition() => Commands.Add(nameof(PauseTransition));

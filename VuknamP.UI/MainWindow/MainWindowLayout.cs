@@ -20,8 +20,14 @@ public static class MainWindowLayout
 
     public static Rectangle CloseButton { get; } = new(264, 3, 9, 9);
 
-    /// <summary>Levi deo displeja: stanje, vreme i (kasnije) vizuelizacija.</summary>
+    /// <summary>Levi deo displeja: stanje, vreme i vizuelizacija.</summary>
     public static Rectangle Display { get; } = new(10, 22, 94, 38);
+
+    /// <summary>
+    /// Displej vizuelizacije ispod vremena (spektar ili osciloskop), na istom mestu i iste veličine kao u Winampu
+    /// (76×16); klik menja režim.
+    /// </summary>
+    public static Rectangle Visualization { get; } = new(24, 43, 76, 16);
 
     /// <summary>Znak stanja: svira, pauza, stoji.</summary>
     public static Rectangle StatusIndicator { get; } = new(24, 28, 9, 9);
@@ -100,6 +106,7 @@ public static class MainWindowLayout
         (CloseButton, MainWindowPart.CloseButton),
         (TitleBar, MainWindowPart.TitleBar),
         (Time, MainWindowPart.Time),
+        (Visualization, MainWindowPart.Visualization),
         (Transition, MainWindowPart.Transition),
         (Volume, MainWindowPart.Volume),
         (Balance, MainWindowPart.Balance),

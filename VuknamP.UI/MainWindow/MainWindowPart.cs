@@ -29,4 +29,7 @@ public enum MainWindowPart
 
     /// <summary>Dugme "PL": prozor plejliste.</summary>
     Playlist,
+
+    /// <summary>Displej vizuelizacije: klik menja spektar, osciloskop i isključeno.</summary>
+    Visualization,
 }

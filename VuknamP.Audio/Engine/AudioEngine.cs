@@ -6,6 +6,7 @@ using VuknamP.Audio.Dsp;
 using VuknamP.Audio.Formats;
 using VuknamP.Audio.Mixing;
 using VuknamP.Audio.Output;
+using VuknamP.Audio.Visualization;
 using VuknamP.Core.Engine;
 using VuknamP.Core.Media;
 
@@ -17,7 +18,7 @@ namespace VuknamP.Audio.Engine;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Lanac: mikser → fade pauze → glasnoća → balans → limiter → izlaz. Frekvencija miksera je frekvencija uređaja pri
+/// Lanac: mikser → fade pauze → vizuelizacija (samo kopira zvuk) → glasnoća → balans → limiter → izlaz. Frekvencija miksera je frekvencija uređaja pri
 /// pokretanju i ne menja se dok program radi; ako nov uređaj radi u drugoj, WASAPI konvertuje.
 /// </para>
 /// <para>
@@ -53,6 +54,12 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     /// <summary>Koliko traje promena pojačanja pesme koje prati slajder glasnoće (dovoljno kratko da se ne čuje kašnjenje).</summary>
     public static readonly TimeSpan ImmediateGainRamp = TimeSpan.FromMilliseconds(15);
 
+    /// <summary>Koliko zvuka pokazuje osciloskop (talasni oblik) u jednoj sličici.</summary>
+    public static readonly TimeSpan WaveformWindow = TimeSpan.FromMilliseconds(20);
+
+    // Rezerva bafera vizuelizacije preko kašnjenja i prozora, da upis ne stigne do dela koji se čita.
+    private static readonly TimeSpan VisualizationBufferMargin = TimeSpan.FromMilliseconds(250);
+
     private readonly AudioEngineOptions _options;
     private readonly AudioMixer _mixer;
     private readonly FaderSampleProvider _pauseFader;
@@ -68,6 +75,12 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     private readonly int _pauseFadeFrames;
     private readonly int _trackGainRampFrames;
     private readonly int _immediateGainRampFrames;
+    private readonly VisualizationTap _visualizationTap;
+    private readonly SpectrumAnalyzer _spectrumAnalyzer;
+    private readonly float[] _visualizationSamples;
+    private readonly int _visualizationDelayFrames;
+    private readonly int _waveformFrames;
+    private readonly Lock _visualizationGate = new();
 
     private EngineTrack? _current;
     private EngineTrack? _scheduled;
@@ -123,14 +136,23 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         _trackGainRampFrames = ToFrames(_options.TrackGainRampDuration);
         _immediateGainRampFrames = ToFrames(ImmediateGainRamp);
 
-        _mixer = new AudioMixer(SampleRate);
-        _pauseFader = new FaderSampleProvider(_mixer, initialGain: 1f, holdSourceWhenSilent: true);
-        _volume = new MasterVolumeSampleProvider(_pauseFader);
-        _balance = new BalanceSampleProvider(_volume);
-        var limiter = new LimiterSampleProvider(_balance, _options.Limiter);
-
         // Limiter zvuk zadržava za svoj pogled unapred, a izlaz za svoj bafer.
         OutputLatency = outputFactory.OutputLatency + _options.Limiter.Lookahead;
+
+        // Vizuelizacija vidi zvuk pre glasnoće (kao u Winampu, ne zavisi od slajdera), a posle pauze (u pauzi miruje).
+        _visualizationDelayFrames = ToFrames(OutputLatency);
+        _waveformFrames = Math.Max(1, ToFrames(WaveformWindow));
+        _visualizationSamples = new float[Math.Max(SpectrumAnalyzer.FftSize, _waveformFrames)];
+        _spectrumAnalyzer = new SpectrumAnalyzer(SampleRate);
+
+        _mixer = new AudioMixer(SampleRate);
+        _pauseFader = new FaderSampleProvider(_mixer, initialGain: 1f, holdSourceWhenSilent: true);
+        _visualizationTap = new VisualizationTap(
+            _pauseFader,
+            _visualizationDelayFrames + _visualizationSamples.Length + ToFrames(VisualizationBufferMargin));
+        _volume = new MasterVolumeSampleProvider(_visualizationTap);
+        _balance = new BalanceSampleProvider(_volume);
+        var limiter = new LimiterSampleProvider(_balance, _options.Limiter);
 
         _output = new AudioOutputManager(
             new FloatWaveProvider(limiter),
@@ -267,6 +289,57 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Spektar zvuka koji se upravo čuje (uračunato <see cref="OutputLatency"/>), u <paramref name="bands"/> opsega od
+    /// niskih ka visokim tonovima, svaki 0–1 (<see cref="SpectrumAnalyzer"/>). Glasnoća ne utiče na njega. Kad izlaz ne
+    /// radi (stop, pauza posle utišavanja) vraća <see langword="false"/> i opsege postavi na nulu.
+    /// </summary>
+    public bool ReadSpectrum(Span<float> bands)
+    {
+        if (!IsVisualizationActive)
+        {
+            bands.Clear();
+            return false;
+        }
+
+        lock (_visualizationGate)
+        {
+            var samples = _visualizationSamples.AsSpan(0, SpectrumAnalyzer.FftSize);
+            _visualizationTap.CopyLatest(samples, _visualizationDelayFrames);
+            _spectrumAnalyzer.Analyze(samples, bands);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Talasni oblik zvuka koji se upravo čuje (poslednjih <see cref="WaveformWindow"/>, mono, −1–1), raspoređen na
+    /// <paramref name="samples"/> tačaka, za osciloskop. Kad izlaz ne radi vraća <see langword="false"/> i tačke postavi
+    /// na nulu.
+    /// </summary>
+    public bool ReadWaveform(Span<float> samples)
+    {
+        if (!IsVisualizationActive || samples.IsEmpty)
+        {
+            samples.Clear();
+            return false;
+        }
+
+        lock (_visualizationGate)
+        {
+            var window = _visualizationSamples.AsSpan(0, _waveformFrames);
+            _visualizationTap.CopyLatest(window, _visualizationDelayFrames);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = Math.Clamp(window[(int)((long)i * window.Length / samples.Length)], -1f, 1f);
+            }
+        }
+
+        return true;
+    }
+
+    private bool IsVisualizationActive => !_isDisposed && _output.State == AudioOutputState.Playing;
 
     /// <summary>Ukupan broj underrun-a svih deck-ova od pokretanja (dijagnostika).</summary>
     public long UnderrunCount

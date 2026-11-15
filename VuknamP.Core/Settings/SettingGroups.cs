@@ -27,6 +27,9 @@ public static class SettingGroups
     /// <summary>Titlovi u prozoru "Video" (zahtev korisnika posle koraka 34); između videa i Windowsa.</summary>
     public static SettingGroup Subtitles { get; } = new("subtitles", "Subtitles", (Step * 5) + (Step * 3 / 4));
 
+    /// <summary>Displej spektra i osciloskopa u glavnom prozoru (zahtev korisnika); između titlova i Windowsa.</summary>
+    public static SettingGroup Visualization { get; } = new("visualization", "Visualization", (Step * 5) + (Step * 7 / 8));
+
     public static SettingGroup Windows { get; } = new("windows", "Windows", Step * 6);
 
     public static SettingGroup Other { get; } = new("other", "Other", Step * 7);

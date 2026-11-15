@@ -55,6 +55,12 @@ public interface ISkin : IDisposable
     /// </summary>
     void DrawTimeGlyph(Graphics graphics, char glyph, Rectangle bounds);
 
+    /// <summary>
+    /// Displej vizuelizacije (spektar ili osciloskop, <c>viscolor.txt</c> u klasičnom skinu); za
+    /// <see langword="null"/> (isključena vizuelizacija) ne crta ništa.
+    /// </summary>
+    void DrawVisualization(Graphics graphics, Rectangle bounds, Visualization.VisualizationFrame? frame);
+
     /// <summary>Širina teksta natpisa u pikselima skina, za pokretni natpis.</summary>
     float MeasureTitle(Graphics graphics, string text);
 

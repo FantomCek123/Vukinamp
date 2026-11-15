@@ -26,6 +26,7 @@ public static class MainWindowRenderer
 
         skin.DrawStatus(graphics, state.Status, MainWindowLayout.StatusIndicator);
         DrawTime(graphics, skin, state.Time);
+        skin.DrawVisualization(graphics, MainWindowLayout.Visualization, state.Visualization);
         DrawTitle(graphics, skin, state.Title, state.TitleOffset);
         skin.DrawTransitionDisplay(
             graphics,

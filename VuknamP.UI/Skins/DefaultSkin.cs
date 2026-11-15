@@ -1,6 +1,9 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using VuknamP.Playback.Player;
+using VuknamP.UI.Visualization;
 
 namespace VuknamP.UI.Skins;
 
@@ -103,6 +106,13 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color TabInactive = Color.FromArgb(0x2C, 0x2E, 0x3A);
     private static readonly Color TabInactiveText = Color.FromArgb(0xA4, 0xAA, 0xBE);
 
+    // Stubići i osciloskop u klasičnim Winamp bojama, na pozadini LCD-a ovog skina.
+    private static readonly VisualizationPalette VisualizationColors = VisualizationPalette.Classic with
+    {
+        Background = Lcd,
+        Dots = LcdGhost,
+    };
+
     private readonly StringFormat _listLeftFormat;
     private readonly StringFormat _listCenterFormat;
     private readonly StringFormat _listRightFormat;
@@ -115,6 +125,8 @@ public sealed class DefaultSkin : ISkin
     private Font _captionFont;
     private Font _labelFont;
     private Font _listFont;
+    private Bitmap? _visualizationBitmap;
+    private int[] _visualizationPixels = [];
 
     /// <param name="fontFamily">Font teksta; nepoznat (nije instaliran) zamenjuje Windows sličnim.</param>
     public DefaultSkin(string fontFamily = DefaultFontFamily)
@@ -354,6 +366,51 @@ public sealed class DefaultSkin : ISkin
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(glyph), glyph, "LCD prikazuje samo cifre, minus, dvotačku i prazno mesto.");
+        }
+    }
+
+    // Sličica se prvo nacrta u bitmapu veličine displeja (piksel po piksel, kao u Winampu), pa se uveća bez zamućenja.
+    public void DrawVisualization(Graphics graphics, Rectangle bounds, VisualizationFrame? frame)
+    {
+        ArgumentNullException.ThrowIfNull(graphics);
+
+        if (frame is null || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return;
+        }
+
+        if (_visualizationBitmap is null || _visualizationBitmap.Size != bounds.Size)
+        {
+            _visualizationBitmap?.Dispose();
+            _visualizationBitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+            _visualizationPixels = new int[bounds.Width * bounds.Height];
+        }
+
+        VisualizationRasterizer.Render(frame, VisualizationColors, _visualizationPixels, bounds.Width, bounds.Height);
+
+        var data = _visualizationBitmap.LockBits(new Rectangle(Point.Empty, bounds.Size), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            for (var y = 0; y < bounds.Height; y++)
+            {
+                Marshal.Copy(_visualizationPixels, y * bounds.Width, data.Scan0 + (y * data.Stride), bounds.Width);
+            }
+        }
+        finally
+        {
+            _visualizationBitmap.UnlockBits(data);
+        }
+
+        var state = graphics.Save();
+        try
+        {
+            graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+            graphics.PixelOffsetMode = PixelOffsetMode.Half;
+            graphics.DrawImage(_visualizationBitmap, bounds);
+        }
+        finally
+        {
+            graphics.Restore(state);
         }
     }
 
@@ -646,6 +703,7 @@ public sealed class DefaultSkin : ISkin
         _labelFont.Dispose();
         _lineFormat.Dispose();
         _centeredFormat.Dispose();
+        _visualizationBitmap?.Dispose();
     }
 
     private static (Font Title, Font Caption, Font Label, Font List) CreateFonts(string family) =>

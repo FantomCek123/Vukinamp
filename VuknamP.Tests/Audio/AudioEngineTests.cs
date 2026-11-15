@@ -586,6 +586,37 @@ public sealed class AudioEngineTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ReadSpectrum_WhenStopped_ReturnsFalseAndZeros()
+    {
+        var bands = Enumerable.Repeat(0.5f, 19).ToArray();
+        var waveform = Enumerable.Repeat(0.5f, 76).ToArray();
+
+        Assert.False(_engine.ReadSpectrum(bands));
+        Assert.False(_engine.ReadWaveform(waveform));
+        Assert.All(bands, level => Assert.Equal(0f, level));
+        Assert.All(waveform, sample => Assert.Equal(0f, sample));
+    }
+
+    // Vizuelizacija vidi zvuk pre glasnoće: i utišan slajderom, sinus od 1 kHz pali svoj opseg.
+    [Fact]
+    public async Task ReadSpectrum_WhilePlayingSine_ShowsItsBandRegardlessOfVolume()
+    {
+        await PrepareAndPlayAsync(Register(() => TestWaveStream.Sine(Rate, 2, LongTrackFrames, 1_000, 0.5)));
+        _engine.Volume = 0f;
+        ReadOutput(Rate / 2);
+
+        var bands = new float[19];
+        var waveform = new float[76];
+
+        Assert.True(_engine.ReadSpectrum(bands));
+        Assert.Equal(SpectrumAnalyzerTests.ExpectedBand(1_000), Array.IndexOf(bands, bands.Max()));
+        Assert.True(bands.Max() > 0.8f);
+        Assert.True(_engine.ReadWaveform(waveform));
+        Assert.InRange(waveform.Max(), 0.3f, 0.5f);
+        Assert.InRange(waveform.Min(), -0.5f, -0.3f);
+    }
+
     private async Task<EngineTrack> PrepareAndPlayAsync(AudioSourceOpener opener)
     {
         var track = await _engine.PrepareAsync(opener);

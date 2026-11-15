@@ -83,6 +83,26 @@ public interface IPlaybackEngine
     /// <exception cref="MediaOpenException">Pesma ne može ponovo da se otvori; stara pozicija svira dalje.</exception>
     Task SeekAsync(TimeSpan position, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Spektar zvuka koji se upravo čuje, za vizuelizaciju: <paramref name="bands"/> opsega od niskih ka visokim
+    /// tonovima, svaki 0–1. Vraća <see langword="false"/> (i nule) kad se ništa ne čuje. Glasnoća ne utiče na njega.
+    /// </summary>
+    bool ReadSpectrum(Span<float> bands)
+    {
+        bands.Clear();
+        return false;
+    }
+
+    /// <summary>
+    /// Talasni oblik zvuka koji se upravo čuje (mono, −1–1, nekoliko desetina milisekundi), za osciloskop. Vraća
+    /// <see langword="false"/> (i nule) kad se ništa ne čuje.
+    /// </summary>
+    bool ReadWaveform(Span<float> samples)
+    {
+        samples.Clear();
+        return false;
+    }
+
     void Pause();
 
     void Resume();

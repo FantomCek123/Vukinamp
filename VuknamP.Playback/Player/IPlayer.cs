@@ -29,6 +29,23 @@ public interface IPlayer
     /// <summary>Svež snimak stanja; čitanje je jeftino i bezbedno sa bilo koje niti.</summary>
     PlayerSnapshot Snapshot { get; }
 
+    /// <summary>
+    /// Spektar zvuka koji se upravo čuje, za vizuelizaciju (vidi <see cref="Core.Engine.IPlaybackEngine.ReadSpectrum"/>).
+    /// Ne ide kroz red komandi: čita odmah, sa bilo koje niti.
+    /// </summary>
+    bool ReadSpectrum(Span<float> bands)
+    {
+        bands.Clear();
+        return false;
+    }
+
+    /// <summary>Talasni oblik zvuka koji se upravo čuje, za osciloskop; čita odmah, sa bilo koje niti.</summary>
+    bool ReadWaveform(Span<float> samples)
+    {
+        samples.Clear();
+        return false;
+    }
+
     /// <summary>Nastavlja pauziranu pesmu; ako ništa ne svira, pušta poslednju pesmu (ili prvu sledeću).</summary>
     void Play();
 
