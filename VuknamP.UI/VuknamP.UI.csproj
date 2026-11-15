@@ -49,6 +49,17 @@
     <ProjectReference Include="..\VuknamP.Sources\VuknamP.Sources.csproj" />
     <ProjectReference Include="..\VuknamP.Infrastructure\VuknamP.Infrastructure.csproj" />
     <ProjectReference Include="..\VuknamP.Video\VuknamP.Video.csproj" />
+    <ProjectReference Include="..\VuknamP.WinampVis\VuknamP.WinampVis.csproj" />
   </ItemGroup>
+
+  <!--
+    Pomoćni program za Winamp vizualizacione dodatke (32-bitni) gradi se u podfolder VisHost izlaza, uvek kao win-x86
+    (i kad se VuknamP gradi ili objavljuje za win-x64). Izdanje ga objavljuje posebno (publish.ps1).
+  -->
+  <Target Name="BuildVisHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="..\VuknamP.VisHost\VuknamP.VisHost.csproj"
+             Targets="Restore;Build"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x86;SelfContained=false;OutDir=$(OutDir)VisHost\;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+  </Target>
 
 </Project>

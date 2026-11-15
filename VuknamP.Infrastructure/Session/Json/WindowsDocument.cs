@@ -32,10 +32,6 @@ internal sealed record WindowsDocument
 
     public SizeDocument? VideoSize { get; init; }
 
-    /// <summary>Prozor "Visualization" (nedostaje u starijem fajlu: zatvoren).</summary>
+    /// <summary>Winamp vizualizacija radi (nedostaje u starijem fajlu: ne radi).</summary>
     public bool? VisualizationVisible { get; init; }
-
-    public PointDocument? Visualization { get; init; }
-
-    public SizeDocument? VisualizationSize { get; init; }
 }

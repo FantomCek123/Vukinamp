@@ -22,7 +22,6 @@ internal static class ShortcutList
         (ShortcutScope.MainWindow, "Main window"),
         (ShortcutScope.PlaylistEditor, "Playlist editor"),
         (ShortcutScope.VideoWindow, "Video window"),
-        (ShortcutScope.VisualizationWindow, "Visualization window"),
     ];
 
     public static ListView Create()

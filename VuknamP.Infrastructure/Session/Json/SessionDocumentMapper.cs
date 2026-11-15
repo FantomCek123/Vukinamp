@@ -140,8 +140,6 @@ internal sealed class SessionDocumentMapper
         Video = FormatPoint(windows.VideoLocation),
         VideoSize = FormatSize(windows.VideoSize),
         VisualizationVisible = windows.VisualizationVisible,
-        Visualization = FormatPoint(windows.VisualizationLocation),
-        VisualizationSize = FormatSize(windows.VisualizationSize),
     };
 
     private static SizeDocument? FormatSize(WindowSize? size) =>
@@ -174,8 +172,6 @@ internal sealed class SessionDocumentMapper
             VideoLocation = ParsePoint(document.Video, "prozor Video", issues),
             VideoSize = ParseSize(document.VideoSize, "prozora Video", issues),
             VisualizationVisible = document.VisualizationVisible ?? false,
-            VisualizationLocation = ParsePoint(document.Visualization, "prozor Visualization", issues),
-            VisualizationSize = ParseSize(document.VisualizationSize, "prozora Visualization", issues),
         };
     }
 

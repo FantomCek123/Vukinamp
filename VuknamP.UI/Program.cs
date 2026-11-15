@@ -292,7 +292,20 @@ internal static partial class Program
                 logging,
                 onlineSubtitles,
                 paths.SubtitlesDirectory);
-            mainForm = new MainForm(player, settings, skin, importer, metadata, startup.Session.Windows, youTube, youTube, fileSearch, logActions, video);
+            mainForm = new MainForm(
+                player,
+                settings,
+                skin,
+                importer,
+                metadata,
+                startup.Session.Windows,
+                youTube,
+                youTube,
+                fileSearch,
+                logActions,
+                video,
+                Path.Combine(paths.RootDirectory, "Visualization"),
+                logging.CreateLogger<VuknamP.UI.WinampVisualization.WinampVisController>());
             using (mainForm)
             {
                 // Windows medijske kontrole: medijski tasteri i slušalice rade i kad prozor nije u fokusu, a naslov se

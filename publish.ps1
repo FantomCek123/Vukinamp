@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     U folderu artifacts\release nastaju:
-      VuknamP-<verzija>-win-x64\            program (VuknamP.exe, TagLibSharp.dll, licence)
+      VuknamP-<verzija>-win-x64\            program (VuknamP.exe, TagLibSharp.dll, VisHost\VuknamP.VisHost.exe, licence)
       VuknamP-<verzija>-win-x64.zip         obično izdanje: podaci u %LOCALAPPDATA%\VuknamP
       VuknamP-<verzija>-win-x64-portable.zip prenosivo izdanje: sa fajlom VuknamP.portable, podaci pored programa (USB)
     Testovi se pokreću pre izdanja, osim uz -SkipTests.
@@ -54,6 +54,13 @@ if (Test-Path $output) {
 Write-Host "Izdanje $name..."
 Invoke-Dotnet publish $project -c $Configuration -r $Runtime -o $output --artifacts-path $build -p:DebugType=none -p:DebugSymbols=false
 
+# Pomoćni program za Winamp vizualizacione dodatke: 32-bitni (dodaci su 32-bitni), self-contained, jedan exe u
+# podfolderu VisHost, pa radi i bez 32-bitnog .NET-a na računaru.
+$visHost = Join-Path $root 'VuknamP.VisHost\VuknamP.VisHost.csproj'
+Invoke-Dotnet publish $visHost -c $Configuration -r win-x86 --self-contained -o (Join-Path $output 'VisHost') --artifacts-path $build `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:SatelliteResourceLanguages=en -p:DebugType=none -p:DebugSymbols=false
+
 # Licenca biblioteke koja ostaje poseban DLL (LGPL-2.1 traži da korisnik može da je zameni).
 $notice = @"
 VuknamP $version
@@ -63,6 +70,9 @@ Programs and libraries included:
   - NAudio (MIT License, (c) Mark Heath and contributors), inside VuknamP.exe
   - TagLibSharp (LGPL-2.1, https://github.com/mono/taglib-sharp), the separate file TagLibSharp.dll.
     You may replace TagLibSharp.dll with a compatible build of the library.
+
+Visualization (Ctrl+Shift+K): VisHost\VuknamP.VisHost.exe runs the Winamp visualization plug-ins (MilkDrop 2, AVS,
+G-Force...) of the Winamp installed on this computer. The plug-ins are not included; Winamp must be installed.
 
 Downloaded only when needed, into the "tools" folder of the data folder:
   - yt-dlp (Unlicense), Deno (MIT License)

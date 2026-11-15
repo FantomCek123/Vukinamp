@@ -35,7 +35,7 @@ Napomene:
 | Prozor tranzicije (Transition properties) | Ctrl+T | |
 | Spisak prečica (Keyboard shortcuts) | F1 | |
 | Prozor "Video" (prikaži / sakrij) | Alt+V | |
-| Prozor "Visualization" (plamen od talasa, prikaži / sakrij) | Ctrl+Shift+K | |
+| Winamp vizualizacija, pokreni / ugasi (Start/Stop plug-in) | Ctrl+Shift+K | |
 | Kašnjenje zvuka + | Ctrl+Plus | |
 | Kašnjenje zvuka − | Ctrl+Minus | |
 | Kašnjenje zvuka na nulu | Ctrl+0 | |
@@ -73,14 +73,6 @@ Napomene:
 | Odnos stranica (Auto, 16:9, 4:3, Stretch) | A | |
 | Snimak slike (Take snapshot) | Shift+S | |
 | Uvek na vrhu, svi prozori (Always on top) | Ctrl+A | |
-
-## Prozor "Visualization"
-
-U njemu rade i sve prečice glavnog prozora.
-
-| Radnja | Trenutna prečica | Nova prečica |
-|---|---|---|
-| Izađi sa celog ekrana | Esc | |
 
 ## Prozor "Search" (pretraga fajlova)
 

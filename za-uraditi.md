@@ -54,7 +54,7 @@ Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše 
 ## Vizuelizacija
 - Dodatni Winamp stilovi spektra ("Fire", "Line": boja po visini celog stubića) i osciloskopa ("Dots", "Solid"), ako zatrebaju.
 - Paleta iz `viscolor.txt` kad dođu klasični skinovi (`VisualizationPalette` već prati taj raspored).
-- Prozor "Visualization": skrivanje kursora na celom ekranu; po želji novi oblici (plazma, 3D oblici) koji bi se dodali u skup od 100.
+- Winamp vizualizacije: bez instaliranog Winampa nema ničega; po želji ugraditi projectM (otvoreni MilkDrop, LGPL) kao zamenu kad Winampa nema. Dodaci koji traže još Winamp servisa (npr. gen_ff skinovan okvir) mogu da zatraže dopunu oponašanja (vishost.log).
 
 ## Van opsega (samo ako korisnik zatraži)
 - Ekvilajzer, editovanje tagova, Last.fm.

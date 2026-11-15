@@ -27,7 +27,9 @@ using VuknamP.UI.TransitionWindow;
 using VuknamP.UI.Tray;
 using VuknamP.UI.VideoWindow;
 using VuknamP.UI.Visualization;
+using VuknamP.UI.WinampVisualization;
 using VuknamP.UI.Windows;
+using VuknamP.WinampVis;
 
 namespace VuknamP.UI;
 
@@ -91,6 +93,9 @@ internal sealed class MainForm : Form
     private static readonly CompositeFormat BalanceLeftFormat = CompositeFormat.Parse("Balance: {0}% left");
     private static readonly CompositeFormat BalanceRightFormat = CompositeFormat.Parse("Balance: {0}% right");
     private static readonly CompositeFormat SeekFormat = CompositeFormat.Parse("Seek to: {0} / {1} ({2}%)");
+    private const string WinampNotFoundText = "Visualization: Winamp is not installed (its plug-ins are used)";
+    private const string NoWinampPluginsText = "Visualization: no Winamp visualization plug-ins found";
+    private const string VisHostFailedText = "Visualization: the plug-in host could not be started";
     private const string PlayText = "Play";
     private const string PauseText = "Pause";
     private const string SleepTimerEndedText = "Sleep timer ended";
@@ -113,8 +118,11 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _playlistItem;
     private readonly ToolStripMenuItem _queueItem;
     private readonly ToolStripMenuItem _visualizationMenu;
-    private readonly VisualizationForm _visualizationForm;
+    private readonly WinampVisController _winampVis;
     private ToolStripMenuItem? _visualizationWindowItem;
+    private ToolStripMenuItem? _visualizationPluginMenu;
+    private ToolStripMenuItem? _visualizationConfigureItem;
+    private bool _restartWinampVis;
     private readonly VisualizationView _visualization;
     private readonly ToolStripMenuItem _alwaysOnTopItem;
     private readonly ToolStripMenuItem _muteItem;
@@ -179,6 +187,8 @@ internal sealed class MainForm : Form
     /// <param name="search">Pretraga fajlova za prozor "Search" (Everything ili sopstveni indeks).</param>
     /// <param name="logActions">"Save log…" i "Open log folder" (meni i Preferences); bez njih stavki nema.</param>
     /// <param name="video">Slika iz video fajlova (prozor "Video"); bez nje prozora i stavke nema.</param>
+    /// <param name="visualizationDirectory">Folder za podešavanja Winamp vizualizacionih dodataka.</param>
+    /// <param name="visualizationLogger">Dnevnik Winamp vizualizacija.</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
@@ -190,7 +200,9 @@ internal sealed class MainForm : Form
         IMediaPrefetcher prefetcher,
         IFileSearchProvider search,
         LogActions? logActions = null,
-        VideoServices? video = null)
+        VideoServices? video = null,
+        string? visualizationDirectory = null,
+        Microsoft.Extensions.Logging.ILogger<WinampVisController>? visualizationLogger = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -244,11 +256,15 @@ internal sealed class MainForm : Form
             _adder.EnqueuePaths,
             LoadSubtitlesFromSearch));
 
-        // Prozor "Visualization" (Ctrl+Shift+K): plamen od talasa zvuka; prečice iz njega idu ovamo.
-        _visualizationForm = new VisualizationForm(player, settings, action => ExecuteShortcut(action));
-        _visualizationForm.VisibleChanged += (_, _) => UpdateWindowLayout();
-        _visualizationForm.LocationChanged += (_, _) => UpdateWindowLayout();
-        _visualizationForm.SizeChanged += (_, _) => UpdateWindowLayout();
+        // Winamp vizualizacije (Ctrl+Shift+K): dodatak iz instaliranog Winampa u pomoćnom programu; njegove komande
+        // plejera (npr. MilkDrop tasteri) izvršava plejer.
+        _winampVis = new WinampVisController(
+            player,
+            settings,
+            visualizationDirectory ?? Path.Combine(Path.GetTempPath(), "VuknamP", "Visualization"),
+            ExecuteWinampCommand,
+            visualizationLogger);
+        _winampVis.RunningChanged += (_, _) => OnWinampVisRunningChanged();
         ApplyAlwaysOnTop();
 
         // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
@@ -550,7 +566,7 @@ internal sealed class MainForm : Form
             _searchForm.Dispose();
             _video?.Dispose();
             _videoForm?.Dispose();
-            _visualizationForm.Dispose();
+            _winampVis.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }
@@ -629,7 +645,7 @@ internal sealed class MainForm : Form
 
         if (_windowLayout.VisualizationVisible)
         {
-            _visualizationForm.Open(this);
+            _winampVis.Start();
         }
 
         _isLayoutTracked = true;
@@ -997,12 +1013,6 @@ internal sealed class MainForm : Form
         {
             _videoForm.RestoreLocation(WindowRestore.Fit(ToPoint(video), _videoForm.Size));
         }
-
-        if (windows.VisualizationLocation is { } visualization)
-        {
-            var visualizationSize = windows.VisualizationSize is { } saved ? new Size(saved.Width, saved.Height) : _visualizationForm.Size;
-            _visualizationForm.RestoreLayout(WindowRestore.Fit(ToPoint(visualization), visualizationSize), visualizationSize);
-        }
     }
 
     // Novi raspored za sesiju iz stanja prozora. Minimizovanje i zatvaranje glavnog prozora sakrivaju i ostale (i
@@ -1019,14 +1029,9 @@ internal sealed class MainForm : Form
         var playlistLocation = _playlistForm.SavedLocation;
         var search = _searchForm.SavedBounds;
         var video = _videoForm?.SavedBounds;
-        var visualization = _visualizationForm.SavedBounds;
         _windowLayout = layout with
         {
-            VisualizationVisible = _visualizationForm.Visible,
-            VisualizationLocation = visualization is { } visualizationBounds ? ToWindowPoint(visualizationBounds.Location) : layout.VisualizationLocation,
-            VisualizationSize = visualization is { } visualizationArea && WindowSize.IsValid(visualizationArea.Width, visualizationArea.Height)
-                ? new WindowSize(visualizationArea.Width, visualizationArea.Height)
-                : layout.VisualizationSize,
+            VisualizationVisible = _winampVis.IsRunning,
             VideoVisible = _videoForm?.Visible ?? layout.VideoVisible,
             VideoClosed = _video?.IsClosedByUser ?? layout.VideoClosed,
             VideoLocation = video is { } videoBounds ? ToWindowPoint(videoBounds.Location) : layout.VideoLocation,
@@ -1074,9 +1079,14 @@ internal sealed class MainForm : Form
     private ToolStripMenuItem CreateVisualizationMenu()
     {
         var menu = new ToolStripMenuItem("Visualization");
-        _visualizationWindowItem = new ToolStripMenuItem(WithKey("Start/Stop visualization window", ShortcutAction.ToggleVisualizationWindow));
+
+        // Winamp dodaci (kao u Winampu: Start/Stop plug-in, Select plug-in, Configure plug-in).
+        _visualizationWindowItem = new ToolStripMenuItem(WithKey("Start/Stop plug-in", ShortcutAction.ToggleVisualizationWindow));
         _visualizationWindowItem.Click += (_, _) => ToggleVisualizationWindow();
-        menu.DropDownItems.AddRange([_visualizationWindowItem, new ToolStripSeparator()]);
+        _visualizationPluginMenu = new ToolStripMenuItem("Select plug-in");
+        _visualizationConfigureItem = new ToolStripMenuItem("Configure plug-in…");
+        _visualizationConfigureItem.Click += (_, _) => ReportWinampVis(_winampVis.Configure());
+        menu.DropDownItems.AddRange([_visualizationWindowItem, _visualizationPluginMenu, _visualizationConfigureItem, new ToolStripSeparator()]);
 
         // Mali displej u glavnom prozoru.
         foreach (var choice in VisualizationModeSetting.Instance.Choices)
@@ -1096,20 +1106,111 @@ internal sealed class MainForm : Form
     private void CycleVisualization() =>
         _settings.Set(VisualizationModeSetting.Instance, VisualizationSettings.Next(_settings.GetValue(VisualizationModeSetting.Instance)));
 
-    // Queue je deo prozora plejliste: uključivanje otvara i plejlistu ako je skrivena, da bi se queue odmah video.
     private void ToggleVisualizationWindow()
     {
-        if (_visualizationForm.Visible)
+        if (_winampVis.IsRunning)
         {
-            _visualizationForm.ExitFullscreen();
-            _visualizationForm.Hide();
+            _winampVis.Stop();
         }
         else
         {
-            _visualizationForm.Open(this);
+            ReportWinampVis(_winampVis.Start());
         }
     }
 
+    // Spisak dodataka iz instaliranog Winampa; izbor se pamti, a dodatak koji radi se zamenjuje novim.
+    private void UpdateVisualizationPluginMenu()
+    {
+        if (_visualizationPluginMenu is null)
+        {
+            return;
+        }
+
+        _visualizationPluginMenu.DropDownItems.Clear();
+        var plugins = _winampVis.Plugins;
+        var selected = _winampVis.SelectedPlugin;
+        foreach (var plugin in plugins)
+        {
+            var item = new ToolStripMenuItem(plugin.Name) { Checked = plugin == selected };
+            item.Click += (_, _) => SelectVisualizationPlugin(plugin.FileName);
+            _visualizationPluginMenu.DropDownItems.Add(item);
+        }
+
+        if (plugins.Count == 0)
+        {
+            _visualizationPluginMenu.DropDownItems.Add(new ToolStripMenuItem(
+                _winampVis.WinampDirectory is null ? WinampNotFoundText : NoWinampPluginsText) { Enabled = false });
+        }
+
+        _visualizationConfigureItem!.Enabled = plugins.Count > 0;
+    }
+
+    private void SelectVisualizationPlugin(string fileName)
+    {
+        var wasRunning = _winampVis.IsRunning;
+        _settings.Set(VisualizationPluginSetting.Instance, fileName);
+        if (wasRunning)
+        {
+            _winampVis.Stop();
+            _restartWinampVis = true;
+        }
+        else
+        {
+            ReportWinampVis(_winampVis.Start());
+        }
+    }
+
+    private void OnWinampVisRunningChanged()
+    {
+        if (!_winampVis.IsRunning && _restartWinampVis)
+        {
+            _restartWinampVis = false;
+            ReportWinampVis(_winampVis.Start());
+        }
+
+        UpdateWindowLayout();
+    }
+
+    private void ReportWinampVis(WinampVisStartResult result)
+    {
+        var message = result switch
+        {
+            WinampVisStartResult.WinampNotFound => WinampNotFoundText,
+            WinampVisStartResult.NoPlugins => NoWinampPluginsText,
+            WinampVisStartResult.HostFailed => VisHostFailedText,
+            _ => null,
+        };
+
+        if (message is not null)
+        {
+            ShowNotice(message);
+        }
+    }
+
+    // Komande plejera koje Winamp dodatak šalje Winampu (npr. MilkDrop tasteri z, x, c, v, b).
+    private void ExecuteWinampCommand(int command)
+    {
+        switch (command)
+        {
+            case WinampCommands.Previous:
+                _player.Previous();
+                break;
+            case WinampCommands.Play:
+                _player.Play();
+                break;
+            case WinampCommands.Pause:
+                PlayerShortcuts.TogglePause(_player);
+                break;
+            case WinampCommands.Stop:
+                _player.Stop();
+                break;
+            case WinampCommands.Next:
+                _player.Next();
+                break;
+        }
+    }
+
+    // Queue je deo prozora plejliste: uključivanje otvara i plejlistu ako je skrivena, da bi se queue odmah video.
     private void ToggleQueue()
     {
         var show = !_settings.GetValue(ShowQueueSetting.Instance);
@@ -1154,7 +1255,8 @@ internal sealed class MainForm : Form
         _doubleSizeItem.Checked = _isDoubleSize;
         _playlistItem.Checked = _playlistForm.Visible;
         _queueItem.Checked = _settings.GetValue(ShowQueueSetting.Instance);
-        _visualizationWindowItem!.Checked = _visualizationForm.Visible;
+        _visualizationWindowItem!.Checked = _winampVis.IsRunning;
+        UpdateVisualizationPluginMenu();
         var visualizationMode = _settings.GetValue(VisualizationModeSetting.Instance);
         foreach (var item in _visualizationMenu.DropDownItems.OfType<ToolStripMenuItem>())
         {
@@ -1323,7 +1425,6 @@ internal sealed class MainForm : Form
         _searchForm.TopMost = isOnTop;
         _preferencesForm.TopMost = isOnTop;
         _transitionForm.TopMost = isOnTop;
-        _visualizationForm.TopMost = isOnTop;
     }
 
     // Minimizovanje sakriva i prozore u vlasništvu glavnog, a vraćanje ih vraća, pa se prozor u tray skriva minimizovan.
