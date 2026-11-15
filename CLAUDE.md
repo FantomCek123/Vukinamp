@@ -1,26 +1,27 @@
 # VuknamP
 
-Pre svakog rada pročitaj `VuknamP-context.md`. To je glavni dokument projekta: zahtevi, arhitektura, konvencije i redosled implementacije (odeljak 10).
+Pre svakog rada pročitaj `VuknamP-context.md`. To je glavni dokument projekta: zahtevi i funkcije, arhitektura, konvencije i stanje projekta (odeljak 9: šta je sve urađeno).
+
+## Fajlovi konteksta
+- `VuknamP-context.md`: šta program radi i kako je napravljen. Čita se uvek.
+- `istorija-implementacije.md`: detalji svakog urađenog koraka (klase, odluke, merenja, testovi). Čitaj samo deo koji se tiče onoga na čemu radiš.
+- `za-uraditi.md`: jedino mesto za buduće zadatke i otvorena pitanja. Nov zahtev koji se ne radi odmah upiši ovde; urađeno izbriši odavde.
+- `precice-tastature.md`: spisak prečica koji korisnik menja; ažuriraj ga kad se prečice promene.
 
 ## Način rada
-- Radi deo po deo, po koracima iz odeljka 10. Posle svakog koraka napiši šta je napravljeno i stani.
-- Posle svake izmene pokreni `dotnet build VuknamP.slnx` i `dotnet test VuknamP.slnx`. Korak nije gotov dok build i testovi ne prođu.
-- Kad build i testovi prođu, **sam napravi Git commit** za taj korak, bez pitanja:
+- Svih 34 koraka prvobitnog plana je urađeno. Sada se radi po zahtevima korisnika i po `za-uraditi.md`.
+- Posle svake izmene pokreni `dotnet build VuknamP.slnx` i `dotnet test VuknamP.slnx`. Posao nije gotov dok build i testovi ne prođu.
+- Kad build i testovi prođu, **sam napravi Git commit**, bez pitanja:
   - `git add -A`, pa `git commit`;
-  - poruka na srpskom, u obliku `Korak N: kratak opis` (npr. `Korak 4: kriva tranzicije i naglost prelaza`);
-  - u commit uđu i izmene `VuknamP-context.md` i `CLAUDE.md`, ako ih ima;
+  - poruka na srpskom, kratak opis onoga što je urađeno (npr. `Show queue i u glavnom meniju`);
+  - u commit uđu i izmene fajlova konteksta, ako ih ima;
   - ako build ili testovi ne prolaze, ne pravi commit;
   - ne radi `git push`, `git reset --hard`, `git rebase` ni brisanje grana bez izričitog zahteva.
-- **Ne predlaži plan i ne traži potvrdu.** Samo radi korak do kraja. Pitaj korisnika samo ako je nešto zaista nejasno ili dve opcije vode ka bitno različitim rezultatima i ne možeš razumno da odlučiš sam. Sve odluke koje si doneo napiši u izveštaju na kraju koraka.
-- Na početku svakog koraka pokreni `git status`. Ako postoje nesačuvane izmene, to je verovatno nedovršen prethodni rad (npr. istekao limit): pogledaj `git diff`, nastavi tu gde je stalo i ne počinji ispočetka niti brisati urađeno.
+- **Ne predlaži plan i ne traži potvrdu.** Samo uradi posao do kraja. Pitaj korisnika samo ako je nešto zaista nejasno ili dve opcije vode ka bitno različitim rezultatima i ne možeš razumno da odlučiš sam.
+- Na početku rada pokreni `git status`. Ako postoje nesačuvane izmene, to je verovatno nedovršen prethodni rad (npr. istekao limit): pogledaj `git diff`, nastavi tu gde je stalo i ne počinji ispočetka niti brisati urađeno.
+- Posle svake izmene ažuriraj kontekst: kratko u odeljku 9 `VuknamP-context.md` (i u odeljku 2 ako se menja ponašanje), detalje u `istorija-implementacije.md`. Ako se neka odluka promeni, ispravi je tamo gde je zapisana.
+- Ne piši uputstva za ručnu proveru.
 - Odgovaraj na srpskom.
-- Ako se neka odluka promeni, ažuriraj `VuknamP-context.md`.
 
-## Kraj svakog koraka (obavezno)
-Svaki izveštaj o završenom koraku mora da se završi ovim blokom, tačno u ovom obliku:
-
-**Sledeći korak:** broj i naziv koraka iz odeljka 10 (jedna rečenica o čemu je).
-**Mod:** auto mode (uvek; plan mode se ne koristi).
-**Nivo razmišljanja:** high (podešen kao podrazumevan u `.claude/settings.local.json`).
-**Model:** Opus 5.5 (podrazumevan u `.claude/settings.local.json`).
-**Komanda za korisnika:** `/clear`, pa `Uradi korak N`. Commit je već napravljen, korisnik ne treba da ga pravi.
+## Izveštaj na kraju
+Kratko: šta si uradio (i odluke koje si doneo sam), i šta bi po tebi trebalo da bude sledeće.
