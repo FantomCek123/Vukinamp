@@ -8,7 +8,7 @@ public sealed class FeedbackVisualizerTests
     private const int Width = 64;
     private const int Height = 36;
     private static readonly TimeSpan Frame = TimeSpan.FromSeconds(1.0 / 30);
-    private static readonly VisualizerPreset Smoke = VisualizerPresets.Get(VisualizerKind.SmokeAndLightning);
+    private static readonly VisualizerPreset Smoke = VisualizerPresets.All[0];
 
     [Fact]
     public void New_IsBlack()
@@ -73,9 +73,10 @@ public sealed class FeedbackVisualizerTests
     // Svaki vizualizator nešto nacrta od zvuka i ostaje u opsegu 0–1.
     [Theory]
     [MemberData(nameof(AllKinds))]
-    public void EveryPreset_DrawsSoundWithinRange(VisualizerKind kind)
+    public void EveryPreset_DrawsSoundWithinRange(int index)
     {
-        var visualizer = new FeedbackVisualizer(VisualizerPresets.Get(kind), Width, Height);
+        var kind = VisualizerPresets.All[index].Name;
+        var visualizer = new FeedbackVisualizer(VisualizerPresets.All[index], Width, Height);
         var wave = Enumerable.Range(0, Width).Select(i => MathF.Sin(i / 3f) * 0.5f).ToArray();
         var spectrum = Enumerable.Repeat(0.6f, 48).ToArray();
 
@@ -97,7 +98,7 @@ public sealed class FeedbackVisualizerTests
     {
         var visualizer = new FeedbackVisualizer(Smoke, Width, Height);
         visualizer.Step(new float[Width], [], bass: 0, Frame);
-        var copy = new FeedbackVisualizer(VisualizerPresets.Get(VisualizerKind.Aurora), Width, Height);
+        var copy = new FeedbackVisualizer(VisualizerPresets.All[4], Width, Height);
         copy.CopyFrom(visualizer);
         Assert.Equal(visualizer.Intensity.ToArray(), copy.Intensity.ToArray());
 
@@ -139,12 +140,12 @@ public sealed class FeedbackVisualizerTests
         Assert.NotEqual(before, palette.Get(0.5f));
     }
 
-    public static TheoryData<VisualizerKind> AllKinds()
+    public static TheoryData<int> AllKinds()
     {
-        var data = new TheoryData<VisualizerKind>();
-        foreach (var kind in Enum.GetValues<VisualizerKind>())
+        var data = new TheoryData<int>();
+        for (var i = 0; i < VisualizerPresets.Count; i++)
         {
-            data.Add(kind);
+            data.Add(i);
         }
 
         return data;

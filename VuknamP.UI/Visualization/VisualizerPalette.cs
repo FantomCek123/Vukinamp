@@ -17,10 +17,18 @@ public sealed class VisualizerPalette
 
     private readonly int[] _table = new int[Steps];
     private readonly bool _isRainbow;
+    private readonly double _turnsPerSecond;
+    private readonly double _spread;
 
-    private VisualizerPalette((float Intensity, Color Color)[] stops, bool isRainbow)
+    private VisualizerPalette(
+        (float Intensity, Color Color)[] stops,
+        bool isRainbow,
+        double turnsPerSecond = RainbowTurnsPerSecond,
+        double spread = RainbowSpread)
     {
         _isRainbow = isRainbow;
+        _turnsPerSecond = turnsPerSecond;
+        _spread = spread;
         if (!isRainbow)
         {
             FillGradient(stops);
@@ -82,6 +90,79 @@ public sealed class VisualizerPalette
     /// <summary>Duga koja se polako okreće; slabiji trag je tamniji i druge boje od svežeg.</summary>
     public static VisualizerPalette Rainbow() => new([], isRainbow: true);
 
+    /// <summary>Duga koja se okreće brže i ima uži raspon boja u jednom trenutku.</summary>
+    public static VisualizerPalette RainbowFast() => new([], isRainbow: true, turnsPerSecond: 0.15, spread: 0.4);
+
+    /// <summary>Smeđe, zlatno i belo.</summary>
+    public static VisualizerPalette Gold() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.18f, Color.FromArgb(45, 25, 0)),
+        (0.45f, Color.FromArgb(160, 105, 10)),
+        (0.70f, Color.FromArgb(240, 195, 60)),
+        (0.88f, Color.FromArgb(255, 240, 170)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
+    /// <summary>Tamnozeleno, otrovnozeleno, žuto i belo.</summary>
+    public static VisualizerPalette Toxic() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.18f, Color.FromArgb(0, 40, 5)),
+        (0.45f, Color.FromArgb(40, 170, 0)),
+        (0.70f, Color.FromArgb(170, 255, 30)),
+        (0.88f, Color.FromArgb(240, 255, 150)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
+    /// <summary>Tamna voda, tirkizno, akva i belo.</summary>
+    public static VisualizerPalette Ocean() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.18f, Color.FromArgb(0, 30, 45)),
+        (0.45f, Color.FromArgb(0, 120, 140)),
+        (0.70f, Color.FromArgb(40, 220, 210)),
+        (0.88f, Color.FromArgb(190, 255, 245)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
+    /// <summary>Ljubičasto, ciklama, narandžasto i žuto (zalazak sunca).</summary>
+    public static VisualizerPalette Sunset() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.15f, Color.FromArgb(40, 0, 50)),
+        (0.38f, Color.FromArgb(150, 20, 120)),
+        (0.60f, Color.FromArgb(255, 80, 70)),
+        (0.80f, Color.FromArgb(255, 170, 40)),
+        (1.00f, Color.FromArgb(255, 245, 190)));
+
+    /// <summary>Tamnocrveno, crveno, ružičasto i belo.</summary>
+    public static VisualizerPalette Crimson() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.20f, Color.FromArgb(55, 0, 8)),
+        (0.48f, Color.FromArgb(190, 10, 40)),
+        (0.72f, Color.FromArgb(255, 80, 110)),
+        (0.88f, Color.FromArgb(255, 190, 205)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
+    /// <summary>Sivo i srebrno.</summary>
+    public static VisualizerPalette Silver() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.30f, Color.FromArgb(40, 44, 52)),
+        (0.65f, Color.FromArgb(150, 158, 172)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
+    /// <summary>Teget, ljubičasto, cijan i belo (struja).</summary>
+    public static VisualizerPalette Electric() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.15f, Color.FromArgb(10, 0, 50)),
+        (0.40f, Color.FromArgb(90, 20, 200)),
+        (0.62f, Color.FromArgb(40, 160, 255)),
+        (0.82f, Color.FromArgb(150, 255, 255)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
+    /// <summary>Ružičasto, svetloplavo i belo (bombone).</summary>
+    public static VisualizerPalette Candy() => Gradient(
+        (0.00f, Color.FromArgb(0, 0, 0)),
+        (0.20f, Color.FromArgb(60, 10, 50)),
+        (0.45f, Color.FromArgb(230, 90, 180)),
+        (0.70f, Color.FromArgb(120, 200, 255)),
+        (0.88f, Color.FromArgb(220, 240, 255)),
+        (1.00f, Color.FromArgb(255, 255, 255)));
+
     /// <summary>Boja (ARGB) za jačinu 0–1; van opsega se odseca.</summary>
     public int Get(float intensity)
     {
@@ -97,11 +178,11 @@ public sealed class VisualizerPalette
             return;
         }
 
-        var phase = seconds * RainbowTurnsPerSecond;
+        var phase = seconds * _turnsPerSecond;
         for (var i = 0; i < Steps; i++)
         {
             var intensity = (double)i / (Steps - 1);
-            var hue = phase + (intensity * RainbowSpread);
+            var hue = phase + (intensity * _spread);
             var value = Math.Min(1, intensity * 1.6);
             var saturation = intensity > 0.9 ? 1 - ((intensity - 0.9) * 8) : 1;
             _table[i] = FromHsv(hue - Math.Floor(hue), Math.Clamp(saturation, 0, 1), value);

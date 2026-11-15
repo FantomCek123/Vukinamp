@@ -73,11 +73,9 @@ public static class ShortcutCatalog
         new(Keys.None, "Minimize button", "Minimize", "The button left of × minimizes the Video window to its own taskbar button; the sound keeps playing. Alt+V or the taskbar button brings it back.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.None, "Close", "Turn the Video window off", "Closing turns the Video window off: tracks with video play as sound only until you turn it on again (Alt+V or \"Video window\" in the main menu).", ShortcutScope.VideoWindow, ShortcutAction.None),
 
-        new(Keys.Space, "Space", "Next visualizer", "Blends into the next visualizer.", ShortcutScope.VisualizationWindow, ShortcutAction.NextVisualizer),
-        new(Keys.Back, "Backspace", "Previous visualizer", "Blends into the previous visualizer.", ShortcutScope.VisualizationWindow, ShortcutAction.PreviousVisualizer),
         new(Keys.Escape, "Esc", "Leave full screen", "Goes back from full screen to the window.", ShortcutScope.VisualizationWindow, ShortcutAction.ExitFullscreen),
         new(Keys.None, "Double-click", "Full screen", "Double-click the picture to go to full screen and back (also Alt+Enter).", ShortcutScope.VisualizationWindow, ShortcutAction.None),
-        new(Keys.None, "Right-click", "Menu", "Choose a visualizer, how often it changes by itself, full screen, close.", ShortcutScope.VisualizationWindow, ShortcutAction.None),
+        new(Keys.None, "Right-click", "Menu", "Full screen and close. The visualizers change by themselves every 10–15 seconds.", ShortcutScope.VisualizationWindow, ShortcutAction.None),
         new(Keys.None, "Other keys", "Player", "Play, pause, next track, volume and the other main window keys work here too.", ShortcutScope.VisualizationWindow, ShortcutAction.None),
     ];
 

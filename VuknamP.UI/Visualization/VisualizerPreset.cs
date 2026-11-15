@@ -1,20 +1,20 @@
 namespace VuknamP.UI.Visualization;
 
 /// <summary>
-/// Jedan vizualizator: šta se crta (<see cref="Shape"/>), kako stara slika teče (širenje, okretanje, vrtlozi,
-/// podizanje) i kojim bojama. Brzine su po sličici od 1/30 s; bas (0–1) ih pojačava.
+/// Jedan vizualizator: šta se crta (<see cref="Shape"/>, <see cref="Symmetry"/>), kako stara slika teče (širenje,
+/// okretanje, podizanje, bočno pomeranje, vrtlozi) i kojim bojama. Brzine su po sličici od 1/30 s; bas (0–1) ih pojačava.
 /// </summary>
 public sealed record VisualizerPreset
 {
-    public required VisualizerKind Kind { get; init; }
-
-    /// <summary>Ime koje se vidi u meniju i na slici pri promeni.</summary>
+    /// <summary>Opisno ime (za dnevnik i testove; korisnik ne bira vizualizatore).</summary>
     public required string Name { get; init; }
 
     public required WaveShape Shape { get; init; }
 
     /// <summary>Pravi paletu (duga ima svoje stanje, pa svaki vizualizator dobija svoju).</summary>
     public required Func<VisualizerPalette> CreatePalette { get; init; }
+
+    public VisualizerSymmetry Symmetry { get; init; }
 
     /// <summary>Koliko slike ostane posle sličice (ostatak tamni).</summary>
     public float Decay { get; init; } = 0.94f;
@@ -36,10 +36,13 @@ public sealed record VisualizerPreset
     /// <summary>Okretanje oko sredine, u radijanima.</summary>
     public float Rotation { get; init; }
 
-    /// <summary>Podizanje slike, kao deo visine (plamen, polarna svetlost).</summary>
+    /// <summary>Podizanje slike, kao deo visine (plamen); negativno spušta (kiša).</summary>
     public float Rise { get; init; }
 
     public float BassRise { get; init; }
+
+    /// <summary>Pomeranje udesno, kao deo širine; negativno ulevo.</summary>
+    public float Drift { get; init; }
 
     /// <summary>Vrtlozi, u pikselima unutrašnje slike.</summary>
     public float Turbulence { get; init; } = 0.5f;

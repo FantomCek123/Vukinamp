@@ -75,19 +75,15 @@ public sealed class VisualizationFormTests
         });
     }
 
+    // Korisnik ne bira vizualizatore: u prozoru nema prečica za to, a ostali tasteri rade kao u glavnom prozoru.
     [Fact]
-    public void Shortcuts_SpaceAndBackspace_OnlyInVisualizationWindow()
+    public void Window_HasNoVisualizerChoice_AndPlayerKeysWork()
     {
-        Assert.Equal(ShortcutAction.NextVisualizer, ShortcutCatalog.Find(Forms.Keys.Space, ShortcutScope.VisualizationWindow));
-        Assert.Equal(ShortcutAction.PreviousVisualizer, ShortcutCatalog.Find(Forms.Keys.Back, ShortcutScope.VisualizationWindow));
-        Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Space, ShortcutScope.MainWindow));
+        Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Space, ShortcutScope.VisualizationWindow));
+        Assert.Equal(ShortcutAction.None, ShortcutCatalog.Find(Forms.Keys.Back, ShortcutScope.VisualizationWindow));
+        Assert.Equal(ShortcutAction.ExitFullscreen, ShortcutCatalog.Find(Forms.Keys.Escape, ShortcutScope.VisualizationWindow));
         Assert.Equal(ShortcutAction.Play, ShortcutCatalog.Find(Forms.Keys.X, ShortcutScope.VisualizationWindow));
-    }
 
-    // Ručna promena pamti izbor; izbor sa strane podešavanja (ili iz glavnog menija) menja vizualizator u prozoru.
-    [Fact]
-    public void ChoosingVisualizer_IsRememberedAndFollowsSettings()
-    {
         RunOnSta(() =>
         {
             var settings = CreateSettings();
@@ -98,22 +94,10 @@ public sealed class VisualizationFormTests
             };
             form.Show();
             form.RenderFrame();
-            Assert.Equal(VisualizerKind.SmokeAndLightning, form.CurrentVisualizer);
-            Assert.Equal("Smoke and lightning", form.Caption);
 
-            form.NextVisualizer();
-            Assert.Equal(VisualizerPresets.All[1].Kind, form.CurrentVisualizer);
-            Assert.Equal(VisualizerPresets.All[1].Kind, settings.GetValue(VisualizerSetting.Instance));
-
-            form.PreviousVisualizer();
-            Assert.Equal(VisualizerKind.SmokeAndLightning, settings.GetValue(VisualizerSetting.Instance));
-
-            settings.Set(VisualizerSetting.Instance, VisualizerKind.BurningBars);
-            Forms.Application.DoEvents();
-            Assert.Equal(VisualizerKind.BurningBars, form.CurrentVisualizer);
-
-            form.SelectVisualizer(VisualizerKind.Aurora);
-            Assert.Equal(VisualizerKind.Aurora, form.CurrentVisualizer);
+            Assert.NotNull(form.CurrentVisualizer);
+            Assert.Contains(form.CurrentVisualizer, VisualizerPresets.All);
+            Assert.Equal(2, form.ContextMenuStrip!.Items.Count);
             settings.DisposeAsync().AsTask().GetAwaiter().GetResult();
         });
     }

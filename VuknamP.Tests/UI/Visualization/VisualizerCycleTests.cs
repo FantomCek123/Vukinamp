@@ -1,4 +1,3 @@
-using VuknamP.UI.Settings;
 using VuknamP.UI.Visualization;
 
 namespace VuknamP.Tests.UI.Visualization;
@@ -9,95 +8,84 @@ public sealed class VisualizerCycleTests
     private const int Height = 18;
     private static readonly TimeSpan Frame = TimeSpan.FromSeconds(1.0 / 30);
 
+    // Zahtev korisnika: oko 100 vizualizatora, svaki drugačiji.
     [Fact]
-    public void Start_ShowsChosenVisualizerWithItsName()
+    public void Presets_AreHundredDistinct()
     {
-        var cycle = Create(start: 2);
+        var all = VisualizerPresets.All;
 
-        Assert.Equal(VisualizerPresets.All[2], cycle.Current);
-        Assert.Equal(VisualizerPresets.All[2].Name, cycle.Caption);
-        Assert.False(cycle.IsChanging);
+        Assert.Equal(100, all.Count);
+        Assert.Equal(VisualizerPresets.Count, all.Count);
+        Assert.Equal(all.Count, all.Select(preset => preset.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(all.Count, all.Select(Signature).Distinct().Count());
+        Assert.All(Enum.GetValues<WaveShape>(), shape => Assert.Contains(all, preset => preset.Shape == shape));
+        Assert.All(Enum.GetValues<VisualizerSymmetry>(), symmetry => Assert.Contains(all, preset => preset.Symmetry == symmetry));
+        Assert.Equal("Smoke and lightning", all[0].Name);
     }
 
     [Fact]
-    public void Caption_DisappearsAfterAFewSeconds()
+    public void Presets_AreSameEveryTime()
     {
-        var cycle = Create();
-
-        Run(cycle, VisualizerCycle.CaptionDuration + Frame);
-
-        Assert.Null(cycle.Caption);
-        cycle.ShowCaption();
-        Assert.NotNull(cycle.Caption);
+        Assert.Same(VisualizerPresets.All, VisualizerPresets.All);
+        Assert.Equal("Smoke and lightning", VisualizerPresets.All[0].Name);
+        Assert.False(string.IsNullOrWhiteSpace(VisualizerPresets.All[^1].Name));
     }
 
+    // Menja se sam posle 10–15 s, sa prelazom od 3 s.
     [Fact]
-    public void NextAndPrevious_WrapAround_AndBlendForTwoSeconds()
+    public void ChangesByItselfEveryTenToFifteenSeconds()
     {
-        var cycle = Create(start: VisualizerPresets.All.Count - 1);
+        for (var seed = 0; seed < 5; seed++)
+        {
+            var cycle = Create(seed);
+            var first = cycle.CurrentIndex;
+            Assert.InRange(cycle.TimeUntilChange, VisualizerCycle.MinChangeInterval, VisualizerCycle.MaxChangeInterval);
 
-        cycle.Next();
-        Assert.Equal(0, cycle.CurrentIndex);
-        Assert.True(cycle.IsChanging);
-        Assert.Equal(VisualizerPresets.All[0].Name, cycle.Caption);
+            var changedAt = RunUntilChange(cycle);
+            Assert.InRange(changedAt, VisualizerCycle.MinChangeInterval, VisualizerCycle.MaxChangeInterval + Frame);
+            Assert.NotEqual(first, cycle.CurrentIndex);
 
-        Run(cycle, VisualizerCycle.TransitionDuration + Frame);
-        Assert.False(cycle.IsChanging);
-
-        cycle.Previous();
-        Assert.Equal(VisualizerPresets.All.Count - 1, cycle.CurrentIndex);
+            // Prelaz traje 3 s, a posle njega novi vizualizator ostaje 10–15 s.
+            Run(cycle, VisualizerCycle.TransitionDuration - (Frame * 3));
+            Assert.True(cycle.IsChanging);
+            Run(cycle, Frame * 4);
+            Assert.False(cycle.IsChanging);
+            Assert.InRange(cycle.TimeUntilChange, VisualizerCycle.MinChangeInterval - Frame, VisualizerCycle.MaxChangeInterval);
+        }
     }
 
+    // Nijedan se ne ponavlja dok se ne prikažu svi.
     [Fact]
-    public void SelectingCurrent_DoesNothing_AndNewChoiceDuringBlendWins()
+    public void ShowsEveryVisualizerBeforeRepeating()
     {
-        var cycle = Create(start: 1);
+        var presets = VisualizerPresets.All.Take(8).ToArray();
+        var cycle = new VisualizerCycle(presets, Width, Height, new Random(11));
+        var seen = new List<int> { cycle.CurrentIndex };
 
-        cycle.Select(1);
-        Assert.False(cycle.IsChanging);
+        while (seen.Count < presets.Length * 2)
+        {
+            RunUntilChange(cycle);
+            Assert.NotEqual(seen[^1], cycle.CurrentIndex);
+            seen.Add(cycle.CurrentIndex);
+            Run(cycle, VisualizerCycle.TransitionDuration + Frame);
+        }
 
-        cycle.Select(3);
-        cycle.Select(5);
-        Run(cycle, VisualizerCycle.TransitionDuration + Frame);
-
-        Assert.Equal(5, cycle.CurrentIndex);
-    }
-
-    [Fact]
-    public void AutoChange_PicksAnotherVisualizerAfterInterval()
-    {
-        var cycle = Create(start: 0);
-        cycle.AutoChangeInterval = TimeSpan.FromSeconds(15);
-
-        Run(cycle, TimeSpan.FromSeconds(14));
-        Assert.Equal(0, cycle.CurrentIndex);
-
-        Run(cycle, TimeSpan.FromSeconds(1.1));
-        Assert.NotEqual(0, cycle.CurrentIndex);
-        Assert.True(cycle.IsChanging);
-    }
-
-    [Fact]
-    public void WithoutAutoChange_StaysOnSameVisualizer()
-    {
-        var cycle = Create(start: 4);
-
-        Run(cycle, TimeSpan.FromMinutes(2));
-
-        Assert.Equal(4, cycle.CurrentIndex);
+        // Prvi krug i drugi krug: svaki po jednom.
+        Assert.Equal(presets.Length, seen.Take(presets.Length).Distinct().Count());
+        Assert.Equal(presets.Length, seen.Skip(presets.Length).Distinct().Count());
     }
 
     // Za vreme prelaza slika je mešavina starog i novog (nije ni crna ni ista kao stara).
     [Fact]
-    public void Blend_MixesOldAndNewPictures()
+    public void Transition_BlendsOldAndNewPictures()
     {
-        var cycle = Create(start: 0);
-        Run(cycle, TimeSpan.FromSeconds(1));
+        var cycle = Create(seed: 2);
+        Run(cycle, cycle.TimeUntilChange - Frame);
         var before = new int[Width * Height];
         cycle.Render(before);
 
-        cycle.Select(VisualizerPresets.IndexOf(VisualizerKind.SunRing));
-        Run(cycle, TimeSpan.FromSeconds(1));
+        Run(cycle, VisualizerCycle.TransitionDuration / 2);
+        Assert.True(cycle.IsChanging);
         var during = new int[Width * Height];
         cycle.Render(during);
 
@@ -106,19 +94,39 @@ public sealed class VisualizerCycleTests
     }
 
     [Fact]
-    public void AutoChangeSetting_GivesIntervals()
+    public void SingleVisualizer_NeverChanges()
     {
-        Assert.Null(VisualizerAutoChangeSetting.ToInterval(VisualizerAutoChange.Off));
-        Assert.Equal(TimeSpan.FromSeconds(15), VisualizerAutoChangeSetting.ToInterval(VisualizerAutoChange.Every15Seconds));
-        Assert.Equal(TimeSpan.FromSeconds(30), VisualizerAutoChangeSetting.ToInterval(VisualizerAutoChange.Every30Seconds));
-        Assert.Equal(TimeSpan.FromMinutes(1), VisualizerAutoChangeSetting.ToInterval(VisualizerAutoChange.EveryMinute));
-        Assert.Equal(VisualizerAutoChange.Every30Seconds, VisualizerAutoChangeSetting.Instance.DefaultValue);
-        Assert.Equal(VisualizerPresets.All.Count, VisualizerSetting.Instance.Choices.Count);
-        Assert.Equal(Enum.GetValues<VisualizerKind>().Length, VisualizerPresets.All.Count);
+        var cycle = new VisualizerCycle([VisualizerPresets.All[0]], Width, Height, new Random(1));
+
+        Run(cycle, TimeSpan.FromMinutes(1));
+
+        Assert.Equal(0, cycle.CurrentIndex);
+        Assert.False(cycle.IsChanging);
     }
 
-    private static VisualizerCycle Create(int start = 0) =>
-        new(VisualizerPresets.All, start, Width, Height, new Random(3));
+    private static VisualizerCycle Create(int seed) => new(VisualizerPresets.All, Width, Height, new Random(seed));
+
+    private static (WaveShape, VisualizerSymmetry, float, float, float, float, float, float, string) Signature(VisualizerPreset preset)
+    {
+        var palette = preset.CreatePalette();
+        palette.Prepare(0);
+        var colors = string.Join(',', Enumerable.Range(0, 11).Select(i => palette.Get(i / 10f)));
+        return (preset.Shape, preset.Symmetry, preset.Decay, preset.RadialZoom, preset.Rotation, preset.Rise, preset.Drift, preset.VerticalZoom, colors);
+    }
+
+    // Sličicu po sličicu dok ne počne prelaz; vraća koliko je prošlo.
+    private static TimeSpan RunUntilChange(VisualizerCycle cycle)
+    {
+        var elapsed = TimeSpan.Zero;
+        while (!cycle.IsChanging)
+        {
+            Run(cycle, Frame);
+            elapsed += Frame;
+            Assert.True(elapsed < TimeSpan.FromMinutes(1), "Vizualizator se ne menja.");
+        }
+
+        return elapsed;
+    }
 
     private static void Run(VisualizerCycle cycle, TimeSpan duration)
     {

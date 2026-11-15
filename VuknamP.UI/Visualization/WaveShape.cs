@@ -17,4 +17,19 @@ public enum WaveShape
 
     /// <summary>Stubići spektra pri dnu slike.</summary>
     SpectrumBars,
+
+    /// <summary>Talasni oblik uspravno, od vrha do dna, kroz sredinu.</summary>
+    Vertical,
+
+    /// <summary>Talasni oblik duž spirale od sredine ka ivici, koja se okreće.</summary>
+    Spiral,
+
+    /// <summary>Varnice na nasumičnim mestima; što je zvuk jači, više ih je.</summary>
+    Sparks,
+
+    /// <summary>Vodoravni i uspravni talas kroz sredinu (krst).</summary>
+    Cross,
+
+    /// <summary>Dva vodoravna talasa (na trećini i dve trećine visine), jedan obrnut.</summary>
+    DoubleWave,
 }

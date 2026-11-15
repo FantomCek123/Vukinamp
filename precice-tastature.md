@@ -80,8 +80,6 @@ U njemu rade i sve prečice glavnog prozora.
 
 | Radnja | Trenutna prečica | Nova prečica |
 |---|---|---|
-| Sledeći vizualizator | Space | |
-| Prethodni vizualizator | Backspace | |
 | Izađi sa celog ekrana | Esc | |
 
 ## Prozor "Search" (pretraga fajlova)

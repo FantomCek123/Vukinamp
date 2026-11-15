@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using VuknamP.Core.Settings;
 using VuknamP.Playback.Player;
@@ -14,13 +13,13 @@ namespace VuknamP.UI.Visualization;
 /// <summary>
 /// Prozor "Visualization" (Winamp: Visualization > Start/Stop plug-in, Ctrl+Shift+K): vizualizatori od zvuka
 /// (<see cref="VisualizerPresets"/>) preko celog prozora, koji se sami smenjuju uz pretapanje
-/// (<see cref="VisualizerCycle"/>), kao Winamp vizualizacije. Space i Backspace ih menjaju ručno, desni klik nudi
-/// spisak; dvoklik, Alt+Enter ili meni prebacuju na ceo ekran, Esc vraća. Krstić ga samo sakriva.
+/// (<see cref="VisualizerCycle"/>) na svakih 10–15 s, uz meko pretapanje; korisnik ih ne bira. Dvoklik, Alt+Enter ili
+/// desni klik prebacuju na ceo ekran, Esc vraća. Krstić ga samo sakriva.
 /// </summary>
 /// <remarks>
 /// Slika se računa u manjoj veličini (najviše <see cref="GetMaxInternalWidth"/> piksela širine, po podešavanju
-/// kvaliteta) i glatko rasteže na prozor; tajmer radi 30 puta u sekundi i samo dok je prozor vidljiv. Ime
-/// vizualizatora se pri promeni ispiše gore levo. Ostali tasteri idu glavnom prozoru (Play, Next, glasnoća...).
+/// kvaliteta) i glatko rasteže na prozor; tajmer radi 30 puta u sekundi i samo dok je prozor vidljiv. Ostali tasteri
+/// idu glavnom prozoru (Play, Next, glasnoća...).
 /// </remarks>
 public sealed class VisualizationForm : Form
 {
@@ -32,9 +31,6 @@ public sealed class VisualizationForm : Form
     private const int FrameIntervalMilliseconds = 33;
     private const int BassBands = 5;
     private const int MinInternalSize = 2;
-    private const float CaptionFontSize = 14f;
-    private const int CaptionMargin = 12;
-    private const int CaptionShadowOffset = 2;
 
     private static readonly Size DefaultClientSize = new(640, 360);
     private static readonly Size MinimumClientSize = new(240, 135);
@@ -46,9 +42,7 @@ public sealed class VisualizationForm : Form
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly ContextMenuStrip _menu;
     private readonly ToolStripMenuItem _fullscreenItem;
-    private readonly ToolStripMenuItem _autoChangeMenu;
     private readonly ImageAttributes _edgeAttributes = new();
-    private readonly Font _captionFont = new("Segoe UI", CaptionFontSize, FontStyle.Bold, GraphicsUnit.Point);
     private readonly float[] _bands = new float[SpectrumBands];
     private readonly Random _random = new();
 
@@ -62,7 +56,7 @@ public sealed class VisualizationForm : Form
     private bool _hasBeenShown;
 
     /// <param name="player">Izvor talasnog oblika i spektra.</param>
-    /// <param name="settings">Vizualizator, automatska promena i kvalitet slike (strana "Visualization").</param>
+    /// <param name="settings">Kvalitet slike (strana "Visualization").</param>
     /// <param name="executeShortcut">Prečice koje prozor ne obrađuje sam idu glavnom prozoru.</param>
     public VisualizationForm(IPlayer player, ISettings settings, Func<ShortcutAction, bool> executeShortcut)
     {
@@ -87,33 +81,14 @@ public sealed class VisualizationForm : Form
         // Bilinearno rastezanje bez tamnog ruba na ivicama slike.
         _edgeAttributes.SetWrapMode(WrapMode.TileFlipXY);
 
-        _menu = new ContextMenuStrip();
-        foreach (var preset in VisualizerPresets.All)
-        {
-            var item = new ToolStripMenuItem(preset.Name) { Tag = preset.Kind };
-            item.Click += (_, _) => SelectVisualizer(preset.Kind);
-            _menu.Items.Add(item);
-        }
-
-        var next = new ToolStripMenuItem("Next visualizer\t" + ShortcutCatalog.GetKeyText(ShortcutAction.NextVisualizer));
-        next.Click += (_, _) => NextVisualizer();
-        var previous = new ToolStripMenuItem("Previous visualizer\t" + ShortcutCatalog.GetKeyText(ShortcutAction.PreviousVisualizer));
-        previous.Click += (_, _) => PreviousVisualizer();
-        _autoChangeMenu = new ToolStripMenuItem("Change automatically");
-        foreach (var choice in VisualizerAutoChangeSetting.Instance.Choices)
-        {
-            var value = (VisualizerAutoChange)choice.Value;
-            var item = new ToolStripMenuItem(choice.DisplayName) { Tag = value };
-            item.Click += (_, _) => _settings.Set(VisualizerAutoChangeSetting.Instance, value);
-            _autoChangeMenu.DropDownItems.Add(item);
-        }
-
+        // Vizualizatori se menjaju sami; meni ima samo ceo ekran i zatvaranje.
         _fullscreenItem = new ToolStripMenuItem("Full screen\tAlt+Enter / double-click");
         _fullscreenItem.Click += (_, _) => ToggleFullscreen();
         var close = new ToolStripMenuItem("Close\t" + ShortcutCatalog.GetKeyText(ShortcutAction.ToggleVisualizationWindow));
         close.Click += (_, _) => Hide();
-        _menu.Items.AddRange([new ToolStripSeparator(), next, previous, _autoChangeMenu, new ToolStripSeparator(), _fullscreenItem, close]);
-        _menu.Opening += (_, _) => UpdateMenu();
+        _menu = new ContextMenuStrip();
+        _menu.Items.AddRange([_fullscreenItem, close]);
+        _menu.Opening += (_, _) => _fullscreenItem.Checked = _isFullscreen;
         MenuShortcutText.Apply(_menu.Items);
         ContextMenuStrip = _menu;
 
@@ -125,11 +100,8 @@ public sealed class VisualizationForm : Form
     /// <summary>Prozor je na celom ekranu.</summary>
     public bool IsFullscreen => _isFullscreen;
 
-    /// <summary>Vizualizator koji se prikazuje (pre prvog prikaza: zapamćeni).</summary>
-    public VisualizerKind CurrentVisualizer => _cycle?.Current.Kind ?? _settings.GetValue(VisualizerSetting.Instance);
-
-    /// <summary>Ime vizualizatora koje se trenutno ispisuje na slici; null kad se ne ispisuje.</summary>
-    public string? Caption => _cycle?.Caption;
+    /// <summary>Vizualizator koji se prikazuje; null pre prve sličice.</summary>
+    public VisualizerPreset? CurrentVisualizer => _cycle?.Current;
 
     /// <summary>Položaj i veličina za sesiju: u prozoru (ne na celom ekranu); null dok prozor nije otvaran ni vraćen.</summary>
     public Rectangle? SavedBounds => _hasBeenShown ? (_isFullscreen ? _windowedBounds : Bounds) : null;
@@ -178,35 +150,6 @@ public sealed class VisualizationForm : Form
 
         Show(owner);
         Activate();
-    }
-
-    /// <summary>Prelazi na zadati vizualizator (pretapanjem) i pamti izbor.</summary>
-    public void SelectVisualizer(VisualizerKind kind)
-    {
-        _settings.Set(VisualizerSetting.Instance, kind);
-        _cycle?.Select(VisualizerPresets.IndexOf(kind));
-    }
-
-    public void NextVisualizer()
-    {
-        if (_cycle is null)
-        {
-            return;
-        }
-
-        _cycle.Next();
-        _settings.Set(VisualizerSetting.Instance, _cycle.Current.Kind);
-    }
-
-    public void PreviousVisualizer()
-    {
-        if (_cycle is null)
-        {
-            return;
-        }
-
-        _cycle.Previous();
-        _settings.Set(VisualizerSetting.Instance, _cycle.Current.Kind);
     }
 
     public void ToggleFullscreen()
@@ -261,7 +204,6 @@ public sealed class VisualizationForm : Form
             bass += _bands[i];
         }
 
-        _cycle.AutoChangeInterval = VisualizerAutoChangeSetting.ToInterval(_settings.GetValue(VisualizerAutoChangeSetting.Instance));
         _cycle.Step(hasSound ? _waveform : [], _bands, bass / BassBands, elapsed);
         _cycle.Render(_pixels);
 
@@ -288,7 +230,6 @@ public sealed class VisualizationForm : Form
         if (Visible)
         {
             _lastFrame = _clock.Elapsed;
-            _cycle?.ShowCaption();
             _timer.Start();
         }
         else
@@ -346,12 +287,6 @@ public sealed class VisualizationForm : Form
             case ShortcutAction.ToggleFullscreen:
                 ToggleFullscreen();
                 return true;
-            case ShortcutAction.NextVisualizer:
-                NextVisualizer();
-                return true;
-            case ShortcutAction.PreviousVisualizer:
-                PreviousVisualizer();
-                return true;
             case ShortcutAction.None:
             case ShortcutAction.ExitFullscreen:
                 break;
@@ -387,14 +322,6 @@ public sealed class VisualizationForm : Form
         graphics.InterpolationMode = InterpolationMode.Bilinear;
         graphics.PixelOffsetMode = PixelOffsetMode.Half;
         graphics.DrawImage(_bitmap, ClientRectangle, 0, 0, _bitmap.Width, _bitmap.Height, GraphicsUnit.Pixel, _edgeAttributes);
-
-        if (_cycle?.Caption is { } caption)
-        {
-            graphics.CompositingMode = CompositingMode.SourceOver;
-            graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            graphics.DrawString(caption, _captionFont, Brushes.Black, CaptionMargin + CaptionShadowOffset, CaptionMargin + CaptionShadowOffset);
-            graphics.DrawString(caption, _captionFont, Brushes.White, CaptionMargin, CaptionMargin);
-        }
     }
 
     protected override void Dispose(bool disposing)
@@ -405,7 +332,6 @@ public sealed class VisualizationForm : Form
             _timer.Dispose();
             _menu.Dispose();
             _edgeAttributes.Dispose();
-            _captionFont.Dispose();
             _bitmap?.Dispose();
             Icon?.Dispose();
         }
@@ -413,59 +339,18 @@ public sealed class VisualizationForm : Form
         base.Dispose(disposing);
     }
 
-    private void UpdateMenu()
-    {
-        var current = CurrentVisualizer;
-        foreach (var item in _menu.Items.OfType<ToolStripMenuItem>())
-        {
-            if (item.Tag is VisualizerKind kind)
-            {
-                item.Checked = kind == current;
-            }
-        }
-
-        var autoChange = _settings.GetValue(VisualizerAutoChangeSetting.Instance);
-        foreach (var item in _autoChangeMenu.DropDownItems.OfType<ToolStripMenuItem>())
-        {
-            item.Checked = item.Tag is VisualizerAutoChange value && value == autoChange;
-        }
-
-        _fullscreenItem.Checked = _isFullscreen;
-    }
-
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
     {
-        var quality = e.Affects(VisualizationQualitySetting.Instance);
-        var visualizer = e.Affects(VisualizerSetting.Instance);
-        if ((!quality && !visualizer) || IsDisposed)
+        if (!e.Affects(VisualizationQualitySetting.Instance) || IsDisposed)
         {
             return;
         }
 
         if (InvokeRequired)
         {
-            BeginInvoke(() => ApplySettings(quality, visualizer));
+            BeginInvoke(() => EnsureBuffers(force: true));
         }
         else
-        {
-            ApplySettings(quality, visualizer);
-        }
-    }
-
-    // Izbor iz glavnog menija ili sa strane podešavanja prelazi na taj vizualizator; kvalitet menja unutrašnju sliku.
-    private void ApplySettings(bool quality, bool visualizer)
-    {
-        if (IsDisposed)
-        {
-            return;
-        }
-
-        if (visualizer)
-        {
-            _cycle?.Select(VisualizerPresets.IndexOf(_settings.GetValue(VisualizerSetting.Instance)));
-        }
-
-        if (quality)
         {
             EnsureBuffers(force: true);
         }
@@ -492,8 +377,7 @@ public sealed class VisualizationForm : Form
 
         if (_cycle is null)
         {
-            var start = VisualizerPresets.IndexOf(_settings.GetValue(VisualizerSetting.Instance));
-            _cycle = new VisualizerCycle(VisualizerPresets.All, start, width, height, _random);
+            _cycle = new VisualizerCycle(VisualizerPresets.All, width, height, _random);
         }
         else
         {

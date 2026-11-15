@@ -31,6 +31,14 @@ public sealed class FeedbackVisualizer
     private const float BarHeight = 0.55f;
     private const float BarFill = 0.75f;
 
+    // Spirala: broj okreta; varnice: najviše po sličici od basa i od celog spektra.
+    private const float SpiralTurns = 3;
+    private const float MaxBassSparks = 140;
+    private const float MaxSpectrumSparks = 90;
+    private const int SparkRadius = 2;
+
+    private readonly Random _random = new();
+
     private float[] _current = [];
     private float[] _next = [];
     private float[] _rowShift = [];
@@ -131,6 +139,23 @@ public sealed class FeedbackVisualizer
             case WaveShape.SpectrumBars:
                 DrawSpectrumBars(spectrum);
                 break;
+            case WaveShape.Vertical:
+                DrawVertical(waveform, frames);
+                break;
+            case WaveShape.Spiral:
+                DrawSpiral(waveform, frames);
+                break;
+            case WaveShape.Sparks:
+                DrawSparks(spectrum, bass, frames);
+                break;
+            case WaveShape.Cross:
+                DrawHorizontal(waveform, frames);
+                DrawVertical(waveform, frames);
+                break;
+            case WaveShape.DoubleWave:
+                DrawHorizontal(waveform, frames, center: 1 / 3f, sign: 1);
+                DrawHorizontal(waveform, frames, center: 2 / 3f, sign: -1);
+                break;
         }
     }
 
@@ -165,6 +190,7 @@ public sealed class FeedbackVisualizer
         var cos = MathF.Cos(angle);
         var sin = MathF.Sin(angle);
         var rise = (preset.Rise + (preset.BassRise * bass)) * frames * height;
+        var drift = preset.Drift * frames * width;
         var decay = MathF.Pow(preset.Decay, frames);
         var turbulence = (preset.Turbulence + (preset.BassTurbulence * bass)) * frames;
         var time = (float)_time;
@@ -188,7 +214,7 @@ public sealed class FeedbackVisualizer
             for (var x = 0; x < width; x++)
             {
                 var dx = x - centerX;
-                var sx = centerX + (((dx * cos) + (dy * sin)) * zoomX) + _rowShift[y];
+                var sx = centerX + (((dx * cos) + (dy * sin)) * zoomX) + _rowShift[y] - drift;
                 var sy = centerY + (((dy * cos) - (dx * sin)) * zoomY) + _columnShift[x] + rise;
                 target[row + x] = Sample(source, width, height, sx, sy) * decay;
             }
@@ -247,11 +273,11 @@ public sealed class FeedbackVisualizer
     }
 
     // Kolona po kolona: uspravna crta od prethodne tačke do ove (pa nema rupa), sa slabijim sjajem iznad i ispod.
-    private void DrawHorizontal(ReadOnlySpan<float> waveform, float frames)
+    private void DrawHorizontal(ReadOnlySpan<float> waveform, float frames, float? center = null, float sign = 1)
     {
         var wave = PrepareWave(waveform, frames);
-        var baseline = (Height - 1) * Preset.WaveCenter;
-        var scale = Height * Preset.WaveHeight;
+        var baseline = (Height - 1) * (center ?? Preset.WaveCenter);
+        var scale = Height * Preset.WaveHeight * sign * (center is null ? 1 : 0.6f);
         var previous = -1;
 
         for (var x = 0; x < Width; x++)
@@ -382,6 +408,95 @@ public sealed class FeedbackVisualizer
         }
     }
 
+    // Red po red: vodoravna crta od prethodne tačke do ove; obvojnica je ista kao kod vodoravnog talasa, po visini.
+    private void DrawVertical(ReadOnlySpan<float> waveform, float frames)
+    {
+        var wave = PrepareWave(waveform, frames);
+        var centerX = (Width - 1) / 2f;
+        var scale = Width * Preset.WaveHeight * 0.6f;
+        var previous = -1;
+
+        for (var y = 0; y < Height; y++)
+        {
+            var sample = wave[(int)((long)y * wave.Length / Height)];
+            var envelope = EnvelopeFloor + ((1 - EnvelopeFloor) * MathF.Abs(MathF.Sin(2 * MathF.PI * y / (Height - 1))));
+            var x = Math.Clamp((int)MathF.Round(centerX + (sample * scale * envelope)), 0, Width - 1);
+            if (previous < 0)
+            {
+                previous = x;
+            }
+
+            var from = Math.Min(previous, x);
+            var to = Math.Max(previous, x);
+            for (var column = from; column <= to; column++)
+            {
+                Light(column, y, 1f);
+            }
+
+            Light(from - 1, y, GlowIntensity);
+            Light(to + 1, y, GlowIntensity);
+            previous = x;
+        }
+    }
+
+    // Spirala od sredine ka ivici (tri okreta) čiji se poluprečnik pomera sa talasom; cela se polako vrti.
+    private void DrawSpiral(ReadOnlySpan<float> waveform, float frames)
+    {
+        var wave = PrepareWave(waveform, frames);
+        var centerX = (Width - 1) / 2f;
+        var centerY = (Height - 1) / 2f;
+        var maxRadius = Math.Min(Width, Height) * 0.45f;
+        var turn = (float)(_time * 0.5);
+        var count = wave.Length;
+        float previousX = centerX, previousY = centerY;
+
+        for (var i = 0; i < count; i++)
+        {
+            var t = (float)i / count;
+            var angle = (t * SpiralTurns * 2 * MathF.PI) + turn;
+            var r = maxRadius * t * (1 + (wave[i] * Preset.WaveHeight * 0.5f));
+            var x = centerX + (MathF.Cos(angle) * r);
+            var y = centerY + (MathF.Sin(angle) * r);
+            if (i > 0)
+            {
+                DrawLine(previousX, previousY, x, y);
+            }
+
+            previousX = x;
+            previousY = y;
+        }
+    }
+
+    // Varnice: broj prati jačinu zvuka (bas i ceo spektar), mesta su nasumična, a tok ih razvlači u tragove.
+    private void DrawSparks(ReadOnlySpan<float> spectrum, float bass, float frames)
+    {
+        var energy = 0f;
+        foreach (var level in spectrum)
+        {
+            energy += level;
+        }
+
+        energy = spectrum.IsEmpty ? 0 : energy / spectrum.Length;
+        var count = (int)(((bass * MaxBassSparks) + (energy * MaxSpectrumSparks)) * Math.Max(frames, 0.5f));
+        for (var i = 0; i < count; i++)
+        {
+            // Mala zvezda: puna sredina, sjaj koji slabi ka ivici.
+            var x = _random.Next(Width);
+            var y = _random.Next(Height);
+            for (var dy = -SparkRadius; dy <= SparkRadius; dy++)
+            {
+                for (var dx = -SparkRadius; dx <= SparkRadius; dx++)
+                {
+                    var distance = Math.Abs(dx) + Math.Abs(dy);
+                    if (distance <= SparkRadius)
+                    {
+                        Light(x + dx, y + dy, distance == 0 ? 1f : GlowIntensity / distance);
+                    }
+                }
+            }
+        }
+    }
+
     // Prava linija sa sjajem oko nje (DDA: tačka na svaki piksel duže ose).
     private void DrawLine(float x0, float y0, float x1, float y1)
     {
@@ -400,7 +515,27 @@ public sealed class FeedbackVisualizer
         }
     }
 
+    // Tačka, i njene slike u ogledalu kad vizualizator ima simetriju.
     private void Light(int x, int y, float intensity)
+    {
+        Plot(x, y, intensity);
+        switch (Preset.Symmetry)
+        {
+            case VisualizerSymmetry.MirrorLeftRight:
+                Plot(Width - 1 - x, y, intensity);
+                break;
+            case VisualizerSymmetry.MirrorTopBottom:
+                Plot(x, Height - 1 - y, intensity);
+                break;
+            case VisualizerSymmetry.Quad:
+                Plot(Width - 1 - x, y, intensity);
+                Plot(x, Height - 1 - y, intensity);
+                Plot(Width - 1 - x, Height - 1 - y, intensity);
+                break;
+        }
+    }
+
+    private void Plot(int x, int y, float intensity)
     {
         if (x < 0 || x >= Width || y < 0 || y >= Height)
         {

@@ -1,31 +1,36 @@
 namespace VuknamP.UI.Visualization;
 
 /// <summary>
-/// Smenjuje vizualizatore u prozoru "Visualization", kao Winamp vizualizacije: sam prelazi na nasumičan drugi posle
-/// <see cref="AutoChangeInterval"/> (ili ručno: <see cref="Next"/>, <see cref="Previous"/>, <see cref="Select"/>).
-/// Prelaz traje <see cref="TransitionDuration"/>: novi vizualizator preuzme sliku starog i boje se pretope, a ime
-/// novog se vidi <see cref="CaptionDuration"/>.
+/// Smenjuje vizualizatore u prozoru "Visualization" sam, bez izbora korisnika (zahtev korisnika: "da se menjaju na
+/// svakih 10–15 sekundi, smooth tranzicija, korisnik ne može da ih bira"): posle nasumičnog vremena između
+/// <see cref="MinChangeInterval"/> i <see cref="MaxChangeInterval"/> prelazi na sledeći iz izmešanog redosleda (nijedan
+/// se ne ponavlja dok se ne prikažu svi). Prelaz traje <see cref="TransitionDuration"/>: novi vizualizator preuzme sliku
+/// starog, oba rade, a boje se glatko pretapaju.
 /// </summary>
 public sealed class VisualizerCycle
 {
-    public static readonly TimeSpan TransitionDuration = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan MinChangeInterval = TimeSpan.FromSeconds(10);
 
-    public static readonly TimeSpan CaptionDuration = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan MaxChangeInterval = TimeSpan.FromSeconds(15);
+
+    public static readonly TimeSpan TransitionDuration = TimeSpan.FromSeconds(3);
 
     private const int ColorMask = 0xFF;
     private const int Opaque = unchecked((int)0xFF000000);
 
     private readonly IReadOnlyList<VisualizerPreset> _presets;
     private readonly Random _random;
+    private readonly Queue<int> _upcoming = new();
     private FeedbackVisualizer _current;
     private FeedbackVisualizer? _incoming;
     private int[] _incomingPixels = [];
     private int _currentIndex;
     private int _incomingIndex;
     private TimeSpan _sinceChange;
+    private TimeSpan _nextChange;
     private TimeSpan _transition;
 
-    public VisualizerCycle(IReadOnlyList<VisualizerPreset> presets, int startIndex, int width, int height, Random random)
+    public VisualizerCycle(IReadOnlyList<VisualizerPreset> presets, int width, int height, Random random)
     {
         ArgumentNullException.ThrowIfNull(presets);
         ArgumentNullException.ThrowIfNull(random);
@@ -36,13 +41,10 @@ public sealed class VisualizerCycle
 
         _presets = presets;
         _random = random;
-        _currentIndex = Math.Clamp(startIndex, 0, presets.Count - 1);
+        _currentIndex = TakeNext(previous: -1);
         _current = new FeedbackVisualizer(presets[_currentIndex], width, height);
-        _sinceChange = TimeSpan.Zero;
+        _nextChange = PickInterval();
     }
-
-    /// <summary>Posle koliko vremena se vizualizator sam menja; null: ne menja se sam.</summary>
-    public TimeSpan? AutoChangeInterval { get; set; }
 
     /// <summary>Vizualizator koji se prikazuje (za vreme prelaza: onaj na koji se prelazi).</summary>
     public VisualizerPreset Current => _presets[CurrentIndex];
@@ -56,14 +58,8 @@ public sealed class VisualizerCycle
     /// <summary>Prelaz sa jednog vizualizatora na drugi je u toku.</summary>
     public bool IsChanging => _incoming is not null;
 
-    /// <summary>Ime vizualizatora dok je tek izabran (prvih <see cref="CaptionDuration"/>); inače null.</summary>
-    public string? Caption => _sinceChange < CaptionDuration ? Current.Name : null;
-
-    /// <summary>
-    /// Ponovo pokazuje ime trenutnog vizualizatora (kad se prozor otvori); i odbrojavanje do sledeće promene kreće
-    /// ispočetka.
-    /// </summary>
-    public void ShowCaption() => _sinceChange = TimeSpan.Zero;
+    /// <summary>Koliko još do sledeće promene (posle završenog prelaza).</summary>
+    public TimeSpan TimeUntilChange => _nextChange - _sinceChange;
 
     public void Resize(int width, int height)
     {
@@ -71,36 +67,13 @@ public sealed class VisualizerCycle
         _incoming?.Resize(width, height);
     }
 
-    public void Next() => Select((CurrentIndex + 1) % _presets.Count);
-
-    public void Previous() => Select((CurrentIndex - 1 + _presets.Count) % _presets.Count);
-
-    /// <summary>Prelazi na vizualizator <paramref name="index"/> (isti kao trenutni: ne radi ništa).</summary>
-    public void Select(int index)
-    {
-        index = Math.Clamp(index, 0, _presets.Count - 1);
-        if (index == CurrentIndex)
-        {
-            return;
-        }
-
-        FinishChange();
-        _incoming = new FeedbackVisualizer(_presets[index], _current.Width, _current.Height);
-        _incoming.CopyFrom(_current);
-        _incomingIndex = index;
-        _transition = TimeSpan.Zero;
-        _sinceChange = TimeSpan.Zero;
-    }
-
     public void Step(ReadOnlySpan<float> waveform, ReadOnlySpan<float> spectrum, float bass, TimeSpan elapsed)
     {
         _sinceChange += elapsed;
 
-        if (_incoming is null && AutoChangeInterval is { } interval && _sinceChange >= interval && _presets.Count > 1)
+        if (_incoming is null && _sinceChange >= _nextChange && _presets.Count > 1)
         {
-            // Nasumičan drugi, ne isti kao trenutni.
-            var next = _random.Next(_presets.Count - 1);
-            Select(next >= _currentIndex ? next + 1 : next);
+            StartChange(TakeNext(_currentIndex));
         }
 
         _current.Step(waveform, spectrum, bass, elapsed);
@@ -110,7 +83,9 @@ public sealed class VisualizerCycle
             _transition += elapsed;
             if (_transition >= TransitionDuration)
             {
-                FinishChange();
+                _current = _incoming;
+                _currentIndex = _incomingIndex;
+                _incoming = null;
             }
         }
     }
@@ -151,15 +126,37 @@ public sealed class VisualizerCycle
 
     private static int Mix(int from, int to, int weight) => from + (((to - from) * weight) >> 8);
 
-    private void FinishChange()
+    private void StartChange(int index)
     {
-        if (_incoming is null)
+        _incoming = new FeedbackVisualizer(_presets[index], _current.Width, _current.Height);
+        _incoming.CopyFrom(_current);
+        _incomingIndex = index;
+        _transition = TimeSpan.Zero;
+        _sinceChange = TimeSpan.Zero;
+        _nextChange = TransitionDuration + PickInterval();
+    }
+
+    private TimeSpan PickInterval() =>
+        MinChangeInterval + ((MaxChangeInterval - MinChangeInterval) * _random.NextDouble());
+
+    // Izmešan redosled svih; kad se potroši, meša se ponovo, a prvi u novom krugu nije onaj koji se upravo vidi.
+    private int TakeNext(int previous)
+    {
+        if (_upcoming.Count == 0)
         {
-            return;
+            var order = Enumerable.Range(0, _presets.Count).ToArray();
+            _random.Shuffle(order);
+            if (order.Length > 1 && order[0] == previous)
+            {
+                (order[0], order[^1]) = (order[^1], order[0]);
+            }
+
+            foreach (var index in order)
+            {
+                _upcoming.Enqueue(index);
+            }
         }
 
-        _current = _incoming;
-        _currentIndex = _incomingIndex;
-        _incoming = null;
+        return _upcoming.Dequeue();
     }
 }
