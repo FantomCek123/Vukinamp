@@ -20,6 +20,11 @@ public static class PlaylistSorting
         ArgumentNullException.ThrowIfNull(random);
         ArgumentNullException.ThrowIfNull(culture);
 
+        if (order == PlaylistSortOrder.Original)
+        {
+            return playlist.RestoreOriginalOrder();
+        }
+
         var tracks = playlist.Tracks;
         var text = StringComparer.Create(culture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
         IReadOnlyList<Track> ordered = order switch

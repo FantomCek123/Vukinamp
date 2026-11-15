@@ -23,4 +23,7 @@ public enum PlaylistSortOrder
 
     /// <summary>Nasumičan redosled.</summary>
     Random,
+
+    /// <summary>Redosled kojim su pesme dodate, pre sortiranja (<see cref="Playlist.RestoreOriginalOrder"/>).</summary>
+    Original,
 }

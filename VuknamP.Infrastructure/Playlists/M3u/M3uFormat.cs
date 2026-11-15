@@ -13,6 +13,12 @@ public static class M3uFormat
 
     public const char CommentPrefix = '#';
 
+    /// <summary>
+    /// Mesto pesme u prvobitnom redosledu (pre sortiranja), samo za sortirane plejliste. Drugi plejeri ga preskaču kao
+    /// komentar.
+    /// </summary>
+    public const string AddedPositionPrefix = "#VUKNAMP-ADDED:";
+
     /// <summary>Odvaja trajanje (i atribute) od naslova u #EXTINF redu.</summary>
     public const char ExtInfTitleSeparator = ',';
 

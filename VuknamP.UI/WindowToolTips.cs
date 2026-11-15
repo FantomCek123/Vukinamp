@@ -41,7 +41,7 @@ public static class WindowToolTips
         PlaylistWindowPart.EnqueueButton => With("Add selected tracks to queue", ShortcutAction.Enqueue),
         PlaylistWindowPart.ListMenuButton => "Playlist menu: new, rename, remove, load, save…",
         PlaylistWindowPart.HideQueueButton => "Hide the queue (\"Show queue\" in the playlist menu brings it back; right-click the queue to clear it)",
-        PlaylistWindowPart.SortButton => "Sort playlist: title, artist, file name, path, length, reverse, random",
+        PlaylistWindowPart.SortButton => "Sort playlist: title, artist, file name, path, length, reverse, random, original order (as added)",
         _ => string.Empty,
     };
 

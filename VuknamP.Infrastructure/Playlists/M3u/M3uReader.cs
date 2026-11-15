@@ -8,8 +8,8 @@ using VuknamP.Core.Tracks;
 namespace VuknamP.Infrastructure.Playlists.M3u;
 
 /// <summary>
-/// Čita M3U/M3U8 plejliste (UTF-8). Prepoznaje #EXTINF (trajanje i "Izvođač - Naslov") i #PLAYLIST (ime);
-/// ostale direktive i komentari se preskaču. Redovi koje nijedan codec ne prepozna se prijavljuju, ne prekidaju čitanje.
+/// Čita M3U/M3U8 plejliste (UTF-8). Prepoznaje #EXTINF (trajanje i "Izvođač - Naslov"), #PLAYLIST (ime) i
+/// <see cref="M3uFormat.AddedPositionPrefix"/> (prvobitni redosled sortirane plejliste); ostale direktive i komentari se preskaču. Redovi koje nijedan codec ne prepozna se prijavljuju, ne prekidaju čitanje.
 /// </summary>
 public sealed class M3uReader
 {
@@ -82,8 +82,10 @@ public sealed class M3uReader
 
         var tracks = new List<Track>();
         var skippedEntries = new List<M3uSkippedEntry>();
+        var addedPositions = new List<(int Position, int TrackIndex)>();
         string? name = null;
         ExtInfo? pendingInfo = null;
+        int? pendingPosition = null;
         var lineNumber = 0;
 
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } rawLine)
@@ -108,16 +110,31 @@ public sealed class M3uReader
                     var value = line[M3uFormat.PlaylistNamePrefix.Length..].Trim();
                     name = value.Length > 0 ? value : name;
                 }
+                else if (line.StartsWith(M3uFormat.AddedPositionPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    pendingPosition = int.TryParse(
+                        line.AsSpan(M3uFormat.AddedPositionPrefix.Length),
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var position) ? position : null;
+                }
 
                 continue;
             }
 
-            // #EXTINF važi samo za prvi sledeći red sa pesmom.
+            // #EXTINF i mesto u prvobitnom redosledu važe samo za prvi sledeći red sa pesmom.
             var info = pendingInfo;
+            var addedPosition = pendingPosition;
             pendingInfo = null;
+            pendingPosition = null;
 
             if (TryParseLocation(line, baseDirectory, out var location))
             {
+                if (addedPosition is { } position)
+                {
+                    addedPositions.Add((position, tracks.Count));
+                }
+
                 tracks.Add(CreateTrack(location, info));
             }
             else
@@ -126,7 +143,11 @@ public sealed class M3uReader
             }
         }
 
-        return new M3uReadResult(name ?? fallbackName.Trim(), tracks, skippedEntries);
+        // Stabilno po mestu: pesme sa istim (ili neispravnim) mestom zadržavaju redosled iz fajla.
+        return new M3uReadResult(name ?? fallbackName.Trim(), tracks, skippedEntries)
+        {
+            AddedOrder = [.. addedPositions.OrderBy(entry => entry.Position).Select(entry => entry.TrackIndex)],
+        };
     }
 
     private bool TryParseLocation(string entry, string baseDirectory, [NotNullWhen(true)] out MediaLocation? location)

@@ -27,6 +27,34 @@ public sealed class M3uWriterTests
     private string[] EntryLines(Playlist playlist, string baseDirectory = BaseDirectory) =>
         [.. FormatLines(playlist, baseDirectory).Where(line => line.Length > 0 && line[0] != M3uFormat.CommentPrefix)];
 
+    // Sortirana plejlista posle čuvanja i čitanja i dalje zna redosled kojim su pesme dodate.
+    [Fact]
+    public async Task SortedPlaylist_RoundTripsOriginalOrder()
+    {
+        var c = Local(@"C:\Music\c.mp3");
+        var a = Local(@"C:\Music\a.mp3");
+        var b = Local(@"C:\Music\b.mp3");
+        var sorted = PlaylistSorting.Apply(WithTracks(c, a, b), PlaylistSortOrder.FileName, new Random(1), System.Globalization.CultureInfo.InvariantCulture);
+        var text = _writer.Format(sorted, BaseDirectory);
+
+        var result = await _reader.ReadAsync(new StringReader(text), BaseDirectory, "Lista");
+        var loaded = new Playlist(PlaylistId.New(), result.Name, result.Tracks)
+            .WithOriginalOrder(result.AddedOrder.Select(index => result.Tracks[index].Id));
+
+        Assert.Equal(["a.mp3", "b.mp3", "c.mp3"], EntryLines(sorted));
+        Assert.Contains("#VUKNAMP-ADDED:0", text, StringComparison.Ordinal);
+        Assert.True(loaded.IsSorted);
+        Assert.Equal([c.Id, a.Id, b.Id], loaded.OriginalOrder.ToArray());
+    }
+
+    [Fact]
+    public void UnsortedPlaylist_HasNoOrderLines()
+    {
+        var text = _writer.Format(WithTracks(Local(@"C:\Music\b.mp3"), Local(@"C:\Music\a.mp3")), BaseDirectory);
+
+        Assert.DoesNotContain(M3uFormat.AddedPositionPrefix, text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Format_StartsWithHeaderAndName_AndUsesCrLf()
     {

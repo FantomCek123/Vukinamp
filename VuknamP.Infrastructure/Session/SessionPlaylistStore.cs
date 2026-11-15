@@ -238,7 +238,12 @@ public sealed partial class SessionPlaylistStore
                 issues.Add($"Plejlista '{result.Name}' ('{path}'): {result.SkippedEntries.Count} neprepoznatih redova je preskočeno.");
             }
 
-            return new Playlist(file.Id, result.Name, result.Tracks);
+            var playlist = new Playlist(file.Id, result.Name, result.Tracks);
+
+            // Sortirana plejlista pamti i redosled kojim su pesme dodate.
+            return result.AddedOrder.Count == 0
+                ? playlist
+                : playlist.WithOriginalOrder(result.AddedOrder.Select(index => result.Tracks[index].Id));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {

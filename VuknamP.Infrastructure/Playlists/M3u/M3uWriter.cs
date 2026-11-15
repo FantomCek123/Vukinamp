@@ -9,7 +9,8 @@ namespace VuknamP.Infrastructure.Playlists.M3u;
 
 /// <summary>
 /// Piše plejlistu u M3U (UTF-8 bez BOM-a): #EXTM3U, #PLAYLIST sa imenom, pa za svaku pesmu
-/// #EXTINF (ako se zna naslov ili trajanje) i red sa lokacijom.
+/// #EXTINF (ako se zna naslov ili trajanje) i red sa lokacijom. Sortirana plejlista ispred svake pesme upiše i njeno
+/// mesto u prvobitnom redosledu (<see cref="M3uFormat.AddedPositionPrefix"/>).
 /// </summary>
 public sealed class M3uWriter
 {
@@ -85,8 +86,25 @@ public sealed class M3uWriter
         AppendLine(builder, M3uFormat.Header);
         AppendLine(builder, M3uFormat.PlaylistNamePrefix + RemoveLineBreaks(playlist.Name));
 
+        // Sortirana plejlista pamti i redosled kojim su pesme dodate.
+        Dictionary<TrackId, int>? addedPositions = null;
+        if (playlist.IsSorted)
+        {
+            addedPositions = [];
+            var original = playlist.OriginalOrder;
+            for (var i = 0; i < original.Length; i++)
+            {
+                addedPositions[original[i]] = i;
+            }
+        }
+
         foreach (var track in playlist.Tracks)
         {
+            if (addedPositions is not null && addedPositions.TryGetValue(track.Id, out var position))
+            {
+                AppendLine(builder, string.Create(CultureInfo.InvariantCulture, $"{M3uFormat.AddedPositionPrefix}{position}"));
+            }
+
             if (track.Title.Length > 0 || track.Duration is not null)
             {
                 AppendLine(builder, FormatExtInf(track));

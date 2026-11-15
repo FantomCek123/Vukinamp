@@ -28,6 +28,7 @@ namespace VuknamP.UI.PlaylistWindow;
 internal sealed class PlaylistForm : Form
 {
     private const string Caption = "PLAYLIST";
+    private const string OriginalOrderText = "Original order (as added)";
     private const string EmptyListText = "Playlist is empty. Click + or drop files here.";
     private const string NoMatchesText = "No tracks match the filter. Esc clears it.";
     private const string FilterPlaceholder = "Filter by title or artist";
@@ -745,7 +746,9 @@ internal sealed class PlaylistForm : Form
         // dugmetu desno od filtera (stavka može da bude samo u jednom meniju, pa se pravi dvaput).
         var sort = new ToolStripMenuItem("Sort");
         sort.DropDownItems.AddRange(CreateSortItems());
+        sort.DropDownOpening += (_, _) => UpdateOriginalOrderItem(sort.DropDownItems);
         _sortMenu.Items.AddRange(CreateSortItems());
+        _sortMenu.Opening += (_, _) => UpdateOriginalOrderItem(_sortMenu.Items);
         var undo = new ToolStripMenuItem(WithKey("Undo", ShortcutAction.Undo));
         undo.Click += (_, _) => _forward(ShortcutAction.Undo);
         var filterItem = new ToolStripMenuItem("Filter…");
@@ -830,7 +833,28 @@ internal sealed class PlaylistForm : Form
         new ToolStripSeparator(),
         CreateItem("Reverse list", () => SortSelectedPlaylist(PlaylistSortOrder.Reverse)),
         CreateItem("Randomize list", () => SortSelectedPlaylist(PlaylistSortOrder.Random)),
+        new ToolStripSeparator(),
+        CreateOriginalOrderItem(),
     ];
+
+    // Vraća redosled kojim su pesme dodate; siva dok plejlista nije sortirana (nema šta da se vrati).
+    private ToolStripMenuItem CreateOriginalOrderItem()
+    {
+        var item = CreateItem(OriginalOrderText, () => SortSelectedPlaylist(PlaylistSortOrder.Original));
+        item.Tag = PlaylistSortOrder.Original;
+        return item;
+    }
+
+    private void UpdateOriginalOrderItem(ToolStripItemCollection items)
+    {
+        foreach (var item in items.OfType<ToolStripMenuItem>())
+        {
+            if (item.Tag is PlaylistSortOrder.Original)
+            {
+                item.Enabled = SelectedPlaylist?.IsSorted ?? false;
+            }
+        }
+    }
 
     private static ToolStripMenuItem CreateItem(string text, Action action) => CreateItem(text, action, out _);
 

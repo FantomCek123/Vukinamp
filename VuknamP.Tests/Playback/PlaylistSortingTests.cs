@@ -123,6 +123,74 @@ public sealed class PlaylistSortingTests
         Assert.Equal(["p2", "p1", "p3"], playlist.Reorder([playlist.Tracks[1], playlist.Tracks[0], playlist.Tracks[2]]).Tracks.Select(Title));
     }
 
+    // Zahtev korisnika: sortiranje "kako su ubačene", tj. plejlista pamti prvo stanje.
+    [Fact]
+    public void OriginalOrder_IsRestoredAfterSeveralSorts()
+    {
+        var playlist = PlaylistOf("p", Song("c"), Song("a"), Song("b"));
+        Assert.False(playlist.IsSorted);
+
+        var sorted = Sort(Sort(playlist, PlaylistSortOrder.Title), PlaylistSortOrder.Reverse);
+        Assert.True(sorted.IsSorted);
+        Assert.Equal(["c", "b", "a"], sorted.Tracks.Select(Title));
+
+        var restored = Sort(sorted, PlaylistSortOrder.Original);
+        Assert.Equal(["c", "a", "b"], restored.Tracks.Select(Title));
+        Assert.False(restored.IsSorted);
+        Assert.Equal(playlist.Id, restored.Id);
+    }
+
+    [Fact]
+    public void OriginalOrder_OfUnsortedPlaylist_KeepsInstance()
+    {
+        var playlist = PlaylistOf("p", 3);
+
+        Assert.Same(playlist, Sort(playlist, PlaylistSortOrder.Original));
+        Assert.Equal(playlist.Tracks.Select(track => track.Id), playlist.OriginalOrder.ToArray());
+    }
+
+    // Posle sortiranja: nova pesma ide na kraj prvobitnog redosleda, uklonjena nestaje, premeštanje ga ne menja.
+    [Fact]
+    public void OriginalOrder_FollowsAddRemoveAndIgnoresMoves()
+    {
+        var playlist = PlaylistOf("p", Song("c"), Song("a"), Song("b"));
+        var sorted = Sort(playlist, PlaylistSortOrder.Title)
+            .Insert(0, Song("d"))
+            .Remove(Song("a").Id)
+            .Move(0, 2);
+
+        Assert.True(sorted.IsSorted);
+        Assert.Equal(["c", "b", "d"], Sort(sorted, PlaylistSortOrder.Original).Tracks.Select(Title));
+    }
+
+    [Fact]
+    public void ManualMoveBackToOriginal_IsNoLongerSorted()
+    {
+        var playlist = PlaylistOf("p", Song("b"), Song("a"));
+
+        var sorted = Sort(playlist, PlaylistSortOrder.Title);
+        Assert.True(sorted.IsSorted);
+
+        Assert.False(sorted.Move(0, 1).IsSorted);
+        Assert.False(sorted.Clear().IsSorted);
+        Assert.True(sorted.Rename("q").IsSorted);
+    }
+
+    [Fact]
+    public void WithOriginalOrder_SkipsUnknownAndAppendsMissing()
+    {
+        var a = Song("a");
+        var b = Song("b");
+        var c = Song("c");
+        var playlist = PlaylistOf("p", a, b, c);
+
+        var loaded = playlist.WithOriginalOrder([c.Id, Song("unknown").Id, a.Id]);
+
+        Assert.True(loaded.IsSorted);
+        Assert.Equal([c.Id, a.Id, b.Id], loaded.OriginalOrder.ToArray());
+        Assert.False(playlist.WithOriginalOrder([a.Id, b.Id, c.Id]).IsSorted);
+    }
+
     private static Playlist Sort(Playlist playlist, PlaylistSortOrder order) =>
         PlaylistSorting.Apply(playlist, order, new Random(1), English);
 }
