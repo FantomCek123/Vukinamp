@@ -25,6 +25,7 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.T, "Ctrl+T", "Transition properties", "Opens the transition window: playlist weights over time, reset, pause, skip, and the transition settings.", ShortcutScope.Everywhere, ShortcutAction.ShowTransition),
         new(Keys.F1, "F1", "Keyboard shortcuts", "Shows this list.", ShortcutScope.Everywhere, ShortcutAction.ShowShortcuts),
         new(Keys.Alt | Keys.V, "Alt+V", "Video window", "Turns the Video window on or off. While it is on, it opens by itself when a track with video starts; closed, it stays off.", ShortcutScope.Everywhere, ShortcutAction.ToggleVideoWindow),
+        new(Keys.Control | Keys.Shift | Keys.K, "Ctrl+Shift+K", "Visualization window", "Opens or closes the Visualization window: the sound wave burning as flames and smoke. Double-click it for full screen.", ShortcutScope.Everywhere, ShortcutAction.ToggleVisualizationWindow),
         new(Keys.Control | Keys.Oemplus, "Ctrl+Plus", "Audio delay +", "Makes the sound come later than the picture, by the audio delay step (Settings, Video; default 50 ms).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayIncrease),
         new(Keys.Control | Keys.OemMinus, "Ctrl+Minus", "Audio delay −", "Makes the sound come earlier than the picture (for example with Bluetooth headphones).", ShortcutScope.Everywhere, ShortcutAction.AudioDelayDecrease),
         new(Keys.Control | Keys.D0, "Ctrl+0", "Reset audio delay", "Sets the audio delay back to zero.", ShortcutScope.Everywhere, ShortcutAction.AudioDelayReset),

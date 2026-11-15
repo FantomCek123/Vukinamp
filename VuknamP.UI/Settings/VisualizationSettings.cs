@@ -12,6 +12,7 @@ public static class VisualizationSettings
         ShowPeaksSetting.Instance,
         AnalyzerFalloffSetting.Instance,
         PeaksFalloffSetting.Instance,
+        VisualizationQualitySetting.Instance,
     ];
 
     /// <summary>Da li promena utiče na displej vizuelizacije.</summary>

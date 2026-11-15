@@ -35,6 +35,7 @@ Napomene:
 | Prozor tranzicije (Transition properties) | Ctrl+T | |
 | Spisak prečica (Keyboard shortcuts) | F1 | |
 | Prozor "Video" (prikaži / sakrij) | Alt+V | |
+| Prozor "Visualization" (plamen od talasa, prikaži / sakrij) | Ctrl+Shift+K | |
 | Kašnjenje zvuka + | Ctrl+Plus | |
 | Kašnjenje zvuka − | Ctrl+Minus | |
 | Kašnjenje zvuka na nulu | Ctrl+0 | |

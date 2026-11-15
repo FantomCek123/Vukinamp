@@ -48,4 +48,13 @@ public sealed record WindowLayout
 
     /// <summary>Veličina prozora "Video" u pikselima ekrana.</summary>
     public WindowSize? VideoSize { get; init; }
+
+    /// <summary>Da li je prozor "Visualization" (plamen od talasa zvuka) otvoren; ceo ekran se ne pamti.</summary>
+    public bool VisualizationVisible { get; init; }
+
+    /// <summary>Položaj prozora "Visualization" (u prozoru, ne na celom ekranu).</summary>
+    public WindowPoint? VisualizationLocation { get; init; }
+
+    /// <summary>Veličina prozora "Visualization" u pikselima ekrana.</summary>
+    public WindowSize? VisualizationSize { get; init; }
 }

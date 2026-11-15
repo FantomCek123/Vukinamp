@@ -37,4 +37,5 @@ public enum ShortcutAction
     ExitFullscreen,
     CycleAspectRatio,
     TakeSnapshot,
+    ToggleVisualizationWindow,
 }

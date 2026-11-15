@@ -30,6 +30,9 @@ public sealed class SessionWindowLayoutTests : IDisposable
             VideoClosed = true,
             VideoLocation = new WindowPoint(1200, 90),
             VideoSize = new WindowSize(640, 388),
+            VisualizationVisible = true,
+            VisualizationLocation = new WindowPoint(700, 300),
+            VisualizationSize = new WindowSize(800, 450),
         };
         using var store = CreateStore();
 
@@ -63,6 +66,8 @@ public sealed class SessionWindowLayoutTests : IDisposable
         Assert.False(result.State.Windows.VideoVisible);
         Assert.False(result.State.Windows.VideoClosed);
         Assert.Null(result.State.Windows.VideoLocation);
+        Assert.False(result.State.Windows.VisualizationVisible);
+        Assert.Null(result.State.Windows.VisualizationSize);
         Assert.Empty(result.Issues);
     }
 

@@ -113,6 +113,8 @@ internal sealed class MainForm : Form
     private readonly ToolStripMenuItem _playlistItem;
     private readonly ToolStripMenuItem _queueItem;
     private readonly ToolStripMenuItem _visualizationMenu;
+    private readonly VisualizationForm _visualizationForm;
+    private ToolStripMenuItem? _visualizationWindowItem;
     private readonly VisualizationView _visualization;
     private readonly ToolStripMenuItem _alwaysOnTopItem;
     private readonly ToolStripMenuItem _muteItem;
@@ -241,6 +243,12 @@ internal sealed class MainForm : Form
             (owner, paths) => _adder.AddPaths(owner, paths, playlistId: null, insertIndex: null),
             _adder.EnqueuePaths,
             LoadSubtitlesFromSearch));
+
+        // Prozor "Visualization" (Ctrl+Shift+K): plamen od talasa zvuka; prečice iz njega idu ovamo.
+        _visualizationForm = new VisualizationForm(player, settings, action => ExecuteShortcut(action));
+        _visualizationForm.VisibleChanged += (_, _) => UpdateWindowLayout();
+        _visualizationForm.LocationChanged += (_, _) => UpdateWindowLayout();
+        _visualizationForm.SizeChanged += (_, _) => UpdateWindowLayout();
         ApplyAlwaysOnTop();
 
         // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
@@ -434,6 +442,9 @@ internal sealed class MainForm : Form
             case ShortcutAction.AddUrl:
                 _adder.AddUrl(this);
                 return true;
+            case ShortcutAction.ToggleVisualizationWindow:
+                ToggleVisualizationWindow();
+                return true;
             case ShortcutAction.TogglePlaylistEditor:
                 TogglePlaylistWindow();
                 return true;
@@ -539,6 +550,7 @@ internal sealed class MainForm : Form
             _searchForm.Dispose();
             _video?.Dispose();
             _videoForm?.Dispose();
+            _visualizationForm.Dispose();
             _measureGraphics.Dispose();
             _measureBitmap.Dispose();
         }
@@ -613,6 +625,11 @@ internal sealed class MainForm : Form
         if (_windowLayout.VideoVisible)
         {
             _video?.ShowAtStartup();
+        }
+
+        if (_windowLayout.VisualizationVisible)
+        {
+            _visualizationForm.Open(this);
         }
 
         _isLayoutTracked = true;
@@ -980,6 +997,12 @@ internal sealed class MainForm : Form
         {
             _videoForm.RestoreLocation(WindowRestore.Fit(ToPoint(video), _videoForm.Size));
         }
+
+        if (windows.VisualizationLocation is { } visualization)
+        {
+            var visualizationSize = windows.VisualizationSize is { } saved ? new Size(saved.Width, saved.Height) : _visualizationForm.Size;
+            _visualizationForm.RestoreLayout(WindowRestore.Fit(ToPoint(visualization), visualizationSize), visualizationSize);
+        }
     }
 
     // Novi raspored za sesiju iz stanja prozora. Minimizovanje i zatvaranje glavnog prozora sakrivaju i ostale (i
@@ -996,8 +1019,14 @@ internal sealed class MainForm : Form
         var playlistLocation = _playlistForm.SavedLocation;
         var search = _searchForm.SavedBounds;
         var video = _videoForm?.SavedBounds;
+        var visualization = _visualizationForm.SavedBounds;
         _windowLayout = layout with
         {
+            VisualizationVisible = _visualizationForm.Visible,
+            VisualizationLocation = visualization is { } visualizationBounds ? ToWindowPoint(visualizationBounds.Location) : layout.VisualizationLocation,
+            VisualizationSize = visualization is { } visualizationArea && WindowSize.IsValid(visualizationArea.Width, visualizationArea.Height)
+                ? new WindowSize(visualizationArea.Width, visualizationArea.Height)
+                : layout.VisualizationSize,
             VideoVisible = _videoForm?.Visible ?? layout.VideoVisible,
             VideoClosed = _video?.IsClosedByUser ?? layout.VideoClosed,
             VideoLocation = video is { } videoBounds ? ToWindowPoint(videoBounds.Location) : layout.VideoLocation,
@@ -1045,6 +1074,11 @@ internal sealed class MainForm : Form
     private ToolStripMenuItem CreateVisualizationMenu()
     {
         var menu = new ToolStripMenuItem("Visualization");
+        _visualizationWindowItem = new ToolStripMenuItem(WithKey("Start/Stop visualization window", ShortcutAction.ToggleVisualizationWindow));
+        _visualizationWindowItem.Click += (_, _) => ToggleVisualizationWindow();
+        menu.DropDownItems.AddRange([_visualizationWindowItem, new ToolStripSeparator()]);
+
+        // Mali displej u glavnom prozoru.
         foreach (var choice in VisualizationModeSetting.Instance.Choices)
         {
             var mode = (VisualizationMode)choice.Value;
@@ -1063,6 +1097,19 @@ internal sealed class MainForm : Form
         _settings.Set(VisualizationModeSetting.Instance, VisualizationSettings.Next(_settings.GetValue(VisualizationModeSetting.Instance)));
 
     // Queue je deo prozora plejliste: uključivanje otvara i plejlistu ako je skrivena, da bi se queue odmah video.
+    private void ToggleVisualizationWindow()
+    {
+        if (_visualizationForm.Visible)
+        {
+            _visualizationForm.ExitFullscreen();
+            _visualizationForm.Hide();
+        }
+        else
+        {
+            _visualizationForm.Open(this);
+        }
+    }
+
     private void ToggleQueue()
     {
         var show = !_settings.GetValue(ShowQueueSetting.Instance);
@@ -1107,6 +1154,7 @@ internal sealed class MainForm : Form
         _doubleSizeItem.Checked = _isDoubleSize;
         _playlistItem.Checked = _playlistForm.Visible;
         _queueItem.Checked = _settings.GetValue(ShowQueueSetting.Instance);
+        _visualizationWindowItem!.Checked = _visualizationForm.Visible;
         var visualizationMode = _settings.GetValue(VisualizationModeSetting.Instance);
         foreach (var item in _visualizationMenu.DropDownItems.OfType<ToolStripMenuItem>())
         {
@@ -1275,6 +1323,7 @@ internal sealed class MainForm : Form
         _searchForm.TopMost = isOnTop;
         _preferencesForm.TopMost = isOnTop;
         _transitionForm.TopMost = isOnTop;
+        _visualizationForm.TopMost = isOnTop;
     }
 
     // Minimizovanje sakriva i prozore u vlasništvu glavnog, a vraćanje ih vraća, pa se prozor u tray skriva minimizovan.
