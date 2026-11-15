@@ -11,7 +11,7 @@ namespace VuknamP.UI.Visualization;
 /// sinusi koji zavise samo od reda ili samo od kolone (tablice po sličici). Talas se sam prilagođava pesmi (prati
 /// nedavni vrh), a spektar se crta kakav jeste (0–1). Redovi toka se računaju paralelno.
 /// </remarks>
-public sealed class FeedbackVisualizer
+public sealed class FeedbackVisualizer : IVisualizer
 {
     private const double ReferenceFrameSeconds = 1.0 / 30;
     private const double MaxStepSeconds = 0.1;
@@ -38,6 +38,7 @@ public sealed class FeedbackVisualizer
     private const int SparkRadius = 2;
 
     private readonly Random _random = new();
+    private readonly IFeedbackDrawer? _drawer;
 
     private float[] _current = [];
     private float[] _next = [];
@@ -55,8 +56,12 @@ public sealed class FeedbackVisualizer
 
         Preset = preset;
         Palette = preset.CreatePalette();
+        _drawer = preset.CreateDrawer?.Invoke();
         Resize(width, height);
     }
+
+    /// <summary>Vreme od početka, u sekundama (za crtače).</summary>
+    public double Time => _time;
 
     public VisualizerPreset Preset { get; }
 
@@ -119,6 +124,12 @@ public sealed class FeedbackVisualizer
 
         if (waveform.IsEmpty)
         {
+            return;
+        }
+
+        if (_drawer is not null)
+        {
+            _drawer.Draw(this, waveform, spectrum, bass, (float)seconds);
             return;
         }
 
@@ -497,8 +508,8 @@ public sealed class FeedbackVisualizer
         }
     }
 
-    // Prava linija sa sjajem oko nje (DDA: tačka na svaki piksel duže ose).
-    private void DrawLine(float x0, float y0, float x1, float y1)
+    /// <summary>Prava linija sa sjajem oko nje (DDA: tačka na svaki piksel duže ose); i u ogledalu, po simetriji.</summary>
+    public void DrawLine(float x0, float y0, float x1, float y1)
     {
         var steps = (int)MathF.Ceiling(Math.Max(MathF.Abs(x1 - x0), MathF.Abs(y1 - y0)));
         steps = Math.Max(steps, 1);
@@ -515,8 +526,8 @@ public sealed class FeedbackVisualizer
         }
     }
 
-    // Tačka, i njene slike u ogledalu kad vizualizator ima simetriju.
-    private void Light(int x, int y, float intensity)
+    /// <summary>Tačka jačine 0–1 (jača ostaje), i njene slike u ogledalu kad vizualizator ima simetriju.</summary>
+    public void Light(int x, int y, float intensity)
     {
         Plot(x, y, intensity);
         switch (Preset.Symmetry)

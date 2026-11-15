@@ -16,6 +16,9 @@ public sealed record VisualizerPreset
 
     public VisualizerSymmetry Symmetry { get; init; }
 
+    /// <summary>Crtač oblika umesto talasa (<see cref="Shape"/> se tada ne koristi); null: crta se talas.</summary>
+    public Func<IFeedbackDrawer>? CreateDrawer { get; init; }
+
     /// <summary>Koliko slike ostane posle sličice (ostatak tamni).</summary>
     public float Decay { get; init; } = 0.94f;
 

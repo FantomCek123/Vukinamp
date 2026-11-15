@@ -101,7 +101,7 @@ public sealed class VisualizationForm : Form
     public bool IsFullscreen => _isFullscreen;
 
     /// <summary>Vizualizator koji se prikazuje; null pre prve sličice.</summary>
-    public VisualizerPreset? CurrentVisualizer => _cycle?.Current;
+    public VisualizerDefinition? CurrentVisualizer => _cycle?.Current;
 
     /// <summary>Položaj i veličina za sesiju: u prozoru (ne na celom ekranu); null dok prozor nije otvaran ni vraćen.</summary>
     public Rectangle? SavedBounds => _hasBeenShown ? (_isFullscreen ? _windowedBounds : Bounds) : null;

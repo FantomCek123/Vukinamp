@@ -2,27 +2,27 @@ namespace VuknamP.UI.Visualization;
 
 /// <summary>
 /// Smenjuje vizualizatore u prozoru "Visualization" sam, bez izbora korisnika (zahtev korisnika: "da se menjaju na
-/// svakih 10–15 sekundi, smooth tranzicija, korisnik ne može da ih bira"): posle nasumičnog vremena između
+/// svakih 10–15 sekundi, smooth tranzicija, korisnik ne može da ih bira", pa "neka ide od 10 do 30 s"): posle nasumičnog vremena između
 /// <see cref="MinChangeInterval"/> i <see cref="MaxChangeInterval"/> prelazi na sledeći iz izmešanog redosleda (nijedan
 /// se ne ponavlja dok se ne prikažu svi). Prelaz traje <see cref="TransitionDuration"/>: novi vizualizator preuzme sliku
-/// starog, oba rade, a boje se glatko pretapaju.
+/// starog (kad su oba vizualizatori sa tragom), oba rade, a boje se glatko pretapaju.
 /// </summary>
 public sealed class VisualizerCycle
 {
     public static readonly TimeSpan MinChangeInterval = TimeSpan.FromSeconds(10);
 
-    public static readonly TimeSpan MaxChangeInterval = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan MaxChangeInterval = TimeSpan.FromSeconds(30);
 
-    public static readonly TimeSpan TransitionDuration = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan TransitionDuration = TimeSpan.FromSeconds(4);
 
     private const int ColorMask = 0xFF;
     private const int Opaque = unchecked((int)0xFF000000);
 
-    private readonly IReadOnlyList<VisualizerPreset> _presets;
+    private readonly IReadOnlyList<VisualizerDefinition> _presets;
     private readonly Random _random;
     private readonly Queue<int> _upcoming = new();
-    private FeedbackVisualizer _current;
-    private FeedbackVisualizer? _incoming;
+    private IVisualizer _current;
+    private IVisualizer? _incoming;
     private int[] _incomingPixels = [];
     private int _currentIndex;
     private int _incomingIndex;
@@ -30,7 +30,7 @@ public sealed class VisualizerCycle
     private TimeSpan _nextChange;
     private TimeSpan _transition;
 
-    public VisualizerCycle(IReadOnlyList<VisualizerPreset> presets, int width, int height, Random random)
+    public VisualizerCycle(IReadOnlyList<VisualizerDefinition> presets, int width, int height, Random random)
     {
         ArgumentNullException.ThrowIfNull(presets);
         ArgumentNullException.ThrowIfNull(random);
@@ -42,12 +42,12 @@ public sealed class VisualizerCycle
         _presets = presets;
         _random = random;
         _currentIndex = TakeNext(previous: -1);
-        _current = new FeedbackVisualizer(presets[_currentIndex], width, height);
+        _current = presets[_currentIndex].Create(width, height);
         _nextChange = PickInterval();
     }
 
     /// <summary>Vizualizator koji se prikazuje (za vreme prelaza: onaj na koji se prelazi).</summary>
-    public VisualizerPreset Current => _presets[CurrentIndex];
+    public VisualizerDefinition Current => _presets[CurrentIndex];
 
     public int CurrentIndex => _incoming is null ? _currentIndex : _incomingIndex;
 
@@ -128,8 +128,11 @@ public sealed class VisualizerCycle
 
     private void StartChange(int index)
     {
-        _incoming = new FeedbackVisualizer(_presets[index], _current.Width, _current.Height);
-        _incoming.CopyFrom(_current);
+        _incoming = _presets[index].Create(_current.Width, _current.Height);
+        if (_incoming is FeedbackVisualizer incoming && _current is FeedbackVisualizer current)
+        {
+            incoming.CopyFrom(current);
+        }
         _incomingIndex = index;
         _transition = TimeSpan.Zero;
         _sinceChange = TimeSpan.Zero;

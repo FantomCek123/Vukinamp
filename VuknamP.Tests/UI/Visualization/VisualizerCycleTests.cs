@@ -8,18 +8,21 @@ public sealed class VisualizerCycleTests
     private const int Height = 18;
     private static readonly TimeSpan Frame = TimeSpan.FromSeconds(1.0 / 30);
 
-    // Zahtev korisnika: oko 100 vizualizatora, svaki drugačiji.
+    // Zahtevi korisnika: oko 100 vizualizatora, i to raznih vrsta (fraktali, oblici), ne samo talasi sa tragom.
     [Fact]
-    public void Presets_AreHundredDistinct()
+    public void Presets_AreHundredOfManyKinds()
     {
         var all = VisualizerPresets.All;
 
         Assert.Equal(100, all.Count);
         Assert.Equal(VisualizerPresets.Count, all.Count);
         Assert.Equal(all.Count, all.Select(preset => preset.Name).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(all.Count, all.Select(Signature).Distinct().Count());
-        Assert.All(Enum.GetValues<WaveShape>(), shape => Assert.Contains(all, preset => preset.Shape == shape));
-        Assert.All(Enum.GetValues<VisualizerSymmetry>(), symmetry => Assert.Contains(all, preset => preset.Symmetry == symmetry));
+        Assert.True(all.Select(preset => preset.Family).Distinct().Count() >= 12, "Premalo vrsta vizualizatora.");
+        Assert.True(all.Count(preset => preset.Family == "Wave") <= 30, "Talasa sa tragom ima previše.");
+        Assert.True(all.Count(preset => preset.Family is "Julia" or "Mandelbrot" or "Burning ship" or "IFS" or "Tree") >= 25, "Premalo fraktala.");
+        Assert.Equal(VisualizerPresets.WaveCount, VisualizerPresets.Waves.Count);
+        Assert.Equal(VisualizerPresets.WaveCount, VisualizerPresets.Waves.Select(Signature).Distinct().Count());
+        Assert.All(Enum.GetValues<WaveShape>(), shape => Assert.Contains(VisualizerPresets.Waves, preset => preset.Shape == shape));
         Assert.Equal("Smoke and lightning", all[0].Name);
     }
 
@@ -31,9 +34,9 @@ public sealed class VisualizerCycleTests
         Assert.False(string.IsNullOrWhiteSpace(VisualizerPresets.All[^1].Name));
     }
 
-    // Menja se sam posle 10–15 s, sa prelazom od 3 s.
+    // Menja se sam posle 10–30 s, sa prelazom od 4 s.
     [Fact]
-    public void ChangesByItselfEveryTenToFifteenSeconds()
+    public void ChangesByItselfEveryTenToThirtySeconds()
     {
         for (var seed = 0; seed < 5; seed++)
         {
@@ -45,7 +48,7 @@ public sealed class VisualizerCycleTests
             Assert.InRange(changedAt, VisualizerCycle.MinChangeInterval, VisualizerCycle.MaxChangeInterval + Frame);
             Assert.NotEqual(first, cycle.CurrentIndex);
 
-            // Prelaz traje 3 s, a posle njega novi vizualizator ostaje 10–15 s.
+            // Prelaz traje 4 s, a posle njega novi vizualizator ostaje 10–30 s.
             Run(cycle, VisualizerCycle.TransitionDuration - (Frame * 3));
             Assert.True(cycle.IsChanging);
             Run(cycle, Frame * 4);
@@ -122,7 +125,7 @@ public sealed class VisualizerCycleTests
         {
             Run(cycle, Frame);
             elapsed += Frame;
-            Assert.True(elapsed < TimeSpan.FromMinutes(1), "Vizualizator se ne menja.");
+            Assert.True(elapsed < TimeSpan.FromMinutes(2), "Vizualizator se ne menja.");
         }
 
         return elapsed;

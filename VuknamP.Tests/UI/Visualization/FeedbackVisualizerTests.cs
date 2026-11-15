@@ -8,7 +8,7 @@ public sealed class FeedbackVisualizerTests
     private const int Width = 64;
     private const int Height = 36;
     private static readonly TimeSpan Frame = TimeSpan.FromSeconds(1.0 / 30);
-    private static readonly VisualizerPreset Smoke = VisualizerPresets.All[0];
+    private static readonly VisualizerPreset Smoke = VisualizerPresets.Waves[0];
 
     [Fact]
     public void New_IsBlack()
@@ -75,8 +75,8 @@ public sealed class FeedbackVisualizerTests
     [MemberData(nameof(AllKinds))]
     public void EveryPreset_DrawsSoundWithinRange(int index)
     {
-        var kind = VisualizerPresets.All[index].Name;
-        var visualizer = new FeedbackVisualizer(VisualizerPresets.All[index], Width, Height);
+        var kind = VisualizerPresets.Waves[index].Name;
+        var visualizer = new FeedbackVisualizer(VisualizerPresets.Waves[index], Width, Height);
         var wave = Enumerable.Range(0, Width).Select(i => MathF.Sin(i / 3f) * 0.5f).ToArray();
         var spectrum = Enumerable.Repeat(0.6f, 48).ToArray();
 
@@ -98,7 +98,7 @@ public sealed class FeedbackVisualizerTests
     {
         var visualizer = new FeedbackVisualizer(Smoke, Width, Height);
         visualizer.Step(new float[Width], [], bass: 0, Frame);
-        var copy = new FeedbackVisualizer(VisualizerPresets.All[4], Width, Height);
+        var copy = new FeedbackVisualizer(VisualizerPresets.Waves[4], Width, Height);
         copy.CopyFrom(visualizer);
         Assert.Equal(visualizer.Intensity.ToArray(), copy.Intensity.ToArray());
 
@@ -113,7 +113,7 @@ public sealed class FeedbackVisualizerTests
     [Fact]
     public void Palettes_GoFromBlackToBright()
     {
-        foreach (var preset in VisualizerPresets.All)
+        foreach (var preset in VisualizerPresets.Waves)
         {
             var palette = preset.CreatePalette();
             palette.Prepare(12.5);
@@ -143,7 +143,7 @@ public sealed class FeedbackVisualizerTests
     public static TheoryData<int> AllKinds()
     {
         var data = new TheoryData<int>();
-        for (var i = 0; i < VisualizerPresets.Count; i++)
+        for (var i = 0; i < VisualizerPresets.WaveCount; i++)
         {
             data.Add(i);
         }
