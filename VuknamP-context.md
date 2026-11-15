@@ -286,7 +286,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 
 **Vizuelizacija (zahtev korisnika posle koraka 34, "kao kod Winampa"):**
 - Displej 76×16 ispod vremena u glavnom prozoru (isto mesto i veličina kao u Winampu). Režimi: **Spectrum analyzer** (podrazumevano), **Oscilloscope**, **Off**; klik na displej ide redom kroz njih, a isti izbor je u glavnom meniju (podmeni "Visualization", sa "Visualization options…").
-- Spektar: 19 debelih stubića (3 px + 1 px razmaka) ili tanki (jedan po koloni), boje po redovima kao Winamp `viscolor.txt` (zelena dole, žuta, narandžasta, crvena gore), sivi vrhovi koji kratko lebde pa padaju ubrzano; stubić odmah skoči, pa pada ravnomerno. Pozadina sa tačkicama u svakom drugom redu i koloni.
+- Spektar: 19 debelih stubića (3 px + 1 px razmaka) ili tanki (jedan po koloni), boje po redovima kao Winamp `viscolor.txt` (zelena dole, žuta, narandžasta, crvena gore), beli vrhovi koji kratko lebde pa padaju ubrzano; stubić odmah skoči, pa pada ravnomerno. Na običnoj muzici stubić u proseku stoji na pola visine (displej pokriva 40 dB; posle prve probe korisnik je tražio niže stubiće, 50% više pomeranja i bele vrhove). Pozadina sa tačkicama u svakom drugom redu i koloni.
 - Osciloskop: talasni oblik poslednjih 20 ms kao linija, svetlija bliže sredini.
 - Prikazuje zvuk koji se upravo čuje (uračunato kašnjenje izlaza), pre glasnoće (slajder i Mute ne utiču na njega, kao u Winampu); u pauzi i stopu stubići padnu.
 - Strana podešavanja "Visualization": Visualization (režim), Bands (Thick / Thin), Show peaks, Analyzer falloff i Peaks falloff (Slower, Slow, Moderate, Fast, Faster); izgled spektra je posivljen kad spektar nije izabran.

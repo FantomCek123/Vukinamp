@@ -48,14 +48,17 @@ public sealed class SpectrumAnimator
         }
     }
 
-    /// <summary>Koliko visine displeja stubić padne u sekundi.</summary>
+    /// <summary>
+    /// Koliko visine displeja stubić padne u sekundi. Brzine prate opseg spektra (40 dB): stubić za sekundu padne isto
+    /// decibela kao ranije uz 60 dB, pa prati pesmu, a pomera se 1,5 puta više.
+    /// </summary>
     public static float GetBarFalloff(VisualizationFalloff falloff) => falloff switch
     {
-        VisualizationFalloff.Slower => 0.8f,
-        VisualizationFalloff.Slow => 1.4f,
-        VisualizationFalloff.Fast => 3.6f,
-        VisualizationFalloff.Faster => 5.4f,
-        _ => 2.4f,
+        VisualizationFalloff.Slower => 1.2f,
+        VisualizationFalloff.Slow => 2.1f,
+        VisualizationFalloff.Fast => 5.4f,
+        VisualizationFalloff.Faster => 8.1f,
+        _ => 3.6f,
     };
 
     /// <summary>Ubrzanje pada vrha (visina displeja u sekundi na kvadrat).</summary>

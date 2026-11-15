@@ -106,11 +106,13 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color TabInactive = Color.FromArgb(0x2C, 0x2E, 0x3A);
     private static readonly Color TabInactiveText = Color.FromArgb(0xA4, 0xAA, 0xBE);
 
-    // Stubići i osciloskop u klasičnim Winamp bojama, na pozadini LCD-a ovog skina.
+    // Stubići i osciloskop u klasičnim Winamp bojama, na pozadini LCD-a ovog skina; vrhovi su beli (zahtev korisnika),
+    // da se jasno vidi kako padaju.
     private static readonly VisualizationPalette VisualizationColors = VisualizationPalette.Classic with
     {
         Background = Lcd,
         Dots = LcdGhost,
+        Peak = Color.FromArgb(0xFF, 0xFF, 0xFF),
     };
 
     private readonly StringFormat _listLeftFormat;

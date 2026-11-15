@@ -22,7 +22,12 @@ public sealed class SpectrumAnalyzer
 
     public const double MaxFrequency = 16_000;
 
-    public const double DynamicRangeDecibels = 60;
+    /// <summary>
+    /// Koliko decibela ispod pune jačine je dno displeja. Izmereno na muzici (YouTube keš): srednji nivo opsega je oko
+    /// −21 dB, pa uz 40 dB stubić u proseku stoji na pola visine, a promene u pesmi ga pomeraju 1,5 puta više nego uz
+    /// 60 dB (zahtev korisnika: niži stubići, a 50% više pomeranja).
+    /// </summary>
+    public const double DynamicRangeDecibels = 40;
 
     public const double TiltDecibelsPerOctave = 3;
 

@@ -36,13 +36,14 @@ public sealed class SpectrumAnalyzerTests
         Assert.Equal(1f, bands[ExpectedBand(1_000)]);
     }
 
-    // 30 dB tišiji sinus je niži za polovinu visine (opseg prikaza je 60 dB).
+    // 20 dB tišiji sinus je niži za polovinu visine (opseg prikaza je 40 dB).
     [Fact]
     public void Level_IsLinearInDecibels()
     {
         var louder = Analyze(Sine(1_000, Math.Pow(10, -20 / 20.0)))[ExpectedBand(1_000)];
-        var quieter = Analyze(Sine(1_000, Math.Pow(10, -50 / 20.0)))[ExpectedBand(1_000)];
+        var quieter = Analyze(Sine(1_000, Math.Pow(10, -40 / 20.0)))[ExpectedBand(1_000)];
 
+        Assert.Equal(40, SpectrumAnalyzer.DynamicRangeDecibels);
         Assert.InRange(louder - quieter, 0.47f, 0.53f);
     }
 
