@@ -14,8 +14,6 @@ public static class UiSettings
         AlwaysOnTopSetting.Instance,
         PreventSleepSetting.Instance,
         FileAssociationSetting.Instance,
-        StartMenuShortcutSetting.Instance,
-        DesktopShortcutSetting.Instance,
         ProcessPrioritySetting.Instance,
         StartupActionSetting.Instance,
         Saving.SaveFileModeSetting.Instance,

@@ -66,6 +66,13 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Deinstaler: samo briše "Open with" upise ovog korisnika i izlazi (bez prozora, loga i podešavanja).
+        if (InstallerIntegration.IsUnregister(args))
+        {
+            FileAssociations.ForCurrentProcess(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).Apply(isEnabled: false);
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
         var paths = AppPaths.ForCurrentProcess();
 
@@ -84,6 +91,9 @@ internal static partial class Program
 
             return;
         }
+
+        // Instaler po ovom mutexu vidi da VuknamP radi i traži da se zatvori pre nadogradnje ili deinstalacije.
+        using var runningMutex = new Mutex(initiallyOwned: false, InstallerIntegration.RunningMutexName);
 
         // Log prvi, da i greške pri pokretanju (podešavanja, sesija, zvuk) imaju gde da se upišu.
         using var logging = new FileLoggerFactory(new FileLoggerOptions(paths.LogsDirectory)
@@ -210,11 +220,6 @@ internal static partial class Program
         var associations = FileAssociations.ForCurrentProcess(logging.CreateLogger<FileAssociations>());
         associations.OnStartup(settings.GetValue(FileAssociationSetting.Instance));
 
-        // Prečice u Start meniju (Windows pretraga "vuknamp") i na desktopu; program se samo prekopira, bez instalacije,
-        // pa se prečice pri pokretanju ispravljaju ako je folder premešten.
-        var shortcuts = AppShortcuts.ForCurrentProcess(logging.CreateLogger<AppShortcuts>());
-        shortcuts.OnStartup(settings.GetValue(StartMenuShortcutSetting.Instance), settings.GetValue(DesktopShortcutSetting.Instance));
-
         var saver = new PeriodicSessionSaver(
             sessionStore,
             TakeSnapshot,
@@ -241,16 +246,6 @@ internal static partial class Program
             if (e.Affects(FileAssociationSetting.Instance))
             {
                 associations.Apply(settings.GetValue(FileAssociationSetting.Instance));
-            }
-
-            if (e.Affects(StartMenuShortcutSetting.Instance))
-            {
-                shortcuts.ApplyStartMenu(settings.GetValue(StartMenuShortcutSetting.Instance));
-            }
-
-            if (e.Affects(DesktopShortcutSetting.Instance))
-            {
-                shortcuts.ApplyDesktop(settings.GetValue(DesktopShortcutSetting.Instance));
             }
 
             if (e.Affects(ProcessPrioritySetting.Instance))

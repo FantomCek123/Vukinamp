@@ -56,5 +56,9 @@ Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše 
 - Paleta iz `viscolor.txt` kad dođu klasični skinovi (`VisualizationPalette` već prati taj raspored).
 - Winamp vizualizacije: bez instaliranog Winampa nema ničega; po želji ugraditi projectM (otvoreni MilkDrop, LGPL) kao zamenu kad Winampa nema. Dodaci koji traže još Winamp servisa (npr. gen_ff skinovan okvir) mogu da zatraže dopunu oponašanja (vishost.log).
 
+## Distribucija
+- Digitalni potpis instalera i programa (sertifikat za potpisivanje koda se kupuje; uz njega SmartScreen ne
+  upozorava pri prvom pokretanju skinutog `VuknamP-<verzija>-Setup.exe`). Odluka korisnika: da li i koji sertifikat.
+
 ## Van opsega (samo ako korisnik zatraži)
 - Ekvilajzer, editovanje tagova, Last.fm.

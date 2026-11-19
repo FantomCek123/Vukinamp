@@ -4,11 +4,14 @@
 
 .DESCRIPTION
     U folderu artifacts\release nastaju:
-      VuknamP-<verzija>-win-x64\            program (VuknamP.exe, TagLibSharp.dll, VisHost\VuknamP.VisHost.exe, README, licence);
-                                            prekopira se gde god, a program sam pravi prečice u Start meniju i na desktopu
-      VuknamP-<verzija>-win-x64.zip         obično izdanje: podaci u %LOCALAPPDATA%\VuknamP
-      VuknamP-<verzija>-win-x64-portable.zip prenosivo izdanje: sa fajlom VuknamP.portable, podaci pored programa (USB)
-    Testovi se pokreću pre izdanja, osim uz -SkipTests.
+      VuknamP-<verzija>-Setup.exe           instaler (Inno Setup): čarobnjak, Start meni, desktop, "Uninstall" u Windows
+                                            podešavanjima, nadogradnja preko stare verzije; podaci u %LOCALAPPDATA%\VuknamP
+      VuknamP-<verzija>-win-x64-portable.zip prenosivo izdanje bez instalacije: sa fajlom VuknamP.portable, podaci pored
+                                            programa (USB)
+      VuknamP-<verzija>-win-x64\            fajlovi programa od kojih se prave oba (VuknamP.exe, TagLibSharp.dll,
+                                            VisHost\VuknamP.VisHost.exe, licence)
+    Testovi se pokreću pre izdanja, osim uz -SkipTests. Instaler traži Inno Setup 6 (ISCC.exe); ako ga nema:
+      winget install --id JRSoftware.InnoSetup -e --scope user
 
 .EXAMPLE
     .\publish.ps1
@@ -33,6 +36,33 @@ function Invoke-Dotnet {
         throw "dotnet $($args -join ' ') nije uspeo (izlazni kod $LASTEXITCODE)."
     }
 }
+
+# ISCC.exe (Inno Setup 6): PATH, pa upis instalacije (za korisnika ili za sve), pa uobičajeni folderi.
+function Find-InnoCompiler {
+    $command = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
+    if ($command) {
+        return $command.Source
+    }
+
+    $uninstallKeys = @(
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1')
+    $folders = @($uninstallKeys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).InstallLocation }) + @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'),
+        (Join-Path $env:ProgramFiles 'Inno Setup 6'))
+    foreach ($folder in $folders | Where-Object { $_ }) {
+        $candidate = Join-Path $folder 'ISCC.exe'
+        if (Test-Path $candidate) {
+            return $candidate
+        }
+    }
+
+    throw 'Inno Setup 6 nije instaliran (ISCC.exe). Instaliraj ga: winget install --id JRSoftware.InnoSetup -e --scope user'
+}
+
+$iscc = Find-InnoCompiler
 
 if (-not $SkipTests) {
     Write-Host 'Testovi...'
@@ -83,30 +113,17 @@ kept in this folder instead of %LOCALAPPDATA%\VuknamP.
 "@
 Set-Content -Path (Join-Path $output 'THIRD-PARTY-NOTICES.txt') -Value $notice -Encoding utf8
 
-# Program se ne instalira: folder se prekopira, a VuknamP sam pravi prečice (Start meni i desktop).
-$readme = @"
-VuknamP $version
-
-No installation is needed. Copy this whole folder wherever you like (for example C:\Programs\VuknamP, or a USB
-stick) and start VuknamP.exe.
-
-The first time it starts, VuknamP adds itself to the Start menu, so pressing the Windows key and typing "vuknamp"
-finds it, and puts a VuknamP shortcut on the desktop. Both can be turned off in Preferences > Windows.
-If you move the folder later, start VuknamP.exe once from the new place and the shortcuts are fixed.
-
-Settings, playlists and the cache are kept in %LOCALAPPDATA%\VuknamP. With a file named VuknamP.portable next to
-VuknamP.exe (the portable zip has it), they are kept in this folder instead.
-
-To remove VuknamP: turn off both shortcuts in Preferences > Windows (or delete them), close VuknamP, delete this
-folder and, if you want, %LOCALAPPDATA%\VuknamP.
-"@
-Set-Content -Path (Join-Path $output 'README.txt') -Value $readme -Encoding utf8
-
-$zip = Join-Path $release "$name.zip"
+$setup = Join-Path $release "VuknamP-$version-Setup.exe"
 $portableZip = Join-Path $release "$name-portable.zip"
-Remove-Item $zip, $portableZip -ErrorAction SilentlyContinue
+Remove-Item $setup, $portableZip -ErrorAction SilentlyContinue
 
-Compress-Archive -Path (Join-Path $output '*') -DestinationPath $zip
+# Instaler: Inno Setup prevodi installer\VuknamP.iss nad fajlovima izdanja.
+Write-Host 'Instaler...'
+& $iscc /Q "/DAppVersion=$version" "/DSourceDir=$output" "/DOutputDir=$release" `
+    "/DIconFile=$(Join-Path $root 'VuknamP.UI\VuknamP.ico')" (Join-Path $root 'installer\VuknamP.iss')
+if ($LASTEXITCODE -ne 0) {
+    throw "Inno Setup nije napravio instaler (izlazni kod $LASTEXITCODE)."
+}
 
 # Prenosivo: isti fajlovi u folderu VuknamP, uz prazan VuknamP.portable.
 $portableStage = Join-Path $build 'portable\VuknamP'
@@ -121,5 +138,5 @@ Compress-Archive -Path $portableStage -DestinationPath $portableZip
 $exe = Get-Item (Join-Path $output 'VuknamP.exe')
 Write-Host ''
 Write-Host ("VuknamP.exe: {0:N1} MB" -f ($exe.Length / 1MB))
-Write-Host "Obično:     $zip"
+Write-Host ("Instaler:   {0} ({1:N1} MB)" -f $setup, ((Get-Item $setup).Length / 1MB))
 Write-Host "Prenosivo:  $portableZip"
