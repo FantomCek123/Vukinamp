@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     U folderu artifacts\release nastaju:
-      VuknamP-<verzija>-win-x64\            program (VuknamP.exe, TagLibSharp.dll, VisHost\VuknamP.VisHost.exe, licence)
+      VuknamP-<verzija>-win-x64\            program (VuknamP.exe, TagLibSharp.dll, VisHost\VuknamP.VisHost.exe, README, licence);
+                                            prekopira se gde god, a program sam pravi prečice u Start meniju i na desktopu
       VuknamP-<verzija>-win-x64.zip         obično izdanje: podaci u %LOCALAPPDATA%\VuknamP
       VuknamP-<verzija>-win-x64-portable.zip prenosivo izdanje: sa fajlom VuknamP.portable, podaci pored programa (USB)
     Testovi se pokreću pre izdanja, osim uz -SkipTests.
@@ -81,6 +82,25 @@ Portable mode: if a file named VuknamP.portable is next to VuknamP.exe, settings
 kept in this folder instead of %LOCALAPPDATA%\VuknamP.
 "@
 Set-Content -Path (Join-Path $output 'THIRD-PARTY-NOTICES.txt') -Value $notice -Encoding utf8
+
+# Program se ne instalira: folder se prekopira, a VuknamP sam pravi prečice (Start meni i desktop).
+$readme = @"
+VuknamP $version
+
+No installation is needed. Copy this whole folder wherever you like (for example C:\Programs\VuknamP, or a USB
+stick) and start VuknamP.exe.
+
+The first time it starts, VuknamP adds itself to the Start menu, so pressing the Windows key and typing "vuknamp"
+finds it, and puts a VuknamP shortcut on the desktop. Both can be turned off in Preferences > Windows.
+If you move the folder later, start VuknamP.exe once from the new place and the shortcuts are fixed.
+
+Settings, playlists and the cache are kept in %LOCALAPPDATA%\VuknamP. With a file named VuknamP.portable next to
+VuknamP.exe (the portable zip has it), they are kept in this folder instead.
+
+To remove VuknamP: turn off both shortcuts in Preferences > Windows (or delete them), close VuknamP, delete this
+folder and, if you want, %LOCALAPPDATA%\VuknamP.
+"@
+Set-Content -Path (Join-Path $output 'README.txt') -Value $readme -Encoding utf8
 
 $zip = Join-Path $release "$name.zip"
 $portableZip = Join-Path $release "$name-portable.zip"

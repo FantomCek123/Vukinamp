@@ -210,6 +210,11 @@ internal static partial class Program
         var associations = FileAssociations.ForCurrentProcess(logging.CreateLogger<FileAssociations>());
         associations.OnStartup(settings.GetValue(FileAssociationSetting.Instance));
 
+        // Prečice u Start meniju (Windows pretraga "vuknamp") i na desktopu; program se samo prekopira, bez instalacije,
+        // pa se prečice pri pokretanju ispravljaju ako je folder premešten.
+        var shortcuts = AppShortcuts.ForCurrentProcess(logging.CreateLogger<AppShortcuts>());
+        shortcuts.OnStartup(settings.GetValue(StartMenuShortcutSetting.Instance), settings.GetValue(DesktopShortcutSetting.Instance));
+
         var saver = new PeriodicSessionSaver(
             sessionStore,
             TakeSnapshot,
@@ -236,6 +241,16 @@ internal static partial class Program
             if (e.Affects(FileAssociationSetting.Instance))
             {
                 associations.Apply(settings.GetValue(FileAssociationSetting.Instance));
+            }
+
+            if (e.Affects(StartMenuShortcutSetting.Instance))
+            {
+                shortcuts.ApplyStartMenu(settings.GetValue(StartMenuShortcutSetting.Instance));
+            }
+
+            if (e.Affects(DesktopShortcutSetting.Instance))
+            {
+                shortcuts.ApplyDesktop(settings.GetValue(DesktopShortcutSetting.Instance));
             }
 
             if (e.Affects(ProcessPrioritySetting.Instance))

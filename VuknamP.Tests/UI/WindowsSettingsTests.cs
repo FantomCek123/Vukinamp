@@ -13,6 +13,8 @@ public sealed class WindowsSettingsTests
         { CloseToTraySetting.Instance, "windows.closeToTray", false },
         { AlwaysOnTopSetting.Instance, "windows.alwaysOnTop", false },
         { PreventSleepSetting.Instance, "windows.preventSleep", true },
+        { StartMenuShortcutSetting.Instance, "windows.startMenuShortcut", true },
+        { DesktopShortcutSetting.Instance, "windows.desktopShortcut", true },
     };
 
     [Theory]
@@ -36,7 +38,7 @@ public sealed class WindowsSettingsTests
             .ToArray();
 
         Assert.Equal(
-            ["windows.minimizeToTray", "windows.closeToTray", "windows.alwaysOnTop", "windows.preventSleep", "windows.fileAssociation", "windows.font"],
+            ["windows.minimizeToTray", "windows.closeToTray", "windows.alwaysOnTop", "windows.preventSleep", "windows.fileAssociation", "windows.startMenuShortcut", "windows.desktopShortcut", "windows.font"],
             keys);
     }
 
