@@ -35,7 +35,8 @@ public sealed class VideoMenu : IDisposable
     private readonly ToolStripMenuItem? _findManually;
     private readonly List<(VideoAspectRatio Mode, ToolStripMenuItem Item)> _aspectItems = [];
 
-    public VideoMenu(VideoPresenter presenter, bool canOpenOptions)
+    /// <param name="saveFile">Čuva kopiju fajla koji svira ("Save file…", Ctrl+S); bez nje stavke nema.</param>
+    public VideoMenu(VideoPresenter presenter, bool canOpenOptions, Action? saveFile = null)
     {
         ArgumentNullException.ThrowIfNull(presenter);
         _presenter = presenter;
@@ -104,7 +105,13 @@ public sealed class VideoMenu : IDisposable
         _snapshot = Item("Take snapshot", ShortcutAction.TakeSnapshot, () => _ = presenter.TakeSnapshotAsync());
         _alwaysOnTop = Item("Always on top", ShortcutAction.ToggleAlwaysOnTop, presenter.ToggleAlwaysOnTop);
 
-        _menu.Items.AddRange([_fullscreen, aspect, new ToolStripSeparator(), delay, subtitles, _snapshot, _alwaysOnTop]);
+        _menu.Items.AddRange([_fullscreen, aspect, new ToolStripSeparator(), delay, subtitles, _snapshot]);
+        if (saveFile is not null)
+        {
+            _menu.Items.Add(Item("Save file…", ShortcutAction.SaveFile, saveFile));
+        }
+
+        _menu.Items.Add(_alwaysOnTop);
 
         if (canOpenOptions)
         {

@@ -91,7 +91,15 @@ public sealed partial class VideoPresenter : IDisposable
     private long _subtitleVersion;
 
     /// <param name="openOptions">Otvara Preferences na strani "Video" (stavka "Video options…"); bez nje stavke nema.</param>
-    public VideoPresenter(IPlayer player, ISettings settings, VideoForm form, Form owner, VideoServices services, Action? openOptions = null)
+    /// <param name="saveFile">Čuva kopiju fajla koji svira (stavka "Save file…", Ctrl+S); bez nje stavke nema.</param>
+    public VideoPresenter(
+        IPlayer player,
+        ISettings settings,
+        VideoForm form,
+        Form owner,
+        VideoServices services,
+        Action? openOptions = null,
+        Action? saveFile = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -109,7 +117,7 @@ public sealed partial class VideoPresenter : IDisposable
         _openOptions = openOptions;
         _online = services.OnlineSubtitles;
         _subtitlesFolder = services.SubtitlesFolder;
-        _menu = new VideoMenu(this, openOptions is not null);
+        _menu = new VideoMenu(this, openOptions is not null, saveFile);
 
         _form.Dismissed += OnDismissed;
         _form.MenuRequested += OnMenuRequested;
@@ -615,8 +623,11 @@ public sealed partial class VideoPresenter : IDisposable
         }
     }
 
-    private void ShowNotice(string text)
+    /// <summary>Kratak natpis na slici (kad se prozor vidi), npr. ishod Ctrl+S.</summary>
+    public void ShowNotice(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
+
         if (_form.Visible)
         {
             _form.ShowOsd(text, VideoOsd.NoticeDuration);

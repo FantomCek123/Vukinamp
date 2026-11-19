@@ -16,6 +16,7 @@ using VuknamP.UI.MainWindow;
 using VuknamP.UI.PlaylistWindow;
 using VuknamP.Playback.Sleep;
 using VuknamP.UI.Preferences;
+using VuknamP.UI.Saving;
 using VuknamP.UI.SearchWindow;
 using VuknamP.UI.Settings;
 using VuknamP.UI.Shell;
@@ -144,6 +145,7 @@ internal sealed class MainForm : Form
     private readonly SearchForm _searchForm;
     private readonly VideoForm? _videoForm;
     private readonly VideoPresenter? _video;
+    private readonly PlayingFileSaver _saver;
     private readonly ToolStripMenuItem _videoItem;
     private readonly HoverToolTip _toolTip;
     private readonly Bitmap _measureBitmap = new(1, 1);
@@ -189,6 +191,8 @@ internal sealed class MainForm : Form
     /// <param name="video">Slika iz video fajlova (prozor "Video"); bez nje prozora i stavke nema.</param>
     /// <param name="visualizationDirectory">Folder za podešavanja Winamp vizualizacionih dodataka.</param>
     /// <param name="visualizationLogger">Dnevnik Winamp vizualizacija.</param>
+    /// <param name="savableFiles">Fajl koji Ctrl+S kopira (lokalni ili iz YouTube keša); bez njega samo lokalni fajlovi.</param>
+    /// <param name="saveLogger">Dnevnik čuvanja fajla (Ctrl+S).</param>
     public MainForm(
         IPlayer player,
         ISettings settings,
@@ -202,7 +206,9 @@ internal sealed class MainForm : Form
         LogActions? logActions = null,
         VideoServices? video = null,
         string? visualizationDirectory = null,
-        Microsoft.Extensions.Logging.ILogger<WinampVisController>? visualizationLogger = null)
+        Microsoft.Extensions.Logging.ILogger<WinampVisController>? visualizationLogger = null,
+        SavableFileLocator? savableFiles = null,
+        Microsoft.Extensions.Logging.ILogger<PlayingFileSaver>? saveLogger = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(settings);
@@ -267,6 +273,9 @@ internal sealed class MainForm : Form
         _winampVis.RunningChanged += (_, _) => OnWinampVisRunningChanged();
         ApplyAlwaysOnTop();
 
+        // Ctrl+S: kopija fajla koji svira (pita gde, ili u zadate foldere); ishod se javlja i na slici prozora "Video".
+        _saver = new PlayingFileSaver(player, settings, savableFiles ?? new SavableFileLocator(youTubeAudioPath: null), ShowSaveNotice, logger: saveLogger);
+
         // Prozor "Video": otvara se sam kad krene pesma sa slikom; slika prati poziciju zvuka.
         if (video is not null)
         {
@@ -278,7 +287,14 @@ internal sealed class MainForm : Form
             };
             _videoForm.LocationChanged += (_, _) => UpdateWindowLayout();
             _videoForm.SizeChanged += (_, _) => UpdateWindowLayout();
-            _video = new VideoPresenter(player, settings, _videoForm, this, video, () => _preferencesForm.Open(this, SettingGroups.Video.Id))
+            _video = new VideoPresenter(
+                player,
+                settings,
+                _videoForm,
+                this,
+                video,
+                () => _preferencesForm.Open(this, SettingGroups.Video.Id),
+                SaveFile)
             {
                 // Isključen prozor ostaje isključen i posle ponovnog pokretanja.
                 IsClosedByUser = windows.VideoClosed,
@@ -305,6 +321,8 @@ internal sealed class MainForm : Form
         addUrl.Click += (_, _) => _adder.AddUrl(this);
         var searchFiles = new ToolStripMenuItem(WithKey("Search files…", ShortcutAction.ShowSearch));
         searchFiles.Click += (_, _) => ShowSearch();
+        var saveFile = new ToolStripMenuItem(WithKey("Save file…", ShortcutAction.SaveFile));
+        saveFile.Click += (_, _) => SaveFile();
         var clear = new ToolStripMenuItem("Clear all");
         clear.Click += (_, _) => _player.ClearAll();
         _undoItem = new ToolStripMenuItem(WithKey("Undo", ShortcutAction.Undo));
@@ -335,7 +353,7 @@ internal sealed class MainForm : Form
         _menu = new ContextMenuStrip();
         _menu.Items.AddRange(
         [
-            add, addUrl, searchFiles, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _queueItem, _videoItem, _visualizationMenu, transition, _doubleSizeItem, _alwaysOnTopItem,
+            add, addUrl, searchFiles, saveFile, clear, _undoItem, new ToolStripSeparator(), _playlistItem, _queueItem, _videoItem, _visualizationMenu, transition, _doubleSizeItem, _alwaysOnTopItem,
             new ToolStripSeparator(), _muteItem, _sleepTimerMenu.Root, new ToolStripSeparator(), preferences, shortcuts,
         ]);
 
@@ -514,6 +532,9 @@ internal sealed class MainForm : Form
                 return true;
             case ShortcutAction.TakeSnapshot when _video is not null:
                 _ = _video.TakeSnapshotAsync();
+                return true;
+            case ShortcutAction.SaveFile:
+                SaveFile();
                 return true;
             default:
                 return false;
@@ -1224,6 +1245,15 @@ internal sealed class MainForm : Form
     private void ShowPreferences() => _preferencesForm.Open(this);
 
     private void ShowTransition() => _transitionForm.Open(this);
+
+    // Vlasnik dijaloga je aktivan prozor: na celom ekranu to je prozor "Video", pa se dijalog vidi preko slike.
+    private void SaveFile() => _ = _saver.SaveAsync(ActiveForm ?? this);
+
+    private void ShowSaveNotice(string text)
+    {
+        ShowNotice(text);
+        _video?.ShowNotice(text);
+    }
 
     // Ctrl+Z: vraća poslednju izmenu plejlisti ili queue-a; natpis javlja da je vraćeno.
     private void Undo()

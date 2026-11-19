@@ -649,6 +649,7 @@ public sealed class VideoForm : Form
     {
         base.OnDeactivate(e);
         _isActive = false;
+        SetCursorHidden(false);
         Invalidate();
     }
 
@@ -1354,7 +1355,8 @@ public sealed class VideoForm : Form
     {
         var isHeld = _isBarHovered || _barDragging != VideoControlPart.None || _barPressed != VideoControlPart.None;
         var isActive = _isFullscreen && _barVisibility.IsShown(_clock.Elapsed, isHeld);
-        SetCursorHidden(_isFullscreen && !isActive);
+        // Kursor se krije samo dok je prozor aktivan: dijalog otvoren preko celog ekrana (npr. Ctrl+S) mora da ga ima.
+        SetCursorHidden(_isFullscreen && !isActive && _isActive);
 
         var isShown = isActive && _showControls;
         if (isShown != _isBarShown)

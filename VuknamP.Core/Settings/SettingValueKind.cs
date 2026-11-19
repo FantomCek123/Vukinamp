@@ -20,4 +20,7 @@ public enum SettingValueKind
     /// <see cref="IDynamicChoiceSetting"/>). Vrednost je tekst (Id), pa ostaje i kad ponuđene vrednosti trenutno nema.
     /// </summary>
     DynamicChoice,
+
+    /// <summary>Spisak foldera (<see cref="FolderListSetting"/>, vrednost <see cref="FolderList"/>).</summary>
+    FolderList,
 }

@@ -305,7 +305,9 @@ internal static partial class Program
                 logActions,
                 video,
                 Path.Combine(paths.RootDirectory, "Visualization"),
-                logging.CreateLogger<VuknamP.UI.WinampVisualization.WinampVisController>());
+                logging.CreateLogger<VuknamP.UI.WinampVisualization.WinampVisController>(),
+                new VuknamP.UI.Saving.SavableFileLocator(youTubeCache.GetPath),
+                logging.CreateLogger<VuknamP.UI.Saving.PlayingFileSaver>());
             using (mainForm)
             {
                 // Windows medijske kontrole: medijski tasteri i slušalice rade i kad prozor nije u fokusu, a naslov se

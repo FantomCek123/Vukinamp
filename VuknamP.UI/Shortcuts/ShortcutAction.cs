@@ -38,4 +38,5 @@ public enum ShortcutAction
     CycleAspectRatio,
     TakeSnapshot,
     ToggleVisualizationWindow,
+    SaveFile,
 }

@@ -16,6 +16,8 @@ public static class UiSettings
         FileAssociationSetting.Instance,
         ProcessPrioritySetting.Instance,
         StartupActionSetting.Instance,
+        Saving.SaveFileModeSetting.Instance,
+        Saving.SaveFoldersSetting.Instance,
         WindowFontSetting.Instance,
         .. SubtitleSettings.All,
         .. VisualizationSettings.All,

@@ -8,6 +8,7 @@ public static class SettingValueText
 {
     public const string On = "On";
     public const string Off = "Off";
+    public const string NoFolders = "No folders";
 
     private const string UnitSeparator = " ";
 
@@ -23,6 +24,8 @@ public static class SettingValueText
             (IIntegerSetting { Unit: { Length: > 0 } unit }, int number) => number.ToString(provider) + UnitSeparator + unit,
             (_, int number) => number.ToString(provider),
             (_, TimeSpan duration) => DurationText.Format(duration, provider),
+            (_, FolderList { Count: 0 }) => NoFolders,
+            (_, FolderList folders) => folders.ToString(),
             (IChoiceSetting choice, _) => choice.Choices.FirstOrDefault(c => Equals(c.Value, value))?.DisplayName
                 ?? Convert.ToString(value, provider) ?? string.Empty,
             (IDynamicChoiceSetting choice, string text) => choice.GetChoices(text).FirstOrDefault(c => Equals(c.Value, text))?.DisplayName

@@ -16,6 +16,7 @@ public static class SettingEditors
         [SettingValueKind.Duration] = definition => definition is IDurationSetting setting ? new DurationSettingEditor(setting) : null,
         [SettingValueKind.Choice] = definition => definition is IChoiceSetting setting ? new ChoiceSettingEditor(setting) : null,
         [SettingValueKind.DynamicChoice] = definition => definition is IDynamicChoiceSetting setting ? new DynamicChoiceSettingEditor(setting) : null,
+        [SettingValueKind.FolderList] = definition => definition.ValueType == typeof(FolderList) ? new FolderListSettingEditor(definition) : null,
     };
 
     public static ISettingEditor Create(ISettingDefinition definition)

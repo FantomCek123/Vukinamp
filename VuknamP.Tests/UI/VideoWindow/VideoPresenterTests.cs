@@ -28,6 +28,7 @@ namespace VuknamP.Tests.UI.VideoWindow;
 public sealed partial class VideoPresenterTests
 {
     private const int OffScreen = -20000;
+    private const int WmKeyDown = 0x0100;
     private static readonly TimeSpan FrameDuration = TimeSpan.FromMilliseconds(40);
     private static readonly TimeSpan VideoLength = TimeSpan.FromSeconds(100);
     private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(5);
@@ -372,6 +373,29 @@ public sealed partial class VideoPresenterTests
     }
 
     [Fact]
+    public void Fullscreen_ArrowsNextAndMute_GoToThePlayer()
+    {
+        RunOnSta(scope =>
+        {
+            scope.Player.SetSnapshot(Snapshot(VideoTrack, PlayerStatus.Playing, TimeSpan.FromSeconds(1)));
+            WaitUntil(() => scope.Form.Visible && scope.Presenter.Decoder is not null);
+            scope.Presenter.ToggleFullscreen();
+            Assert.True(scope.Form.IsFullscreen);
+
+            foreach (var key in new[] { Forms.Keys.Left, Forms.Keys.Right, Forms.Keys.N, Forms.Keys.M, Forms.Keys.B })
+            {
+                var message = Forms.Message.Create(scope.Form.Handle, WmKeyDown, (nint)key, 0);
+                scope.Form.PreProcessMessage(ref message);
+            }
+
+            scope.Presenter.ExitFullscreen();
+            Assert.Equal(
+                [ShortcutAction.SeekBackward, ShortcutAction.SeekForward, ShortcutAction.Next, ShortcutAction.ToggleMute, ShortcutAction.Previous],
+                scope.Shortcuts);
+        });
+    }
+
+    [Fact]
     public void HidingWindow_LeavesFullscreen()
     {
         RunOnSta(scope =>
@@ -618,12 +642,23 @@ public sealed partial class VideoPresenterTests
         public Scope(Action? openOptions, SubtitleSearchService? online)
         {
             Player = new RecordingPlayer(Snapshot(AudioTrack, PlayerStatus.Stopped, TimeSpan.Zero) with { Track = null });
-            Form = new VideoForm(_skin, _ => false);
+            Form = new VideoForm(_skin, action =>
+            {
+                if (action != ShortcutAction.None)
+                {
+                    Shortcuts.Add(action);
+                }
+
+                return false;
+            });
             _owner.Show();
             Presenter = new VideoPresenter(Player, _settings, Form, _owner, new VideoServices(Sources, NullLoggerFactory.Instance, online), openOptions);
         }
 
         public RecordingPlayer Player { get; }
+
+        /// <summary>Prečice koje je prozor "Video" prosledio glavnom prozoru.</summary>
+        public List<ShortcutAction> Shortcuts { get; } = [];
 
         public SettingsService Settings => _settings;
 

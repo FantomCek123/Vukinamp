@@ -76,6 +76,14 @@ public sealed class ShortcutCatalogTests
     [InlineData(Keys.Add, ShortcutScope.MainWindow, ShortcutAction.None)]
     [InlineData(Keys.X, ShortcutScope.VideoWindow, ShortcutAction.Play)]
     [InlineData(Keys.Up, ShortcutScope.VideoWindow, ShortcutAction.None)]
+    [InlineData(Keys.Left, ShortcutScope.VideoWindow, ShortcutAction.SeekBackward)]
+    [InlineData(Keys.Right, ShortcutScope.VideoWindow, ShortcutAction.SeekForward)]
+    [InlineData(Keys.N, ShortcutScope.VideoWindow, ShortcutAction.Next)]
+    [InlineData(Keys.M, ShortcutScope.VideoWindow, ShortcutAction.ToggleMute)]
+    [InlineData(Keys.Control | Keys.S, ShortcutScope.MainWindow, ShortcutAction.SaveFile)]
+    [InlineData(Keys.Control | Keys.S, ShortcutScope.PlaylistEditor, ShortcutAction.SaveFile)]
+    [InlineData(Keys.Control | Keys.S, ShortcutScope.VideoWindow, ShortcutAction.SaveFile)]
+    [InlineData(Keys.Shift | Keys.S, ShortcutScope.VideoWindow, ShortcutAction.TakeSnapshot)]
     public void Find_UsesScope(Keys keys, ShortcutScope scope, ShortcutAction expected) =>
         Assert.Equal(expected, ShortcutCatalog.Find(keys, scope));
 

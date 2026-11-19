@@ -5,7 +5,7 @@ radnju koju hoćeš da promeniš (npr. `P`, `Ctrl+Shift+S`, `F5`), ili napiši `
 Gde ne upišeš ništa, prečica ostaje ista. Kad završiš, sačuvaj fajl i napiši "primeni prečice iz fajla".
 
 Napomene:
-- "Svuda" znači u glavnom prozoru, prozoru plejliste i prozoru "Video".
+- "Svuda" znači u glavnom prozoru, prozoru plejliste i prozoru "Video" (i kad je video preko celog ekrana).
 - Ista prečica ne sme dva puta u istom prozoru (ni jednom u "Svuda" i jednom u nekom prozoru); ako se sudare, javiću
   i predložiti drugi taster.
 - Tasteri bez Ctrl/Alt (slova) dok kucaš u polju filtera plejliste ili pretrage su kucanje, ne prečica.
@@ -28,6 +28,7 @@ Napomene:
 | Utišaj / vrati zvuk (Mute) | M | |
 | Pretraga fajlova / dodaj fajlove ili folder (Search files) | L | |
 | Dodaj YouTube link (Add URL) | Ctrl+L | |
+| Sačuvaj kopiju fajla koji svira (Save file) | Ctrl+S | |
 | Vrati poslednju izmenu plejliste (Undo) | Ctrl+Z | |
 | Prozor plejliste (Playlist editor) | Alt+E | |
 | Dvostruka veličina prozora (Double size) | Ctrl+D | |

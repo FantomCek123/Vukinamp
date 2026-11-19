@@ -44,7 +44,14 @@ public static class SnapshotFileName
         return path;
     }
 
-    private static string Clean(string text)
+    /// <summary>Tekst kao ime fajla: nedozvoljeni znakovi postaju "_", skraćen, bez tačke i razmaka na kraju.</summary>
+    public static string Clean(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return CleanText(text);
+    }
+
+    private static string CleanText(string text)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var builder = new StringBuilder(Math.Min(text.Length, MaxNameLength));
