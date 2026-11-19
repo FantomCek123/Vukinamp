@@ -71,6 +71,8 @@ Napomene:
 | Radnja | Trenutna prečica | Nova prečica |
 |---|---|---|
 | Izađi sa celog ekrana | Esc | |
+| Glasnije (5%) | Strelica gore | |
+| Tiše (5%) | Strelica dole | |
 | Odnos stranica (Auto, 16:9, 4:3, Stretch) | A | |
 | Snimak slike (Take snapshot) | Shift+S | |
 | Uvek na vrhu, svi prozori (Always on top) | Ctrl+A | |

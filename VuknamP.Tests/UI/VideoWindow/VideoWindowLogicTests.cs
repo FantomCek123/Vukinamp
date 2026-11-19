@@ -291,6 +291,9 @@ public sealed class VideoWindowLogicTests
         Assert.Equal("HEVC, 640\u00d7360", VideoText.FormatInfo(new VuknamP.Video.Decoding.VideoStreamInfo(640, 360, 0, 1, TimeSpan.Zero, "HEVC", false)));
         Assert.Equal("Aspect ratio: 4:3", VideoText.FormatAspectRatio(VideoAspectRatio.Standard));
         Assert.Equal("Snapshot saved: a.png", VideoText.FormatSnapshotSaved(@"C:\Slike\a.png"));
+        Assert.Equal("Volume: 55%", VideoText.FormatVolume(0.55f));
+        Assert.Equal("Volume: 0%", VideoText.FormatVolume(0f));
+        Assert.Equal("Volume: 100%", VideoText.FormatVolume(1f));
     }
 
     private static Point Center(Rectangle bounds) => new(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));

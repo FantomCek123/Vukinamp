@@ -382,7 +382,8 @@ public sealed partial class VideoPresenterTests
             scope.Presenter.ToggleFullscreen();
             Assert.True(scope.Form.IsFullscreen);
 
-            foreach (var key in new[] { Forms.Keys.Left, Forms.Keys.Right, Forms.Keys.N, Forms.Keys.M, Forms.Keys.B })
+            var keys = new[] { Forms.Keys.Left, Forms.Keys.Right, Forms.Keys.N, Forms.Keys.M, Forms.Keys.B, Forms.Keys.Up, Forms.Keys.Down };
+            foreach (var key in keys)
             {
                 var message = Forms.Message.Create(scope.Form.Handle, WmKeyDown, (nint)key, 0);
                 scope.Form.PreProcessMessage(ref message);
@@ -390,7 +391,10 @@ public sealed partial class VideoPresenterTests
 
             scope.Presenter.ExitFullscreen();
             Assert.Equal(
-                [ShortcutAction.SeekBackward, ShortcutAction.SeekForward, ShortcutAction.Next, ShortcutAction.ToggleMute, ShortcutAction.Previous],
+                [
+                    ShortcutAction.SeekBackward, ShortcutAction.SeekForward, ShortcutAction.Next, ShortcutAction.ToggleMute,
+                    ShortcutAction.Previous, ShortcutAction.VolumeUp, ShortcutAction.VolumeDown,
+                ],
                 scope.Shortcuts);
         });
     }

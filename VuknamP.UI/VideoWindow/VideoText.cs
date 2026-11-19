@@ -22,6 +22,9 @@ public static class VideoText
 
     private const string Separator = ", ";
     private const string AspectPrefix = "Aspect ratio: ";
+    private const string VolumePrefix = "Volume: ";
+    private const string PercentSuffix = "%";
+    private const double Percent = 100;
     private const string SnapshotPrefix = "Snapshot saved: ";
     private const string PixelsSeparator = "×";
     private const string FramesPerSecond = " fps";
@@ -38,6 +41,10 @@ public static class VideoText
     }
 
     public static string FormatAspectRatio(VideoAspectRatio mode) => AspectPrefix + GetAspectRatioName(mode);
+
+    /// <summary>"Volume: 55%" (glasnoća 0–1).</summary>
+    public static string FormatVolume(float volume) =>
+        VolumePrefix + Math.Round(volume * Percent).ToString(CultureInfo.InvariantCulture) + PercentSuffix;
 
     public static string GetAspectRatioName(VideoAspectRatio mode) => mode switch
     {

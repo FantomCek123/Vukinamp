@@ -63,6 +63,9 @@ public static class ShortcutCatalog
         new(Keys.None, "Right-click", "Menu", "Opens the menu for the tracks or the playlist under the mouse.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
 
         new(Keys.Escape, "Esc", "Leave full screen", "Goes back from full screen to the window.", ShortcutScope.VideoWindow, ShortcutAction.ExitFullscreen),
+        new(Keys.Up, "Up", "Volume up", "Raises the volume by 5% (also in full screen; the volume is shown on the picture).", ShortcutScope.VideoWindow, ShortcutAction.VolumeUp),
+        new(Keys.Down, "Down", "Volume down", "Lowers the volume by 5%.", ShortcutScope.VideoWindow, ShortcutAction.VolumeDown),
+        new(Keys.None, "Mouse wheel", "Volume", "Changes the volume by 5% per step.", ShortcutScope.VideoWindow, ShortcutAction.None),
         new(Keys.A, "A", "Aspect ratio", "Switches the picture shape: Auto, 16:9, 4:3, Stretch.", ShortcutScope.VideoWindow, ShortcutAction.CycleAspectRatio),
         new(Keys.Shift | Keys.S, "Shift+S", "Take snapshot", "Saves the current picture as a PNG file in Pictures\\VuknamP.", ShortcutScope.VideoWindow, ShortcutAction.TakeSnapshot),
         new(Keys.Control | Keys.A, "Ctrl+A", "Always on top", "Keeps all VuknamP windows above other windows; pressed again, turns it off (the same setting as in the main window).", ShortcutScope.VideoWindow, ShortcutAction.ToggleAlwaysOnTop),

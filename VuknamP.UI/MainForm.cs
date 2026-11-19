@@ -468,10 +468,10 @@ internal sealed class MainForm : Form
         switch (action)
         {
             case ShortcutAction.VolumeUp:
-                ChangeVolume(VolumeStep);
+                ShowVolumeOnVideo(ChangeVolume(VolumeStep));
                 return true;
             case ShortcutAction.VolumeDown:
-                ChangeVolume(-VolumeStep);
+                ShowVolumeOnVideo(ChangeVolume(-VolumeStep));
                 return true;
             case ShortcutAction.AddUrl:
                 _adder.AddUrl(this);
@@ -1514,8 +1514,22 @@ internal sealed class MainForm : Form
         Activate();
     }
 
-    private void ChangeVolume(float delta) =>
-        _player.SetVolume(Math.Clamp(_player.Snapshot.Volume + delta, 0f, 1f));
+    // Vraća novu glasnoću (snimak plejera je dobija tek kad kontroler obradi komandu).
+    private float ChangeVolume(float delta)
+    {
+        var volume = Math.Clamp(_player.Snapshot.Volume + delta, 0f, 1f);
+        _player.SetVolume(volume);
+        return volume;
+    }
+
+    // Glasnoća menjana iz prozora "Video" (strelice, točkić) se vidi na slici, jer na celom ekranu traka nije uvek tu.
+    private void ShowVolumeOnVideo(float volume)
+    {
+        if (_video is not null && _videoForm is not null && ActiveForm == _videoForm)
+        {
+            _video.ShowNotice(VideoText.FormatVolume(volume));
+        }
+    }
 
     private void OnPlayerStateChanged(object? sender, EventArgs e) => RefreshView();
 
