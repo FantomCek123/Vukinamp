@@ -1,6 +1,6 @@
 # Prečice na tastaturi (za izmenu)
 
-Ovo su sve prečice na tastaturi u VuknamP-u, onakve kakve su sada. U koloni **Nova prečica** upiši novi taster za
+Ovo su sve prečice na tastaturi u VukinamP-u, onakve kakve su sada. U koloni **Nova prečica** upiši novi taster za
 radnju koju hoćeš da promeniš (npr. `P`, `Ctrl+Shift+S`, `F5`), ili napiši `ukloni` ako radnja ne treba da ima taster.
 Gde ne upišeš ništa, prečica ostaje ista. Kad završiš, sačuvaj fajl i napiši "primeni prečice iz fajla".
 

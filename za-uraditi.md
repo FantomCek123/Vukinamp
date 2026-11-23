@@ -1,7 +1,7 @@
-# VuknamP: šta je ostalo da se uradi
+# VukinamP: šta je ostalo da se uradi
 
 Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše se odavde (a ukratko upiše u odeljak 9
-`VuknamP-context.md` i u `istorija-implementacije.md`). Nov zahtev koji se ne radi odmah ide ovde.
+`VukinamP-context.md` i u `istorija-implementacije.md`). Nov zahtev koji se ne radi odmah ide ovde.
 
 ## Odluke koje čekaju korisnika
 - **Kraj plejliste posle pesme iz queue-a:** plejer posle pesme iz queue-a stane ako je plejlista u tom prolazu već
@@ -58,7 +58,7 @@ Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše 
 
 ## Distribucija
 - Digitalni potpis instalera i programa (sertifikat za potpisivanje koda se kupuje; uz njega SmartScreen ne
-  upozorava pri prvom pokretanju skinutog `VuknamP-<verzija>-Setup.exe`). Odluka korisnika: da li i koji sertifikat.
+  upozorava pri prvom pokretanju skinutog `VukinamP-<verzija>-Setup.exe`). Odluka korisnika: da li i koji sertifikat.
 
 ## Van opsega (samo ako korisnik zatraži)
 - Ekvilajzer, editovanje tagova, Last.fm.

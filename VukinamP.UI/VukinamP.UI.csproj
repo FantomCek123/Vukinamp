@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>VukinamP</AssemblyName>
+    <ApplicationIcon>VukinamP.ico</ApplicationIcon>
+    <!-- Generisani COM (ITaskbarList3, dugmad na traci zadataka) radi sa pokazivačima; radi i posle trimovanja. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!--
+    Izdanje (korak 32, publish.ps1): self-contained, jedan exe za win-x64, sa kompresijom. Bez trimovanja: WinForms ga
+    ne podržava (NETSDK1175). TagLibSharp (LGPL-2.1) ostaje poseban DLL pored exe-a, da korisnik može da ga zameni.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <Target Name="KeepTagLibOutsideBundle" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'TagLibSharp.dll'" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <!-- Ikona programa i za prozor i tray (isti fajl kao ikona exe-a). -->
+    <EmbeddedResource Include="VukinamP.ico" LogicalName="VukinamP.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- [LoggerMessage] generator (analizatori paketa ne prelaze sa projekta na projekat) -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VukinamP.Core\VukinamP.Core.csproj" />
+    <ProjectReference Include="..\VukinamP.Playback\VukinamP.Playback.csproj" />
+    <ProjectReference Include="..\VukinamP.Audio\VukinamP.Audio.csproj" />
+    <ProjectReference Include="..\VukinamP.Sources\VukinamP.Sources.csproj" />
+    <ProjectReference Include="..\VukinamP.Infrastructure\VukinamP.Infrastructure.csproj" />
+    <ProjectReference Include="..\VukinamP.Video\VukinamP.Video.csproj" />
+    <ProjectReference Include="..\VukinamP.WinampVis\VukinamP.WinampVis.csproj" />
+  </ItemGroup>
+
+  <!--
+    Pomoćni program za Winamp vizualizacione dodatke (32-bitni) gradi se u podfolder VisHost izlaza, uvek kao win-x86
+    (i kad se VukinamP gradi ili objavljuje za win-x64). Izdanje ga objavljuje posebno (publish.ps1). OutDir mora da
+    bude apsolutan (TargetDir): relativan bi pomoćni projekat razrešio u odnosu na svoj folder.
+  -->
+  <Target Name="BuildVisHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="..\VukinamP.VisHost\VukinamP.VisHost.csproj"
+             Targets="Restore;Build"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x86;SelfContained=false;OutDir=$(TargetDir)VisHost\;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+  </Target>
+
+</Project>

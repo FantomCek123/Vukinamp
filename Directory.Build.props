@@ -9,9 +9,9 @@
     <!-- CA1716: rezervisane reči drugih jezika (VB: Stop, Resume, Error); projekat je samo C#, a to su prirodna imena za plejer. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
     <Deterministic>true</Deterministic>
-    <Company>VuknamP</Company>
-    <Product>VuknamP</Product>
-    <!-- Verzija izdanja (korak 32): vidi se u prvom redu loga, u "Save log…" i u svojstvima VuknamP.exe. -->
+    <Company>VukinamP</Company>
+    <Product>VukinamP</Product>
+    <!-- Verzija izdanja (korak 32): vidi se u prvom redu loga, u "Save log…" i u svojstvima VukinamP.exe. -->
     <Version>1.1.0</Version>
   </PropertyGroup>
 
