@@ -152,7 +152,7 @@ public sealed class SearchFormTests
         {
             var items = new[]
             {
-                Item("song.mp3"), Item("cover.jpg"), new FileSearchItem("Album", Folder, IsFolder: true, IsDrive: false, null, null), Item("clip.ogg"),
+                Item("song.mp3"), Item("cover.jpg"), new FileSearchItem("Album", Folder, IsFolder: true, IsDrive: false, null, null), Item("notes.txt"),
             };
             using var scope = new Scope(items);
             scope.Open();

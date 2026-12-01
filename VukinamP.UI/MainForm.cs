@@ -431,6 +431,28 @@ internal sealed class MainForm : Form
     }
 
     /// <summary>
+    /// Obaveštenje sa bilo koje niti (npr. preuzimanje FFmpeg-a u pozadini): ide u natpis glavnog prozora i na sliku u
+    /// prozoru "Video".
+    /// </summary>
+    public void ShowNoticeFromAnyThread(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        if (IsDisposed || !IsHandleCreated)
+        {
+            return;
+        }
+
+        BeginInvoke(() =>
+        {
+            if (!IsDisposed)
+            {
+                ShowSaveNotice(text);
+            }
+        });
+    }
+
+    /// <summary>
     /// Izvori sa komandne linije ("Open with", dvoklik na fajl, druga instanca): prozor se izdiže, a pesme se dodaju u
     /// izabranu plejlistu i prva odmah svira (kao prevučene u glavni prozor). Bez izvora se samo izdiže prozor.
     /// </summary>

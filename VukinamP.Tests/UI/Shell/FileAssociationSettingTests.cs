@@ -1,3 +1,4 @@
+using VukinamP.Core.Media;
 using VukinamP.Core.Settings;
 using VukinamP.UI.Settings;
 
@@ -19,6 +20,10 @@ public sealed class FileAssociationSettingTests
     [Fact]
     public void Description_ListsSupportedFormats()
     {
-        Assert.Contains("MP3, M4A, AAC, MP4, WAV, FLAC, WMA, AVI, MKV, MOV, M4V, WMV and 3GP", FileAssociationSetting.Instance.Description, StringComparison.Ordinal);
+        var description = FileAssociationSetting.Instance.Description;
+
+        Assert.Contains($"all {AudioFileTypes.Extensions.Count} supported audio and video formats", description, StringComparison.Ordinal);
+        Assert.Contains("(MP3, M4A, FLAC, WAV, WMA, OGG, OPUS, MP4, MKV, AVI, WEBM and more)", description, StringComparison.Ordinal);
+        Assert.All(FileAssociationSetting.ExampleExtensions, extension => Assert.Contains(extension, AudioFileTypes.Extensions));
     }
 }

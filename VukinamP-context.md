@@ -89,6 +89,15 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - Posle svake izmene skupa plejlisti kontroler poziva `PlaybackCycles.Reconcile(set)`: uklonjene pesme i plejliste gube stanje, pa ponovo dodata pesma ulazi među neodsvirane. Promena redosleda ne menja cikluse.
   - Slučajnost dolazi iz `Random` koji se daje politici (podrazumevano `Random.Shared`); testovi koriste seed.
 
+**Formati i dekoderi (zahtev korisnika: "dodaj sve podrške tipova fajlova koje znaš", serija u MKV-u nije htela da se pusti):**
+- Uzrok sa MKV-om: Windows 11 više nema Dolby dekoder (AC3, E-AC3), a Media Foundation nema ni DTS, TrueHD, Opus, Vorbis, APE...; slika (HEVC) se dekodovala, a zvuk nije, pa je pesma preskakana kao neuspela ("Format nije podržan", u logu 25. 11. za "Euphoria … x265 HEVC EAC3 5.1").
+- Rešenje: **FFmpeg kao rezervni dekoder** za zvuk i sliku. Prvo se uvek pokušava Media Foundation (dekoderi Windowsa, hardversko dekodovanje slike); tek kad on ne zna format ili kodek, fajl ide na FFmpeg. Obični fajlovi (MP3, FLAC, MP4 sa AAC...) idu kao ranije, bez FFmpeg-a.
+- FFmpeg se ne isporučuje uz program: **preuzima se sam pri prvom fajlu kome treba** (kao yt-dlp), oko 80 MB arhive (LGPL izdanje sa deljenim bibliotekama, FFmpeg-Builds na GitHub-u), uz proveru SHA-256 sume; raspakuje se folder `bin` bez FFplay-a (~190 MB na disku) u `%LOCALAPPDATA%\VukinamP\tools\ffmpeg`. Dok se preuzima, natpis u glavnom prozoru (i na slici) kaže "Downloading FFmpeg (first time only)…", a neuspeh "Could not download FFmpeg"; pesma se tada preskače kao ranije. Natpis važi za sve alate (i yt-dlp, Deno).
+- Novi podržani tipovi (`AudioFileTypes`, ukupno 73): zvuk OGG, OGA, OPUS, SPX, MKA, M4B, MP2, MPA, MP1, AC3, EAC3, DTS, THD, MLP, APE, WV, TTA, TAK, MPC, AIF/AIFF/AIFC, CAF, AU, SND, AMR, AWB, DSF, DFF, W64, RF64, WEBA, RA; video ASF, 3G2, WEBM, TS, M2TS, MTS, M2T, TP, TRP, MPG, MPEG, MPE, VOB, FLV, F4V, OGV, OGM, RM, RMVB, DIVX, MXF, DV, NUT, QT, EVO, MK3D, AMV. Sirovi video tokovi bez zvuka (`.h264`, `.hevc`, `.y4m`...) nisu dodati: plejer je vođen zvukom, pa fajl bez zvuka ne može da se pusti. Isti spisak važi za dijalog, folder, prevlačenje, pretragu i "Open with" (opis podešavanja sada navodi broj formata i primere umesto celog spiska).
+- Zvuk preko FFmpeg-a: sirov 32-bitni float kroz izlaz procesa, u izvornoj frekvenciji; mono, stereo, 5.1 i 7.1 ostaju (isti redosled kanala kao kod Windowsa, pa ih miksuje postojeći `StereoChannelMixer`), ostali rasporedi se miksuju u stereo u FFmpeg-u. Premotavanje pokreće FFmpeg ponovo od nove pozicije (`-ss` pre ulaza, tačno). Normalizacija glasnoće meri i ove fajlove.
+- Slika preko FFmpeg-a (kad Media Foundation ne ume: VP9, AV1, MPEG-2, VC-1, Theora, RealVideo, FLV...): gotove slike BGRX kroz izlaz procesa, umanjene najviše na 1920×1080 sa kvadratnim pikselima i stalnim brojem slika u sekundi; hardversko dekodovanje (`-hwaccel auto`) prati podešavanje "Hardware decoding".
+- Bira se podrazumevani zvučni i video zapis fajla (inače prvi); slike omota (npr. u MKA) nisu video.
+
 **Neuspele pesme:**
 - Pesma koja ne može da se pusti (fajl nestao ili premešten, YouTube pao) se **samo preskače**: bez dijaloga i bez poruke, plejer odmah ide na sledeću. Razlog se upisuje u log. Pesma ostaje u plejlisti netaknuta i pokušava se ponovo u sledećem ciklusu.
 - Jedini izuzetak: posle 5 neuspeha zaredom (podesivo) plejer pauzira i prikazuje poruku, da bez interneta ne bi "preskočio" celu plejlistu. Vrednost 0 isključuje ovo pravilo, pa plejer samo preskače.
@@ -275,7 +284,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
   - uvek na vrhu.
   Izostavljeno: deinterlacing (muzički MP4 je progresivan), izbor video izlaza, ukrasi prozora, audio i video trake, vertikalno okretanje, prefiks i format snimka. Spoljni titlovi su dodati kasnije (vidi "Titlovi" ispod); ugrađeni su u `za-uraditi.md`.
 - **Šta se pamti.** Položaj i veličina video prozora i da li je otvoren idu u sesiju, kao ostali prozori. Ceo ekran se ne pamti: program uvek kreće u prozoru. Kašnjenje zvuka i ostalo sa strane "Video" su podešavanja.
-- **Dopuna (zahtevi korisnika posle koraka 34):** prozor se može minimizovati (dugme pored ×, svoje dugme na traci zadataka; Alt+V vraća); plejer pušta i AVI, MKV, MOV, M4V, WMV, 3GP i WMA.
+- **Dopuna (zahtevi korisnika posle koraka 34):** prozor se može minimizovati (dugme pored ×, svoje dugme na traci zadataka; Alt+V vraća); plejer pušta i AVI, MKV, MOV, M4V, WMV, 3GP i WMA. Od verzije 1.2.0 i sve što ume FFmpeg (vidi "Formati i dekoderi" iznad), npr. MKV sa E-AC3/AC3/DTS zvukom, WebM, TS, MPG, FLV.
 - **Druga dopuna (zahtevi korisnika, zamenjuje Normal/Half/Double size):** prozor "Video" ima **jednu veličinu** (kao na slici korisnika `slike za claude code/velicina videa.png`: desno uz glavni prozor, slika 480×270 na 96 DPI) ili **ceo ekran**; nema vučenja ivica, dugmadi 1×/2×, stavki Normal/Half/Double size ni Alt+1/2/3. Podešavanje "When a track with video starts": u prozoru (podrazumevano) ili preko celog ekrana. "Always on top" je jedno podešavanje za sve prozore (`windows.alwaysOnTop`, podrazumevano isključeno; Ctrl+A u glavnom prozoru i u prozoru "Video"); posebno podešavanje za video je uklonjeno.
 - **Titlovi (zahtev korisnika posle koraka 34: "da mogu da se dodaju titlovi", da se pomera kašnjenje, veličina, boja i font):**
   - spoljni fajlovi SubRip (`.srt`) i WebVTT (`.vtt`); sami se učitavaju kad pored videa postoji fajl istog imena (`film.srt`, `film.vtt`, pa `film.sr.srt`, `film.en.srt`… po abecedi); ostali se biraju u meniju prozora "Video" (Subtitles > Load subtitles…), prevlačenjem fajla na sliku, ili dvoklikom (Enter) na `.srt`/`.vtt` u prozoru "Search" (dopuna, zahtev korisnika; kad video ne svira, fajl se otvara svojim programom kao ranije; `SearchActions.LoadSubtitles`). Izabrani fajl važi za taj video dok program radi (vraća se kad se video pusti ponovo).
@@ -327,7 +336,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | Platforma | .NET 10 (LTS) | Stabilnost i performanse |
 | UI | WinForms, custom-drawn kontrole | Klasičan izgled, mali overhead |
 | Audio jezgro | NAudio 2.x (`NAudio.Core`, `NAudio.Wasapi`, sada 2.4.0) | WASAPI izlaz, Media Foundation dekoderi |
-| Formati | Media Foundation (MP3, WAV, AAC/M4A, audio iz MP4, FLAC na Windows 10/11) | Bez dodatnih paketa. Test FLAC-a prolazi (korak 11), pa `NAudio.Flac` nije potreban |
+| Formati | Media Foundation (MP3, WAV, AAC/M4A, audio iz MP4, FLAC na Windows 10/11), a za ostalo FFmpeg (spoljni program, preuzima se pri prvoj upotrebi) | Bez dodatnih paketa; FFmpeg samo kad Windows ne ume (MKV sa E-AC3, Opus, Ogg, APE...), bez nativnog interopa (proces i sirov izlaz). Test FLAC-a prolazi (korak 11), pa `NAudio.Flac` nije potreban |
 | Metapodaci | TagLibSharp 2.3.0 (LGPL-2.1, nepromenjena biblioteka) | Naslov, izvođač i trajanje za LCD i plejlistu (od dopune koraka 18) |
 | YouTube | `yt-dlp` + Deno kao spoljni procesi | yt-dlp od novembra 2025. za YouTube traži JavaScript runtime |
 | Plejliste | Sopstveni M3U čitač/pisač | Standardan format, bez zavisnosti |
@@ -336,7 +345,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 | Vreme | `TimeProvider` | Testovi sa `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`, samo u testovima) |
 | Windows medijske kontrole | WinRT projekcija iz Windows SDK-a (UI i testovi ciljaju `net10.0-windows10.0.19041.0`, najmanji sistem Windows 10 1809) | SMTC: medijski tasteri i slušalice van fokusa, naslov u prikazu Windowsa (korak 26). Cena: `Microsoft.Windows.SDK.NET.dll` (~25 MB na disku; učitava se samo ono što se koristi), trimovanje nije moguće (WinForms, NETSDK1175), pa izdanje iz koraka 32 samo kompresuje paket (exe 53,6 MB) |
 | Pretraga fajlova | Everything (voidtools) preko njegovog IPC-a (poruka WM_COPYDATA, upit verzije 2), kad je pokrenut; inače sopstveni indeks (nabrajanje foldera) | Bez paketa i bez instalacije: Everything nije obavezan, a SDK DLL nije potreban (protokol je mali i dokumentovan). Korak 31 |
-| Video (slika) | Media Foundation čitač izvora (interop iz NAudio-a) sa Direct3D 11 uređajem za hardversko dekodovanje (DXVA), GDI `StretchDIBits` za crtanje, `AlphaBlend` za pretapanje pri crossfade-u | Bez dodatnih paketa i bez ffmpeg-a; isti dekoderi kao Windows (H.264, HEVC uz ekstenziju, MPEG-4…). Koraci 33–34 |
+| Video (slika) | Media Foundation čitač izvora (interop iz NAudio-a) sa Direct3D 11 uređajem za hardversko dekodovanje (DXVA), GDI `StretchDIBits` za crtanje, `AlphaBlend` za pretapanje pri crossfade-u | Bez dodatnih paketa; isti dekoderi kao Windows (H.264, HEVC uz ekstenziju, MPEG-4…). Koraci 33–34. Kad Windows ne ume (VP9, AV1, MPEG-2…), FFmpeg (verzija 1.2.0) |
 | Logovanje | `Microsoft.Extensions.Logging.Abstractions` + sopstveni fajl logger | Dijagnostika. Svi projekti zavise samo od apstrakcija (poruke preko `[LoggerMessage]`); fajl logger (`FileLoggerFactory`, korak 24) je sopstven, bez paketa `Microsoft.Extensions.Logging` (DI, opcije i filteri plejeru ne trebaju) |
 | Testovi | xUnit | |
 
@@ -348,6 +357,7 @@ VukinamP.Playback        net10.0          plejliste, kriva, izbor, shuffle, queu
 VukinamP.Audio           net10.0-windows  NAudio engine, deck-ovi, mikser, DSP
 VukinamP.Sources         net10.0          lokalni fajlovi, folderi, yt-dlp, pretraga fajlova (Everything i sopstveni indeks)
 VukinamP.Infrastructure  net10.0          M3U, JSON podešavanja, JSON sesija, keš, logovanje
+VukinamP.Ffmpeg          net10.0          rezervni dekoder: FFprobe (opis fajla) i FFmpeg (sirov zvuk i slike) kao spoljni procesi; IFfmpegLocator
 VukinamP.Video           net10.0-windows  slika iz video fajlova: Media Foundation čitač, dekoder nit, vremenska osa po zvuku (korak 33)
 VukinamP.WinampVis       net10.0-windows  Winamp vizualizacije: pronalaženje Winampa i dodataka, deljena memorija sa zvukom (bez zavisnosti, AnyCPU)
 VukinamP.VisHost         net10.0-windows  32-bitni pomoćni program (x86): pokreće Winamp vis_*.dll i glumi Winamp (IPC, Wasabi); nije u .slnx, gradi ga UI u VisHost\
@@ -355,7 +365,7 @@ VukinamP.UI              net10.0-windows10.0.19041.0  WinForms i Windows integra
 VukinamP.Tests           xUnit, isti cilj kao UI (referencira ga)
 ```
 
-Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playback, UI zavisi od svih. Video zavisi samo od Core (i NAudio-a zbog Media Foundation interopa); ne zna za plejer ni za audio engine. Nema kružnih zavisnosti.
+Zavisnosti idu samo nadole: svi zavise od Core, Infrastructure zavisi i od Playback, UI zavisi od svih. Video zavisi samo od Core i Ffmpeg (i NAudio-a zbog Media Foundation interopa); ne zna za plejer ni za audio engine. `VukinamP.Ffmpeg` ne zavisi ni od čega; koriste ga Audio, Video i Sources (`FfmpegToolLocator` preko menadžera alata), a povezuje UI. Nema kružnih zavisnosti.
 
 **Ključni interfejsi:**
 - `IPlayer`: jedini ulaz za UI (Play, Pause, Next, Prev, Seek, glasnoća...). Iza njega je `PlayerController`.
@@ -412,7 +422,7 @@ Implementacija lanca po koracima (11–16) i svega ostalog: `istorija-implementa
 
 ## 7. YouTube preko yt-dlp
 
-- **Tool manager** obezbeđuje `yt-dlp.exe` i Deno u `%LOCALAPPDATA%\VukinamP\tools`, sa proverom verzije.
+- **Tool manager** obezbeđuje `yt-dlp.exe` i Deno u `%LOCALAPPDATA%\VukinamP\tools`, sa proverom verzije. Od verzije 1.2.0 i FFmpeg (ceo folder sa DLL-ovima u `tools\ffmpeg`, za fajlove koje Windows ne ume da dekoduje).
 - **Ažuriranje:** `yt-dlp -U` u pozadini najviše jednom dnevno, i odmah posle greške tipa 403 ili extractor error, uz jedan ponovni pokušaj.
 - **Pokretanje procesa:** `ProcessStartInfo.ArgumentList`, UTF-8, asinhrono čitanje i stdout i stderr, timeout preko `CancellationToken` i `Kill(entireProcessTree: true)`. Process runner je iza interfejsa, zbog testova.
 - **Izlaz:** JSON (`-J`), `--flat-playlist` za brzo nabrajanje plejlisti.
@@ -436,6 +446,7 @@ Implementacija lanca po koracima (11–16) i svega ostalog: `istorija-implementa
 ## 9. Stanje projekta (novembar 2026)
 - Svih 34 koraka prvobitnog plana je urađeno, uključujući izdanje 1.0.0 (`publish.ps1`, self-contained i prenosivi režim). Redosled i detalji svakog koraka: `istorija-implementacije.md`.
 - Posle koraka 34 urađeno po zahtevima korisnika: više formata (WMA, AVI, MKV, MOV, WMV...), izbor više fajlova mišem u pretrazi, minimizovanje prozora "Video" i jedna veličina prozora ili ceo ekran, prečice u svojoj koloni u menijima, "Always on top" za sve prozore, prečice po `precice-tastature.md`, "Add files or folder" otvara pretragu programa, izjednačavanje glasnoće uz slajder, spoljni titlovi (`.srt`, `.vtt`, kašnjenje, stil kao u VLC-u), titlovi i tekstovi pesama sa interneta (OpenSubtitles.org, bsplayer-subtitles.com, lrclib.net, `.lrc`), zajednički font prozora, × na queue-u, "Show queue" i u glavnom meniju, vizuelizacija u stilu Winampa (spektar i osciloskop u glavnom prozoru i Winamp vizualizacioni dodaci iz instaliranog Winampa (MilkDrop 2, AVS, G-Force) preko 32-bitnog pomoćnog programa VukinamP.VisHost, Ctrl+Shift+K; vidi odeljak 2), sortiranje "Original order (as added)", Ctrl+S "Save file" (kopija fajla koji svira: pita gde ili u više zadatih foldera, nova vrsta podešavanja "spisak foldera") i tasteri na celom ekranu videa (strelice levo/desno, N, M; strelice gore/dole za glasnoću, sa natpisom na slici), instaler `VukinamP-1.1.0-Setup.exe` (Inno Setup; Start meni, desktop, deinstalacija).
+- **Verzija 1.2.0:** FFmpeg kao rezervni dekoder zvuka i slike (MKV sa E-AC3/AC3/DTS, Opus, Ogg, APE, WebM, TS...; preuzima se sam pri prvom takvom fajlu) i 73 podržana tipa fajlova (vidi "Formati i dekoderi" u odeljku 2); nov projekat `VukinamP.Ffmpeg`. Instaler `VukinamP-1.2.0-Setup.exe` je prvi sa novim imenom (korisnik je do tada imao samo `VuknamP-1.1.0-Setup.exe`, pa je i dalje radila stara verzija).
 - Novo ime **VukinamP** (ranije VuknamP): folderi, projekti, namespace-ovi, exe, UI, instaler i fajlovi konteksta, uz prelaz sa starog imena (podaci, plejliste, "Open with", stara instalacija; vidi odeljak 2 i `istorija-implementacije.md`). Spoljni folder repozitorijuma (`Music Player VuknamP`) nije preimenovan.
 - Sve što je ostalo da se uradi ili odluči: `za-uraditi.md`.
 - `precice-tastature.md`: spisak svih prečica; korisnik u njemu upisuje izmene, pa kaže "primeni prečice iz fajla". Posle promene prečica fajl se ažurira.

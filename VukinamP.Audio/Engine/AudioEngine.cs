@@ -383,7 +383,7 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
         }
     }
 
-    /// <summary>Priprema lokalni fajl (ili fajl iz keša) preko <see cref="AudioFileOpener"/>.</summary>
+    /// <summary>Priprema lokalni fajl (ili fajl iz keša) preko <see cref="AudioEngineOptions.FileOpener"/>.</summary>
     async Task<IEngineTrack> IPlaybackEngine.PrepareAsync(
         PlayableMedia media,
         TimeSpan startPosition,
@@ -391,7 +391,8 @@ public sealed partial class AudioEngine : IPlaybackEngine, IDisposable
     {
         ArgumentNullException.ThrowIfNull(media);
 
-        return await PrepareAsync(() => AudioFileOpener.Open(media.FilePath), startPosition, cancellationToken).ConfigureAwait(false);
+        var opener = _options.FileOpener;
+        return await PrepareAsync(() => opener.Open(media.FilePath), startPosition, cancellationToken).ConfigureAwait(false);
     }
 
     void IPlaybackEngine.Play(IEngineTrack track) => Play(AsEngineTrack(track));

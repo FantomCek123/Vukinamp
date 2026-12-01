@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\VukinamP.Core\VukinamP.Core.csproj" />
+    <ProjectReference Include="..\VukinamP.Ffmpeg\VukinamP.Ffmpeg.csproj" />
   </ItemGroup>
 
 </Project>

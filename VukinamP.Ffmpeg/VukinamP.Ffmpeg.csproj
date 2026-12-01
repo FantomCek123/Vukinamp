@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Rezervni dekoder za fajlove koje Media Foundation ne ume (MKV sa AC3/E-AC3/DTS zvukom, Opus, Ogg, APE, WebM...):
+    FFmpeg i FFprobe kao spoljni programi (preuzimaju se tek kad zatrebaju), bez paketa i bez nativnog interopa.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+</Project>

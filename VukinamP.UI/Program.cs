@@ -4,10 +4,12 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
+using VukinamP.Audio.Decoding;
 using VukinamP.Audio.Engine;
 using VukinamP.Audio.Loudness;
 using VukinamP.Audio.Settings;
 using VukinamP.Core.Settings;
+using VukinamP.Ffmpeg;
 using VukinamP.Infrastructure.Logging;
 using VukinamP.Infrastructure.Loudness;
 using VukinamP.Infrastructure.Paths;
@@ -150,8 +152,19 @@ internal static partial class Program
             catalog,
             new JsonSettingsStore(paths.SettingsFile, catalog, logging.CreateLogger<JsonSettingsStore>()),
             logger: logging.CreateLogger<SettingsService>());
+        // Spoljni alati (yt-dlp i Deno za YouTube, FFmpeg za fajlove koje Windows ne ume) se preuzimaju u folder alata
+        // tek kad zatrebaju.
+        var processRunner = new ProcessRunner();
+        using var toolDownloader = new HttpFileDownloader();
+        using var tools = new ExternalToolManager(paths.ToolsDirectory, processRunner, toolDownloader, logging.CreateLogger<ExternalToolManager>());
+
+        // Zvuk i slika: Media Foundation (Windows), a za formate i kodeke koje on ne ume (MKV sa E-AC3/AC3/DTS, Opus,
+        // Ogg, APE, WebM...) FFmpeg. Merenje glasnoće otvara fajlove isto kao puštanje.
+        var ffmpeg = new FfmpegMedia(new FfmpegToolLocator(tools), logging.CreateLogger<FfmpegMedia>());
+        var audioFiles = new LocalAudioFileOpener(ffmpeg, logging.CreateLogger<LocalAudioFileOpener>());
+
         var loudness = new LoudnessService(
-            LoudnessAnalyzer.Instance,
+            new LoudnessAnalyzer(audioFiles),
             paths.LoudnessCacheFile,
             logger: logging.CreateLogger<LoudnessService>());
         using var sessionState = new JsonSessionStore(
@@ -174,14 +187,13 @@ internal static partial class Program
         SynchronizationContext.SetSynchronizationContext(uiContext);
 
         // Izabrani izlazni uređaj (dok nije dostupan, podrazumevani); po njemu se bira i frekvencija miksera.
-        var engine = new AudioEngine(new AudioEngineOptions { OutputDeviceId = settings.GetOutputDeviceId() }, logging);
+        var engine = new AudioEngine(
+            new AudioEngineOptions { OutputDeviceId = settings.GetOutputDeviceId(), FileOpener = audioFiles },
+            logging);
         var selector = new NextTrackSelector(
             new AutoTrackSelector(DeficitPlaylistPicker.Instance, new ShuffleTrackOrderPolicy(), SequentialTrackOrderPolicy.Instance));
 
-        // YouTube: yt-dlp i Deno se preuzimaju u folder alata tek kad zatrebaju; pesme se skidaju u keš na disku.
-        var processRunner = new ProcessRunner();
-        using var toolDownloader = new HttpFileDownloader();
-        using var tools = new ExternalToolManager(paths.ToolsDirectory, processRunner, toolDownloader, logging.CreateLogger<ExternalToolManager>());
+        // YouTube: pesme se skidaju u keš na disku.
         using var ytDlp = new YtDlpRunner(tools, processRunner, logger: logging.CreateLogger<YtDlpRunner>());
         var youTubeCache = new YouTubeAudioCache(paths.CacheDirectory);
         using var youTube = new YouTubeMediaResolver(
@@ -256,10 +268,17 @@ internal static partial class Program
 
         void OnSignInRequired(object? sender, EventArgs e) => mainForm?.ShowSignInRequired();
 
+        // Preuzimanje alata (npr. FFmpeg pri prvom MKV-u) zadrži pesmu nekoliko sekundi; natpis kaže zašto.
+        void OnToolDownloadStarted(object? sender, ExternalToolEventArgs e) => mainForm?.ShowNoticeFromAnyThread(ToolNoticeText.FormatDownloading(e.ToolName));
+
+        void OnToolPreparationFailed(object? sender, ExternalToolEventArgs e) => mainForm?.ShowNoticeFromAnyThread(ToolNoticeText.FormatFailed(e.ToolName));
+
         void OnSessionEnding(object? sender, SessionEndingEventArgs e) => SaveSession(saver, SessionEndingSaveTimeout);
 
         settings.Changed += OnSettingsChanged;
         youTube.SignInRequired += OnSignInRequired;
+        tools.DownloadStarted += OnToolDownloadStarted;
+        tools.PreparationFailed += OnToolPreparationFailed;
         SystemEvents.SessionEnding += OnSessionEnding;
         saver.Start();
 
@@ -294,11 +313,15 @@ internal static partial class Program
         using var skin = new DefaultSkin(InstalledFonts.Resolve(settings.GetValue(WindowFontSetting.Instance)));
         try
         {
-            // Slika iz video fajlova (Media Foundation, hardversko dekodovanje gde postoji); zvuk ostaje sat.
+            // Slika iz video fajlova (Media Foundation, hardversko dekodovanje gde postoji, a kad Windows ne ume, FFmpeg);
+            // zvuk ostaje sat.
             // Titlovi i tekstovi pesama sa interneta (OpenSubtitles.org, bsplayer-subtitles.com, lrclib.net), samo na zahtev.
             using var onlineSubtitles = SubtitleSearchService.CreateDefault(logging.CreateLogger<SubtitleSearchService>());
             var video = new VideoServices(
-                new MediaFoundationVideoSourceFactory(logging.CreateLogger<MediaFoundationVideoSource>()),
+                new FallbackVideoSourceFactory(
+                    new MediaFoundationVideoSourceFactory(logging.CreateLogger<MediaFoundationVideoSource>()),
+                    ffmpeg,
+                    logging.CreateLogger<FallbackVideoSourceFactory>()),
                 logging,
                 onlineSubtitles,
                 paths.SubtitlesDirectory);
@@ -360,6 +383,8 @@ internal static partial class Program
             errors.SaveSession = null;
             SystemEvents.SessionEnding -= OnSessionEnding;
             youTube.SignInRequired -= OnSignInRequired;
+            tools.DownloadStarted -= OnToolDownloadStarted;
+            tools.PreparationFailed -= OnToolPreparationFailed;
             settings.Changed -= OnSettingsChanged;
             ShutdownStep(logger, nameof(localSearch), localSearch.Dispose);
             ShutdownStep(logger, nameof(everything), everything.Dispose);

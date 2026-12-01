@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\VukinamP.Core\VukinamP.Core.csproj" />
+    <ProjectReference Include="..\VukinamP.Ffmpeg\VukinamP.Ffmpeg.csproj" />
     <ProjectReference Include="..\VukinamP.Playback\VukinamP.Playback.csproj" />
     <ProjectReference Include="..\VukinamP.Audio\VukinamP.Audio.csproj" />
     <ProjectReference Include="..\VukinamP.Sources\VukinamP.Sources.csproj" />

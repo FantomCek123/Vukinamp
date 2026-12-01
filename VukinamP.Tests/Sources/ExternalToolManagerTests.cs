@@ -34,6 +34,18 @@ public sealed class ExternalToolManagerTests : IDisposable
         versionArguments: [FakeProcessRunner.VersionArgument],
         archiveEntryName: "zipped.exe");
 
+    private static readonly ExternalToolDefinition Folder = new(
+        name: "Folder",
+        fileName: "folder.exe",
+        downloadUri: new Uri("https://example.test/folder-shared.zip"),
+        checksumUri: new Uri("https://example.test/checksums.sha256"),
+        assetName: "folder-shared.zip",
+        minimumVersion: null,
+        versionArguments: [FakeProcessRunner.VersionArgument],
+        archiveDirectoryName: "bin",
+        installDirectory: "folder",
+        excludedFileNames: ["player.exe"]);
+
     private readonly TempDirectory _directory = new();
     private readonly FakeProcessRunner _runner = new();
     private readonly FakeFileDownloader _downloader = new();
@@ -226,6 +238,74 @@ public sealed class ExternalToolManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Folder_ExtractsWholeBinFolder_IntoOwnSubfolder_WithoutExcludedAndOtherFolders()
+    {
+        PublishFolder("ffmpeg version N-121848-g1c3a4f0e2a-20261130");
+        var started = new List<string>();
+        _manager.DownloadStarted += (_, e) => started.Add(e.ToolName);
+
+        var path = await _manager.EnsureInstalledAsync(Folder).WaitAsync(Timeout);
+
+        Assert.Equal(Path.Combine(_manager.ToolsDirectory, "folder", "folder.exe"), path);
+        Assert.Equal(_manager.GetPath(Folder), path);
+        var installed = Directory.GetFiles(Path.GetDirectoryName(path)!).Select(Path.GetFileName).Order(StringComparer.Ordinal);
+        Assert.Equal(["folder.exe", "helper.exe", "lib-1.dll"], installed);
+        Assert.Equal(["Folder"], started);
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_manager.ToolsDirectory, ExternalToolManager.DownloadFolderName)));
+    }
+
+    [Fact]
+    public async Task Folder_WithoutVersionNumber_ThatRuns_IsNotDownloadedAgain()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_manager.GetPath(Folder))!);
+        File.WriteAllText(_manager.GetPath(Folder), "ffmpeg version N-1-gabc built with gcc 15.2.0");
+
+        await _manager.EnsureInstalledAsync(Folder).WaitAsync(Timeout);
+
+        Assert.Empty(_downloader.Calls);
+    }
+
+    [Fact]
+    public async Task Folder_NotRunnable_IsReplacedAsWholeFolder()
+    {
+        var directory = Path.GetDirectoryName(_manager.GetPath(Folder))!;
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(_manager.GetPath(Folder), "broken");
+        File.WriteAllText(Path.Combine(directory, "old-1.dll"), "old");
+        _runner.VersionHandler = request => File.ReadAllText(request.FileName) == "broken"
+            ? new ProcessRunResult(1, string.Empty, "missing dll")
+            : new ProcessRunResult(0, File.ReadAllText(request.FileName), string.Empty);
+        PublishFolder("new");
+
+        await _manager.EnsureInstalledAsync(Folder).WaitAsync(Timeout);
+
+        Assert.False(File.Exists(Path.Combine(directory, "old-1.dll")));
+        Assert.Equal("new", File.ReadAllText(_manager.GetPath(Folder)));
+    }
+
+    [Fact]
+    public async Task Folder_ArchiveWithoutProgram_Throws_AndReportsFailure()
+    {
+        var archive = CreateZip(("pkg/bin/other.exe", "x"));
+        _downloader.Files[Folder.DownloadUri] = archive;
+        _downloader.Files[Folder.ChecksumUri] = Encoding.UTF8.GetBytes($"{Sha256(archive)}  {Folder.AssetName}\n");
+        var failed = new List<string>();
+        _manager.PreparationFailed += (_, e) => failed.Add(e.ToolName);
+
+        await Assert.ThrowsAsync<ToolInstallException>(() => _manager.EnsureInstalledAsync(Folder).WaitAsync(Timeout));
+
+        Assert.Equal(["Folder"], failed);
+        Assert.False(Directory.Exists(Path.Combine(_manager.ToolsDirectory, "folder")));
+    }
+
+    [Fact]
+    public void Definition_FolderWithoutInstallDirectory_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => new ExternalToolDefinition(
+            "X", "x.exe", new Uri("https://example.test/x.zip"), new Uri("https://example.test/s"), "x.zip", null, ["-version"], archiveDirectoryName: "bin"));
+    }
+
+    [Fact]
     public void Constructor_RelativeFolder_Throws()
     {
         Assert.Throws<ArgumentException>(() => new ExternalToolManager("tools", _runner, _downloader));
@@ -237,7 +317,10 @@ public sealed class ExternalToolManagerTests : IDisposable
         Assert.Equal(ExternalTools.YtDlp.AssetName, ExternalTools.YtDlp.FileName);
         Assert.Null(ExternalTools.YtDlp.ArchiveEntryName);
         Assert.Equal(ExternalTools.Deno.FileName, ExternalTools.Deno.ArchiveEntryName);
-        Assert.All([ExternalTools.YtDlp, ExternalTools.Deno], tool =>
+        Assert.Equal(ExternalTools.FfmpegDirectory, ExternalTools.Ffmpeg.InstallDirectory);
+        Assert.Null(ExternalTools.Ffmpeg.MinimumVersion);
+        Assert.Contains("ffplay.exe", ExternalTools.Ffmpeg.ExcludedFileNames);
+        Assert.All([ExternalTools.YtDlp, ExternalTools.Deno, ExternalTools.Ffmpeg], tool =>
         {
             Assert.Equal(Uri.UriSchemeHttps, tool.DownloadUri.Scheme);
             Assert.Equal(Uri.UriSchemeHttps, tool.ChecksumUri.Scheme);
@@ -272,6 +355,36 @@ public sealed class ExternalToolManagerTests : IDisposable
         _downloader.Files[Zipped.ChecksumUri] = powerShellFormat
             ? [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(checksum)]
             : Encoding.UTF8.GetBytes(checksum);
+    }
+
+    private void PublishFolder(string versionOutput)
+    {
+        var archive = CreateZip(
+            ("folder-shared/bin/folder.exe", versionOutput),
+            ("folder-shared/bin/helper.exe", "helper"),
+            ("folder-shared/bin/lib-1.dll", "lib"),
+            ("folder-shared/bin/player.exe", "player"),
+            ("folder-shared/doc/readme.html", "doc"),
+            ("folder-shared/LICENSE.txt", "license"));
+        _downloader.Files[Folder.DownloadUri] = archive;
+        _downloader.Files[Folder.ChecksumUri] = Encoding.UTF8.GetBytes(
+            $"{Sha256("other")}  folder-gpl.zip\n{Sha256(archive)}  {Folder.AssetName}\n");
+    }
+
+    private static byte[] CreateZip(params (string Name, string Content)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in entries)
+            {
+                var entry = archive.CreateEntry(name);
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+                writer.Write(content);
+            }
+        }
+
+        return stream.ToArray();
     }
 
     private static byte[] CreateZip(string entryName, string content)

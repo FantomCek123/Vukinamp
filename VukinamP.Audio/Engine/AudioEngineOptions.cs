@@ -1,4 +1,5 @@
 using VukinamP.Audio.Decks;
+using VukinamP.Audio.Decoding;
 using VukinamP.Audio.Dsp;
 
 namespace VukinamP.Audio.Engine;
@@ -81,6 +82,16 @@ public sealed record AudioEngineOptions
         get;
         init => field = string.IsNullOrWhiteSpace(value) ? null : value;
     }
+
+    /// <summary>
+    /// Kako se otvara lokalni fajl pesme (<see cref="Core.Engine.IPlaybackEngine.PrepareAsync"/>): Media Foundation, a
+    /// uz FFmpeg i formati koje Windows ne ume. Podrazumevano samo Media Foundation.
+    /// </summary>
+    public LocalAudioFileOpener FileOpener
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    } = LocalAudioFileOpener.MediaFoundationOnly;
 
     private static TimeSpan ValidateFade(TimeSpan value)
     {

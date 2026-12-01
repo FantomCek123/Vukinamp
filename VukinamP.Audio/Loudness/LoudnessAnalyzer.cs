@@ -7,7 +7,8 @@ using VukinamP.Core.Loudness;
 namespace VukinamP.Audio.Loudness;
 
 /// <summary>
-/// Meri glasnoću lokalnog fajla (<see cref="LoudnessMeter"/>): dekoduje ga ceo preko <see cref="AudioFileOpener"/>.
+/// Meri glasnoću lokalnog fajla (<see cref="LoudnessMeter"/>): dekoduje ga ceo preko <see cref="LocalAudioFileOpener"/>
+/// (Media Foundation, a za formate koje Windows ne ume FFmpeg).
 /// Meri se stereo zvuk kakav se pušta (mono se udvaja, višekanalni se miksuje u stereo, kao u deck-u), u izvornoj
 /// frekvenciji fajla, jer glasnoća od nje ne zavisi.
 /// </summary>
@@ -20,7 +21,17 @@ public sealed class LoudnessAnalyzer : ILoudnessAnalyzer
     // Koliko okvira se dekoduje odjednom: niz od 64 KB, ispod granice za veliki heap, a prekid se proverava često.
     private const int ChunkFrames = 8_192;
 
-    public static LoudnessAnalyzer Instance { get; } = new();
+    private readonly LocalAudioFileOpener _opener;
+
+    /// <param name="opener">Otvaranje fajla, isto kao za puštanje.</param>
+    public LoudnessAnalyzer(LocalAudioFileOpener opener)
+    {
+        ArgumentNullException.ThrowIfNull(opener);
+        _opener = opener;
+    }
+
+    /// <summary>Samo Media Foundation (testovi).</summary>
+    public static LoudnessAnalyzer Instance { get; } = new(LocalAudioFileOpener.MediaFoundationOnly);
 
     /// <exception cref="AudioFileOpenException">Fajl ne može da se otvori.</exception>
     /// <exception cref="OperationCanceledException">Merenje je prekinuto.</exception>
@@ -29,7 +40,7 @@ public sealed class LoudnessAnalyzer : ILoudnessAnalyzer
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         cancellationToken.ThrowIfCancellationRequested();
 
-        using var source = AudioFileOpener.Open(filePath);
+        using var source = _opener.Open(filePath);
         return Analyze(source, cancellationToken);
     }
 

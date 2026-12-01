@@ -5,6 +5,7 @@
     <File Path="VukinamP-context.md" />
   </Folder>
   <Project Path="VukinamP.Core/VukinamP.Core.csproj" />
+  <Project Path="VukinamP.Ffmpeg/VukinamP.Ffmpeg.csproj" />
   <Project Path="VukinamP.Playback/VukinamP.Playback.csproj" />
   <Project Path="VukinamP.Audio/VukinamP.Audio.csproj" />
   <Project Path="VukinamP.Sources/VukinamP.Sources.csproj" />
