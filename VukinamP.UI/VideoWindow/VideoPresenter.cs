@@ -415,6 +415,7 @@ public sealed partial class VideoPresenter : IDisposable
         else
         {
             _chosenSubtitles[mediaPath] = saved;
+            TurnOnSubtitles();
         }
 
         return saved;
@@ -646,6 +647,16 @@ public sealed partial class VideoPresenter : IDisposable
             ? subtitles.GetText(videoTime - TimeSpan.FromMilliseconds(SubtitleDelayMilliseconds))
             : null;
 
+    // Titl koji je korisnik upravo skinuo, izabrao ili prevukao mora odmah da se vidi: uključuje "Show subtitles" ako je
+    // bio isključen (ranije je skinut titl ostajao nevidljiv). Titl koji se sam nađe pored videa poštuje podešavanje.
+    private void TurnOnSubtitles()
+    {
+        if (!AreSubtitlesShown)
+        {
+            _settings.Set(ShowSubtitlesSetting.Instance, true);
+        }
+    }
+
     private void ClearSubtitles()
     {
         _subtitleVersion++;
@@ -706,6 +717,7 @@ public sealed partial class VideoPresenter : IDisposable
         LogSubtitlesLoaded(_logger, found, track.Count);
         if (chosen is not null)
         {
+            TurnOnSubtitles();
             ShowNotice(VideoText.FormatSubtitlesLoaded(found));
         }
 

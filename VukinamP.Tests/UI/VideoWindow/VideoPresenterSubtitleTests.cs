@@ -132,6 +132,31 @@ public sealed partial class VideoPresenterTests
     }
 
     [Fact]
+    public void ChosenFile_TurnsShowSubtitlesOn_ButFileNextToVideoKeepsItOff()
+    {
+        using var folder = new TempDirectory();
+        File.WriteAllText(folder.Combine("Film.srt"), FilmSubtitles);
+        var other = folder.Combine("Neki drugi naziv.srt");
+        File.WriteAllText(other, OtherSubtitles);
+        var film = FileTrack(folder.Combine("Film.mp4"));
+
+        RunOnSta(scope =>
+        {
+            scope.Settings.Set(ShowSubtitlesSetting.Instance, false);
+            scope.Player.SetSnapshot(Snapshot(film, PlayerStatus.Playing, TimeSpan.FromMilliseconds(1105)));
+            WaitUntil(() => scope.Presenter.SubtitlePath == folder.Combine("Film.srt"));
+            Pump(TimeSpan.FromMilliseconds(100));
+            Assert.Null(scope.Form.Subtitle);
+
+            var loading = scope.Presenter.LoadSubtitlesAsync(other);
+            WaitUntil(() => loading.IsCompleted);
+
+            Assert.True(scope.Settings.GetValue(ShowSubtitlesSetting.Instance));
+            WaitUntil(() => scope.Form.Subtitle == "Drugi fajl");
+        });
+    }
+
+    [Fact]
     public void UnreadableFile_ShowsMessage_AndKeepsNoSubtitles()
     {
         using var folder = new TempDirectory();
@@ -205,6 +230,8 @@ public sealed partial class VideoPresenterTests
 
         RunOnSta(scope =>
         {
+            // I kad je prikaz titlova bio isključen, skinut titl se odmah vidi.
+            scope.Settings.Set(ShowSubtitlesSetting.Instance, false);
             scope.Player.SetSnapshot(Snapshot(film, PlayerStatus.Playing, TimeSpan.FromMilliseconds(1105)));
             WaitUntil(() => scope.Presenter.Decoder is not null);
 
@@ -213,6 +240,7 @@ public sealed partial class VideoPresenterTests
 
             Assert.Equal(folder.Combine("Film.sr.srt"), saving.Result);
             WaitUntil(() => scope.Form.Subtitle == "Drugi fajl");
+            Assert.True(scope.Settings.GetValue(ShowSubtitlesSetting.Instance));
             Assert.Equal(folder.Combine("Film.sr.srt"), scope.Presenter.SubtitlePath);
         });
     }
