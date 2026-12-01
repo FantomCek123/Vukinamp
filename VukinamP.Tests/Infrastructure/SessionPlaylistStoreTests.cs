@@ -67,6 +67,37 @@ public sealed class SessionPlaylistStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Load_FileFromMovedDataFolder_IsReadFromStoreFolder_AndNextWriteUsesNewPath()
+    {
+        // Sesija iz vremena starog imena pamti "...\VuknamP\playlists\<id>.m3u8", a folder je preimenovan u VukinamP.
+        var playlist = new Playlist(PlaylistId.New(), "Stara", [Song, Plain]);
+        var written = Assert.Single(await CreateStore().WriteAsync(new PlaylistSet([playlist]), []));
+        var oldPath = Path.Combine(_directory.Combine("old-data", "playlists"), Path.GetFileName(written.FilePath));
+
+        var store = CreateStore();
+        var result = await store.LoadAsync([new SessionPlaylist(playlist.Id, oldPath)]);
+
+        AssertSamePlaylist(playlist, Assert.Single(result.Playlists.Playlists));
+        Assert.Equal(written.FilePath, Assert.Single(result.Files).FilePath);
+        Assert.Contains(result.Issues, issue => issue.Contains(oldPath, StringComparison.Ordinal));
+
+        var files = await store.WriteAsync(result.Playlists, result.Files);
+        Assert.Equal(written.FilePath, Assert.Single(files).FilePath);
+        Assert.False(Directory.Exists(_directory.Combine("old-data")));
+    }
+
+    [Fact]
+    public async Task Load_MissingFileElsewhere_WithoutCopyInStoreFolder_IsOmitted()
+    {
+        var id = PlaylistId.New();
+
+        var result = await CreateStore().LoadAsync([new SessionPlaylist(id, _directory.Combine("old-data", "playlists", id + ".m3u8"))]);
+
+        Assert.Equal(0, result.Playlists.Count);
+        Assert.Contains(result.Issues, issue => issue.Contains("izostavljena", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Write_NewPlaylist_GetsFileNamedByIdInStoreFolder()
     {
         var playlist = new Playlist(PlaylistId.New(), "A", [Song]);

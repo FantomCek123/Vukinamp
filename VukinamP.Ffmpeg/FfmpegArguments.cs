@@ -8,7 +8,10 @@ namespace VukinamP.Ffmpeg;
 /// </summary>
 public static class FfmpegArguments
 {
-    private static readonly string[] Common = ["-hide_banner", "-nostdin", "-v", "error"];
+    // Zajedničko za oba programa. -nostdin postoji samo u FFmpeg-u (FFprobe ga odbija: "Option not found") i FFprobe ionako
+    // ne čita ulaz.
+    private static readonly string[] Common = ["-hide_banner", "-v", "error"];
+    private static readonly string[] FfmpegCommon = [.. Common, "-nostdin"];
 
     /// <summary>Opis fajla kao JSON (format i svi zapisi).</summary>
     public static IReadOnlyList<string> Probe(string filePath)
@@ -31,7 +34,7 @@ public static class FfmpegArguments
 
         return
         [
-            .. Common,
+            .. FfmpegCommon,
             .. Seek(start),
             "-i", filePath,
             "-map", Map(streamIndex),
@@ -69,7 +72,7 @@ public static class FfmpegArguments
 
         return
         [
-            .. Common,
+            .. FfmpegCommon,
             .. hardware,
             .. Seek(start),
             "-i", filePath,

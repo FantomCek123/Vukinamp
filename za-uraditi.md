@@ -41,7 +41,7 @@ Jedino mesto za buduće zadatke i otvorena pitanja. Kad se nešto uradi, briše 
 - Izbor audio i video trake u fajlu sa više traka (npr. serija sa nemačkim i engleskim zvukom). FFprobe ih već nabraja sa jezikom; za FFmpeg je to samo drugi `-map`, a za Media Foundation izbor zapisa u čitaču.
 - Video sa YouTube-a (skidanje slike uz zvuk; veći keš). Sada YouTube pesme su samo zvuk.
 - Deinterlacing (TV snimci, DVD): uz FFmpeg filter `yadif`/`bwdif` (proveriti da li je u LGPL izdanju).
-- FFmpeg uživo: pustiti MKV sa E-AC3 zvukom i WebM/VP9 posle prvog preuzimanja i pogledati log (u sesiji nije bilo dozvoljeno pokretanje preuzetog FFmpeg-a); `RealFfmpegTests` tada radi sam.
+- FFmpeg uživo: zvuk preko FFmpeg-a je proveren testom sa pravim FFmpeg-om (WAV, premotavanje), ali ne i MKV sa E-AC3 5.1 i slika preko FFmpeg-a (WebM/VP9) u samom programu (u sesiji nije bilo dozvoljeno pokretati FFmpeg na korisnikovim fajlovima). Ako ne radi, razlog je u logu.
 
 ## Pretraga fajlova
 - Praćenje promena na disku dok je prozor otvoren (FileSystemWatcher i ponovno čitanje samo izmenjenog foldera; sada

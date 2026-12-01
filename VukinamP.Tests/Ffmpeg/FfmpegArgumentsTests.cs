@@ -68,6 +68,14 @@ public sealed class FfmpegArgumentsTests
         Assert.Equal(FilePath, arguments[^1]);
     }
 
+    [Fact]
+    public void Probe_HasNoFfmpegOnlyOptions()
+    {
+        // FFprobe odbija -nostdin ("Failed to set value '-v' for option 'nostdin'"), pa nijedan fajl ne bi bio prepoznat.
+        Assert.DoesNotContain("-nostdin", FfmpegArguments.Probe(FilePath));
+        Assert.Contains("-nostdin", FfmpegArguments.DecodeVideo(FilePath, 0, TimeSpan.Zero, 640, 360, 25, useHardwareDecoding: false));
+    }
+
     private static void AssertPair(IReadOnlyList<string> arguments, string name, string value)
     {
         var list = arguments.ToList();

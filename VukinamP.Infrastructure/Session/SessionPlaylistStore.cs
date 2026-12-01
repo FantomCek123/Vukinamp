@@ -100,9 +100,10 @@ public sealed partial class SessionPlaylistStore
         var issues = new List<string>();
         var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var file in files)
+        foreach (var sessionFile in files)
         {
-            ArgumentNullException.ThrowIfNull(file);
+            ArgumentNullException.ThrowIfNull(sessionFile);
+            var file = FindMovedFile(sessionFile, issues);
 
             if (!usedPaths.Add(Path.GetFullPath(file.FilePath)))
             {
@@ -177,6 +178,37 @@ public sealed partial class SessionPlaylistStore
                 TryDelete(saved.FilePath + AtomicFileWriter.BackupSuffix);
             }
         }
+    }
+
+    // Fajl plejliste koga nema na putanji iz sesije, a fajl istog imena postoji u folderu plejlisti programa: folder
+    // podataka je premešten (npr. preimenovanje %LOCALAPPDATA%\VuknamP u VukinamP), a sesija pamti pune putanje.
+    // Prvo čuvanje upisuje sesiju sa novom putanjom.
+    private SessionPlaylist FindMovedFile(SessionPlaylist file, List<string> issues)
+    {
+        if (Exists(file.FilePath) || IsManaged(file.FilePath))
+        {
+            return file;
+        }
+
+        string candidate;
+        try
+        {
+            candidate = Path.Combine(DirectoryPath, Path.GetFileName(file.FilePath));
+        }
+        catch (ArgumentException)
+        {
+            return file;
+        }
+
+        if (!Exists(candidate))
+        {
+            return file;
+        }
+
+        issues.Add($"Fajl plejliste '{file.FilePath}' ne postoji; čita se '{candidate}' iz foldera plejlisti programa.");
+        return new SessionPlaylist(file.Id, candidate);
+
+        static bool Exists(string path) => File.Exists(path) || File.Exists(path + AtomicFileWriter.BackupSuffix);
     }
 
     private async Task<Playlist?> TryReadAsync(SessionPlaylist file, List<string> issues, CancellationToken cancellationToken)
