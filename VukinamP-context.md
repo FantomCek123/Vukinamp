@@ -189,7 +189,7 @@ Između navedenih tačaka težine se menjaju glatko. Primer važi za podrazumeva
 
 **Integracija sa Windowsom:**
 - Multimedijalni tasteri (Play/Pause, Next, Prev, Stop) i tasteri na slušalicama rade i kad prozor nije u fokusu. Windows medijske kontrole (System Media Transport Controls) i overlay glasnoće prikazuju naslov i izvođača. Urađeno u koraku 26 (vidi korak 26 u odeljku 6).
-- Prevlačenje fajlova i foldera: u glavni prozor (dodaje u izabranu plejlistu i odmah pušta prvu), u listu plejliste (umeće na mesto gde je pušteno), na karticu plejliste (dodaje na kraj te plejliste) ili u queue (dodaje u queue). Urađeno u dopuni koraka 18, ranije od koraka 27.
+- Prevlačenje fajlova i foldera: u glavni prozor (dodaje u izabranu plejlistu i odmah pušta prvu), u listu plejliste (umeće na mesto gde je pušteno), na karticu plejliste (dodaje na kraj te plejliste), na traku sa karticama van kartica (svaki folder postaje nova plejlista sa imenom foldera; fajlovi i linkovi uz njih jedna plejlista sa imenom foldera prvog fajla, samo linkovi "YouTube"; folder bez pesama ne pravi plejlistu; prikazuje se prva nova) ili u queue (dodaje u queue). Urađeno u dopuni koraka 18, ranije od koraka 27.
 - "Open with": dvoklik na podržan fajl otvara ga u plejeru (povezivanje tipova fajlova se uključuje u podešavanjima). Putanje stižu kao argumenti komandne linije. Urađeno u koraku 27 (vidi korak 27 u odeljku 6).
 - Samo jedna instanca programa: drugo pokretanje šalje putanje postojećem prozoru i izdiže ga. Urađeno u koraku 27.
 - Tray ikona sa menijem (Play/Pause, Next, Prev, Izlaz). Minimizovanje u tray, a zatvaranje prozora može (podešavanje) da ostavi plejer da svira.
@@ -453,6 +453,7 @@ Implementacija lanca po koracima (11–16) i svega ostalog: `istorija-implementa
 - Novo ime **VukinamP** (ranije VuknamP): folderi, projekti, namespace-ovi, exe, UI, instaler i fajlovi konteksta, uz prelaz sa starog imena (podaci, plejliste, "Open with", stara instalacija; vidi odeljak 2 i `istorija-implementacije.md`). Spoljni folder repozitorijuma (`Music Player VuknamP`) nije preimenovan.
 - Ctrl+A u prozoru pretrage bira samo sadržaj otvorenog foldera u kome je fokus; Space pauzira (svuda, uz P, i u listi pretrage).
 - Zelena slova kao u Winampu (čista zelena na crnom, sa sjajem); bez Double size slova plejliste ostaju kao na Double size, a natpis pesme je 1,4× krupniji (vidi odeljak 3).
+- Folder prevučen na traku sa karticama (van kartica) pravi novu plejlistu sa imenom foldera.
 - Sve što je ostalo da se uradi ili odluči: `za-uraditi.md`.
 - `precice-tastature.md`: spisak svih prečica; korisnik u njemu upisuje izmene, pa kaže "primeni prečice iz fajla". Posle promene prečica fajl se ažurira.
 

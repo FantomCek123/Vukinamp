@@ -60,6 +60,7 @@ public static class ShortcutCatalog
         new(Keys.Control | Keys.Tab, "Ctrl+Tab", "Next playlist", "Shows the next playlist tab.", ShortcutScope.PlaylistEditor, ShortcutAction.NextPlaylist),
         new(Keys.Control | Keys.Shift | Keys.Tab, "Ctrl+Shift+Tab", "Previous playlist", "Shows the previous playlist tab.", ShortcutScope.PlaylistEditor, ShortcutAction.PreviousPlaylist),
         new(Keys.None, "Drag a tab", "Reorder playlists", "Changes the playlist order, which is the order of the transition.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
+        new(Keys.None, "Drop a folder beside the tabs", "New playlist from a folder", "A folder dropped on the tab row (not on a tab) becomes a new playlist with the folder's name; several folders make several playlists. Dropped on a tab, files go into that playlist.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.None, "Double-click a tab", "Rename playlist", "Renames the playlist.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
         new(Keys.None, "Right-click", "Menu", "Opens the menu for the tracks or the playlist under the mouse.", ShortcutScope.PlaylistEditor, ShortcutAction.None),
 

@@ -193,6 +193,7 @@ internal sealed class PlaylistForm : Form
         _tabs.ContextMenuRequested += (_, e) => _tabMenu.Show(e.ScreenPoint);
         _tabs.MoveRequested += (_, e) => _player.MovePlaylist(e.PlaylistId, e.ToIndex);
         _tabs.FilesDropped += (_, e) => _adder.AddPaths(this, e.Paths, e.PlaylistId, insertIndex: null);
+        _tabs.NewPlaylistFilesDropped += (_, paths) => AddDroppedAsNewPlaylists(paths);
 
         _list.ItemActivated += (_, e) => PlayFromList(e.Track);
         _list.DeleteRequested += (_, _) => RemoveSelected();
@@ -1282,6 +1283,20 @@ internal sealed class PlaylistForm : Form
         var playlist = Playlist.Create(name);
         _pendingSelect = playlist.Id;
         _player.AddPlaylist(playlist);
+    }
+
+    // Folder prevučen van kartica: nova plejlista sa imenom foldera; prikazuje se prva napravljena.
+    private void AddDroppedAsNewPlaylists(IReadOnlyList<string> paths)
+    {
+        var isFirst = true;
+        _adder.AddPathsAsNewPlaylists(this, paths, id =>
+        {
+            if (isFirst)
+            {
+                isFirst = false;
+                _pendingSelect = id;
+            }
+        });
     }
 
     private void RenameSelectedPlaylist()

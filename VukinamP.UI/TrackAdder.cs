@@ -3,6 +3,7 @@ using VukinamP.Core.Media;
 using VukinamP.Core.Playlists;
 using VukinamP.Core.Tracks;
 using VukinamP.Playback.Player;
+using VukinamP.Playback.Playlists;
 using VukinamP.Sources.Metadata;
 
 namespace VukinamP.UI;
@@ -98,6 +99,38 @@ internal sealed class TrackAdder(
         if (!TryPlayNext(tracks))
         {
             AddToPlaylist(tracks, playlistId, insertIndex);
+        }
+    }
+
+    /// <summary>
+    /// Prevučeno na prazan deo trake sa karticama: svaki folder postaje nova plejlista sa imenom foldera (fajlovi i
+    /// linkovi uz njih jedna plejlista, vidi <see cref="PlaylistWindow.DroppedPlaylistGroups"/>). Folder bez pesama ne
+    /// pravi plejlistu. <paramref name="created"/> dobija Id svake nove plejliste, neposredno pre nego što se doda.
+    /// </summary>
+    public async void AddPathsAsNewPlaylists(IWin32Window owner, IReadOnlyList<string> paths, Action<PlaylistId> created)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(created);
+
+        foreach (var group in PlaylistWindow.DroppedPlaylistGroups.Create(paths, Directory.Exists))
+        {
+            var tracks = await ImportAsync(owner, group.Sources);
+            if (tracks.Count == 0)
+            {
+                continue;
+            }
+
+            // Prozor plejliste prvo saznaje Id (da prikaže novu karticu čim stigne), pa se plejlista dodaje.
+            var playlist = Playlist.Create(group.Name).AddRange(tracks);
+            created(playlist.Id);
+            player.AddPlaylist(playlist);
+            metadata.Enqueue(tracks);
+
+            if (player.Snapshot.Status == PlayerStatus.Stopped)
+            {
+                player.Play();
+            }
         }
     }
 

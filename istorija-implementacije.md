@@ -515,6 +515,12 @@ Detalji kako je urađen svaki korak (klase, odluke, merenja, testovi). Čita se 
 - Glavni prozor: `MainWindowState.TitleScale` (bez Double size 1,4, `MainForm.NormalSizeTitleScale`); `MainWindowRenderer.DrawTitle` crta natpis uvećanjem platna oko sredine polja, pa su pomak i širina pokretnog natpisa i dalje u pikselima skina (`MainForm` množi izmerenu širinu sa `TitleScale`). `TitleDisplay` (109, 19, 158, 17) i `TitleText` (111, 20, 154, 15) su viši od klasičnih 12 piksela (prostor između naslovne trake i displeja tranzicije), da stane font od ~12 piksela.
 - Proba: slika glavnog prozora u obe veličine (natpis staje u polje). Testovi: `PlaylistWindowLayoutTests` (uvećani delovi, dugmad ista, najmanja veličina), `MainWindowRendererTests.Draw_ScaledTitle_IsTallerAndStaysInsideTheDisplay`.
 
+**Folder na traci sa karticama pravi plejlistu (korisnik: "kada privucem folder u vrsti gde su playliste da on automacki napravi playlistu sa imenom foldera"):**
+- `PlaylistTabStrip`: prevlačenje je dozvoljeno bilo gde na traci (ranije samo na karticu). Na karticu kao ranije (`FilesDropped`, dodaje u tu plejlistu); van kartica (prazan prostor, "+", kockica tranzicije) nov događaj `NewPlaylistFilesDropped`.
+- Odluke: prevlačenje na karticu ostaje dodavanje u nju (ranija odluka korisnika). Svaki folder je posebna plejlista; fajlovi i linkovi prevučeni uz njih idu zajedno u jednu plejlistu sa imenom foldera prvog fajla (samo linkovi: "YouTube"); koren diska dobija ime "D:" (`DroppedPlaylistGroups`, čista klasa). Folder bez podržanih pesama ne pravi praznu plejlistu (poruka "No supported audio files…" kao i inače). Pesme iz foldera po pravilu foldera (direktno u njemu, kao u Exploreru). Pravilo jedne YouTube pesme (vrh queue-a) ovde ne važi: korisnik je tražio plejlistu.
+- `TrackAdder.AddPathsAsNewPlaylists`: za svaku grupu uvoz, `Playlist.Create(ime).AddRange(pesme)`, `IPlayer.AddPlaylist`, metapodaci u pozadini; ako ništa ne svira, puštanje kreće (kao kod dodavanja). Prozor plejliste dobija Id pre dodavanja i prikazuje prvu novu plejlistu (`_pendingSelect`).
+- Spisak prečica (F1): "Drop a folder beside the tabs". Testovi: `DroppedPlaylistGroupsTests`.
+
 ## 7. Implementacija YouTube-a (yt-dlp)
 
 - **Implementacija** (korak 22; `VukinamP.Sources.Processes`, `Tools`, `YtDlp`):

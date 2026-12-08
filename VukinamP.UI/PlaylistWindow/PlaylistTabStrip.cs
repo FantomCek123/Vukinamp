@@ -88,6 +88,9 @@ public sealed class PlaylistTabStrip : Control
     /// <summary>Fajlovi ili folderi su prevučeni na karticu.</summary>
     public event EventHandler<PlaylistFilesDroppedEventArgs>? FilesDropped;
 
+    /// <summary>Fajlovi ili folderi su prevučeni na traku van kartica: od njih se prave nove plejliste.</summary>
+    public event EventHandler<IReadOnlyList<string>>? NewPlaylistFilesDropped;
+
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Zoom
@@ -371,9 +374,8 @@ public sealed class PlaylistTabStrip : Control
         ArgumentNullException.ThrowIfNull(drgevent);
         base.OnDragOver(drgevent);
 
-        drgevent.Effect = DroppedFiles.HasFiles(drgevent.Data) && TabAtScreen(drgevent.X, drgevent.Y) >= 0
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
+        // Na karticu: dodaje u tu plejlistu; bilo gde drugde na traci: nova plejlista sa imenom foldera.
+        drgevent.Effect = DroppedFiles.HasFiles(drgevent.Data) ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
     protected override void OnDragDrop(DragEventArgs drgevent)
@@ -383,9 +385,18 @@ public sealed class PlaylistTabStrip : Control
 
         var index = TabAtScreen(drgevent.X, drgevent.Y);
         var paths = DroppedFiles.GetPaths(drgevent.Data);
-        if (index >= 0 && paths.Count > 0)
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        if (index >= 0)
         {
             FilesDropped?.Invoke(this, new PlaylistFilesDroppedEventArgs(_tabs[index].Id, paths));
+        }
+        else
+        {
+            NewPlaylistFilesDropped?.Invoke(this, paths);
         }
     }
 
