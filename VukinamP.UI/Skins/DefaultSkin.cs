@@ -30,6 +30,17 @@ public sealed class DefaultSkin : ISkin
     // Razmak između težina i sata na displeju tranzicije.
     private const int TransitionGap = 4;
 
+    // "Svetli u mraku" (zahtev korisnika, kao Winamp): svetla slova na crnom dobijaju blagu auru iste boje (osam kopija
+    // pomerenih za GlowOffset, providnost GlowAlpha) i malo deblje linije (druga kopija pomerena za StrokeOffset).
+    private const int GlowAlpha = 55;
+    private const float GlowOffset = 0.75f;
+    private const float StrokeOffset = 0.35f;
+
+    private static readonly (float X, float Y)[] GlowDirections =
+    [
+        (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1),
+    ];
+
     // Najšira mera za tekst koji se ne prelama (natpis može biti duži od prostora).
     private const float UnboundedTextWidth = 10_000f;
 
@@ -72,9 +83,9 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color Window = Color.FromArgb(0x23, 0x24, 0x2E);
     private static readonly Color WindowLight = Color.FromArgb(0x44, 0x47, 0x58);
     private static readonly Color WindowDark = Color.FromArgb(0x0E, 0x0E, 0x14);
-    private static readonly Color Lcd = Color.FromArgb(0x02, 0x04, 0x03);
-    private static readonly Color LcdText = Color.FromArgb(0x70, 0xFF, 0x50);
-    private static readonly Color LcdDim = Color.FromArgb(0x34, 0xB8, 0x34);
+    private static readonly Color Lcd = Color.FromArgb(0x00, 0x00, 0x00);
+    private static readonly Color LcdText = Color.FromArgb(0x00, 0xFF, 0x00);
+    private static readonly Color LcdDim = Color.FromArgb(0x00, 0xA8, 0x00);
     private static readonly Color LcdGhost = Color.FromArgb(0x07, 0x17, 0x0D);
     private static readonly Color LcdPressed = Color.FromArgb(0x0A, 0x22, 0x14);
     private static readonly Color TitleActiveTop = Color.FromArgb(0x3A, 0x48, 0x82);
@@ -97,11 +108,11 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color PositionFill = Color.FromArgb(0x2C, 0x55, 0x8A);
     private static readonly Color Thumb = Color.FromArgb(0xA8, 0xB0, 0xC4);
     private static readonly Color ThumbPressed = Color.FromArgb(0xDC, 0xE2, 0xF0);
-    private static readonly Color ListBackground = Color.FromArgb(0x0B, 0x0C, 0x12);
-    private static readonly Color ListText = Color.FromArgb(0x60, 0xFF, 0x48);
+    private static readonly Color ListBackground = Color.FromArgb(0x00, 0x00, 0x00);
+    private static readonly Color ListText = Color.FromArgb(0x00, 0xFF, 0x00);
     private static readonly Color ListCurrentText = Color.FromArgb(0xFF, 0xFF, 0xFF);
     private static readonly Color ListSelected = Color.FromArgb(0x1E, 0x3A, 0x78);
-    private static readonly Color ListHint = Color.FromArgb(0x4E, 0x80, 0x62);
+    private static readonly Color ListHint = Color.FromArgb(0x3C, 0x8C, 0x3C);
     private static readonly Color ListDropMarker = Color.FromArgb(0xFF, 0xC8, 0x3C);
     private static readonly Color TabInactive = Color.FromArgb(0x2C, 0x2E, 0x3A);
     private static readonly Color TabInactiveText = Color.FromArgb(0xA4, 0xAA, 0xBE);
@@ -429,8 +440,7 @@ public sealed class DefaultSkin : ISkin
         ArgumentNullException.ThrowIfNull(graphics);
         ArgumentNullException.ThrowIfNull(text);
 
-        using var brush = new SolidBrush(LcdText);
-        graphics.DrawString(text, _titleFont, brush, new RectangleF(x, bounds.Y, UnboundedTextWidth, bounds.Height), _lineFormat);
+        DrawGlowingString(graphics, text, _titleFont, LcdText, new RectangleF(x, bounds.Y, UnboundedTextWidth, bounds.Height), _lineFormat);
     }
 
     public void DrawTransitionDisplay(Graphics graphics, Rectangle bounds, string weights, string clock, bool isPaused, bool isPressed)
@@ -445,18 +455,17 @@ public sealed class DefaultSkin : ISkin
 
         var text = Rectangle.Inflate(bounds, -TextInset, 0);
         var color = isPaused ? LcdDim : LcdText;
-        using var brush = new SolidBrush(color);
 
         var clockWidth = clock.Length == 0 ? 0 : (int)Math.Ceiling(graphics.MeasureString(clock, _titleFont, PointF.Empty, _lineFormat).Width);
         if (clockWidth > 0)
         {
-            graphics.DrawString(clock, _titleFont, brush, text, _listRightFormat);
+            DrawGlowingString(graphics, clock, _titleFont, color, text, _listRightFormat);
         }
 
         var weightsArea = Rectangle.FromLTRB(text.Left, text.Top, text.Right - clockWidth - (clockWidth > 0 ? TransitionGap : 0), text.Bottom);
         if (weights.Length > 0 && weightsArea.Width > 0)
         {
-            graphics.DrawString(weights, _titleFont, brush, weightsArea, _listLeftFormat);
+            DrawGlowingString(graphics, weights, _titleFont, color, weightsArea, _listLeftFormat);
         }
     }
 
@@ -623,7 +632,7 @@ public sealed class DefaultSkin : ISkin
         }
 
         var textArea = Rectangle.Inflate(bounds, -TextInset, 0);
-        DrawListText(graphics, text, textArea, isSelected ? ListCurrentText : TabInactiveText, ListTextAlignment.Center);
+        DrawListText(graphics, text, textArea, isSelected ? ListCurrentText : TabInactiveText, ListTextAlignment.Center, glow: false);
     }
 
     public void DrawListFrame(Graphics graphics, Rectangle bounds)
@@ -672,7 +681,11 @@ public sealed class DefaultSkin : ISkin
         return new Font(_fontFamily, ListFontSize * zoom, FontStyle.Regular, GraphicsUnit.Pixel);
     }
 
-    public void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment)
+    /// <remarks>Tekst bojom liste (zeleno) ili trenutne pesme (belo) svetli; ostale boje (npr. prigušen tekst) ne.</remarks>
+    public void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment) =>
+        DrawListText(graphics, text, bounds, color, alignment, glow: color == ListText || color == ListCurrentText);
+
+    private void DrawListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment, bool glow)
     {
         ArgumentNullException.ThrowIfNull(graphics);
         ArgumentNullException.ThrowIfNull(text);
@@ -690,9 +703,33 @@ public sealed class DefaultSkin : ISkin
             _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "Nepoznato poravnanje."),
         };
 
+        if (glow)
+        {
+            DrawGlowingString(graphics, text, _listFont, color, bounds, format);
+            return;
+        }
+
         using var brush = new SolidBrush(color);
         graphics.DrawString(text, _listFont, brush, bounds, format);
     }
+
+    // Tekst koji svetli u mraku: aura iste boje oko slova, pa slova sa malo debljim linijama.
+    private static void DrawGlowingString(Graphics graphics, string text, Font font, Color color, RectangleF bounds, StringFormat format)
+    {
+        using (var glow = new SolidBrush(Color.FromArgb(GlowAlpha, color)))
+        {
+            foreach (var (x, y) in GlowDirections)
+            {
+                graphics.DrawString(text, font, glow, OffsetBy(bounds, x * GlowOffset, y * GlowOffset), format);
+            }
+        }
+
+        using var brush = new SolidBrush(color);
+        graphics.DrawString(text, font, brush, bounds, format);
+        graphics.DrawString(text, font, brush, OffsetBy(bounds, StrokeOffset, 0), format);
+    }
+
+    private static RectangleF OffsetBy(RectangleF bounds, float x, float y) => new(bounds.X + x, bounds.Y + y, bounds.Width, bounds.Height);
 
     public void Dispose()
     {
