@@ -32,8 +32,8 @@ public sealed class DefaultSkin : ISkin
 
     // "Svetli u mraku" (zahtev korisnika, kao Winamp): svetla slova na crnom dobijaju blagu auru iste boje (osam kopija
     // pomerenih za GlowOffset, providnost GlowAlpha) i malo deblje linije (druga kopija pomerena za StrokeOffset).
-    private const int GlowAlpha = 55;
-    private const float GlowOffset = 0.75f;
+    private const int GlowAlpha = 22;
+    private const float GlowOffset = 0.5f;
     private const float StrokeOffset = 0.35f;
 
     private static readonly (float X, float Y)[] GlowDirections =
