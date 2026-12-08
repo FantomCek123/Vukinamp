@@ -12,6 +12,7 @@ public static class ShortcutCatalog
         new(Keys.N, "N", "Next", "Plays the next track: queue first, then the playlists.", ShortcutScope.Everywhere, ShortcutAction.Next),
         new(Keys.X, "X", "Play", "Plays, or resumes a paused track.", ShortcutScope.Everywhere, ShortcutAction.Play),
         new(Keys.P, "P", "Pause", "Pauses the playing track; pressed again, resumes it.", ShortcutScope.Everywhere, ShortcutAction.Pause),
+        new(Keys.Space, "Space", "Pause", "Pauses the playing track; pressed again, resumes it (the same as P; also in the Search window list).", ShortcutScope.Everywhere, ShortcutAction.Pause),
         new(Keys.V, "V", "Stop", "Stops playback; Play starts the same track from the beginning.", ShortcutScope.Everywhere, ShortcutAction.Stop),
         new(Keys.Left, "Left", "Seek backward", "Seeks back by the seek step (Settings, default 5 seconds).", ShortcutScope.Everywhere, ShortcutAction.SeekBackward),
         new(Keys.Right, "Right", "Seek forward", "Seeks forward by the seek step.", ShortcutScope.Everywhere, ShortcutAction.SeekForward),

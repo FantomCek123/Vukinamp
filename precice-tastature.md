@@ -10,7 +10,7 @@ Napomene:
   i predložiti drugi taster.
 - Tasteri bez Ctrl/Alt (slova) dok kucaš u polju filtera plejliste ili pretrage su kucanje, ne prečica.
 - Slobodni tasteri sada (primeri): `C`, `Z`, `S`, `D`, `F`, `J`, `K`, `O`, `R`, `T`, `U`, `W`, `Y`, `I`,
-  `Space`, `Ctrl+F`, `F2`–`F12`.
+  `Ctrl+F`, `F2`–`F12`.
 - Primenjeno (poslednja izmena): Pauza C → P; pretraga fajlova Ctrl+F → L (L je i "Add files or folder", jer oba
   otvaraju isti prozor pretrage). U samom prozoru pretrage Ctrl+F (i F3) i dalje vraća kursor u polje za pretragu.
 
@@ -22,6 +22,7 @@ Napomene:
 | Sledeća pesma (Next) | N | |
 | Play | X | |
 | Pauza / nastavak (Pause) | P | |
+| Pauza / nastavak (Pause), drugi taster | Space | |
 | Stop | V | |
 | Premotaj nazad (5 s) | Strelica levo | |
 | Premotaj napred (5 s) | Strelica desno | |
@@ -85,7 +86,8 @@ Napomene:
 | Dodaj izabrano u queue | Q | |
 | Otvori folder fajla (Open path) | Ctrl+Enter | |
 | Kopiraj fajlove (za Explorer) | Ctrl+C | |
-| Izaberi sve | Ctrl+A | |
+| Izaberi sve (u otvorenom folderu: samo njegov sadržaj) | Ctrl+A | |
+| Pauza / nastavak (u listi) | Space | |
 | Osveži rezultate | F5 | |
 | Zatvori prozor | Esc | |
 | Razlikuj velika i mala slova (Match Case) | Ctrl+I | |

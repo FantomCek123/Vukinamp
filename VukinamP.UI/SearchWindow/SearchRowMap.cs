@@ -127,6 +127,79 @@ public sealed class SearchRowMap
         ChildCount = 0;
     }
 
+    /// <summary>
+    /// Redovi foldera "u kome je fokus" (Ctrl+A): za otvoren folder njegov sadržaj, za stavku iz otvorenog foldera
+    /// sve stavke iz istog foldera (fajlovi i folderi direktno u njemu; sadržaj otvorenih podfoldera ne). Opsezi
+    /// redova liste, poređani; null kad red nije ni otvoren folder ni u otvorenom folderu (tada se bira sve).
+    /// </summary>
+    public IReadOnlyList<(int First, int Last)>? GetFolderScope(int displayIndex)
+    {
+        var row = Resolve(displayIndex);
+        if (row.AnchorIndex < 0 || !_expansions.TryGetValue(row.AnchorIndex, out var rows))
+        {
+            return null;
+        }
+
+        var firstChild = ToDisplayIndex(row.AnchorIndex) + 1;
+        if (row.Child is not { } child)
+        {
+            return CollectRanges(rows, firstChild, 0, rows.Count, depth: 1);
+        }
+
+        var index = rows.IndexOf(child);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        if (child.IsExpanded)
+        {
+            var end = index + 1;
+            while (end < rows.Count && rows[end].Depth > child.Depth)
+            {
+                end++;
+            }
+
+            return CollectRanges(rows, firstChild, index + 1, end, child.Depth + 1);
+        }
+
+        var start = index;
+        while (start > 0 && rows[start - 1].Depth >= child.Depth)
+        {
+            start--;
+        }
+
+        var stop = index + 1;
+        while (stop < rows.Count && rows[stop].Depth >= child.Depth)
+        {
+            stop++;
+        }
+
+        return CollectRanges(rows, firstChild, start, stop, child.Depth);
+    }
+
+    // Uzastopni redovi nivoa depth između start i end (bez kraja), kao opsezi redova liste.
+    private static List<(int First, int Last)> CollectRanges(List<SearchChildRow> rows, int firstChild, int start, int end, int depth)
+    {
+        var ranges = new List<(int First, int Last)>();
+        var rangeStart = -1;
+        for (var i = start; i <= end; i++)
+        {
+            var inScope = i < end && rows[i].Depth == depth;
+            if (inScope && rangeStart < 0)
+            {
+                rangeStart = i;
+            }
+            else if (!inScope && rangeStart >= 0)
+            {
+                ranges.Add((firstChild + rangeStart, firstChild + i - 1));
+                rangeStart = -1;
+            }
+        }
+
+        return ranges;
+    }
+
     /// <summary>Grupe za okvir: red otvorenog foldera i poslednji red njegovog sadržaja (redovi liste).</summary>
     public IReadOnlyList<(int First, int Last)> GetGroups()
     {

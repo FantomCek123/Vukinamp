@@ -260,7 +260,8 @@ internal sealed class MainForm : Form
             _adder.PlayPaths,
             (owner, paths) => _adder.AddPaths(owner, paths, playlistId: null, insertIndex: null),
             _adder.EnqueuePaths,
-            LoadSubtitlesFromSearch));
+            LoadSubtitlesFromSearch,
+            () => PlayerShortcuts.TogglePause(player)));
 
         // Winamp vizualizacije (Ctrl+Shift+K): dodatak iz instaliranog Winampa u pomoćnom programu; njegove komande
         // plejera (npr. MilkDrop tasteri) izvršava plejer.

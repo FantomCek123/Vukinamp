@@ -68,6 +68,52 @@ public sealed class SearchRowMapTests
         Assert.Equal(0, map.ChildCount);
     }
 
+    [Fact]
+    public void FolderScope_OutsideOpenFolders_IsEverything()
+    {
+        var map = new SearchRowMap();
+        map.Expand(2, [Item("a"), Item("b")]);
+
+        Assert.Null(map.GetFolderScope(0));
+        Assert.Null(map.GetFolderScope(5));
+        Assert.Null(new SearchRowMap().GetFolderScope(3));
+    }
+
+    [Fact]
+    public void FolderScope_OnOpenFolder_IsItsContent()
+    {
+        var map = new SearchRowMap();
+        map.Expand(5, [Item("x")]);
+        map.Expand(2, [Item("a"), Item("b"), Item("c")]);
+
+        Assert.Equal([(3, 5)], map.GetFolderScope(2));
+        Assert.Equal([(9, 9)], map.GetFolderScope(8));
+    }
+
+    [Fact]
+    public void FolderScope_OnItemInOpenFolder_IsItsFolderWithoutOpenSubfolderContent()
+    {
+        var map = new SearchRowMap();
+        map.Expand(0, [Item("cd1", folder: true), Item("song"), Item("cd2", folder: true)]);
+        var cd1 = map.Resolve(1).Child!;
+        map.Expand(cd1, [Item("t1"), Item("t2")]);
+
+        // Redovi: 0 folder, 1 cd1, 2 t1, 3 t2, 4 song, 5 cd2.
+        Assert.Equal([(1, 1), (4, 5)], map.GetFolderScope(4));
+        Assert.Equal([(1, 1), (4, 5)], map.GetFolderScope(0));
+        Assert.Equal([(2, 3)], map.GetFolderScope(1));
+        Assert.Equal([(2, 3)], map.GetFolderScope(3));
+    }
+
+    [Fact]
+    public void FolderScope_EmptyOpenFolder_IsEmpty()
+    {
+        var map = new SearchRowMap();
+        map.Expand(1, []);
+
+        Assert.Empty(map.GetFolderScope(1)!);
+    }
+
     private static FileSearchItem Item(string name, bool folder = false) =>
         new(name, @"C:\Muzika", folder, IsDrive: false, folder ? null : 1, null);
 }

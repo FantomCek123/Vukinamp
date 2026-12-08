@@ -11,8 +11,10 @@ namespace VukinamP.UI.SearchWindow;
 /// Fajl titlova (Enter, dvoklik) postaje titl videa koji svira; vraća false kad video ne svira (fajl se tada otvara
 /// svojim programom, kao ranije).
 /// </param>
+/// <param name="TogglePause">Space u listi: pauzira pesmu koja svira, a pauziranu nastavlja (kao Space svuda).</param>
 public sealed record SearchActions(
     Action<IWin32Window, IReadOnlyList<string>> Play,
     Action<IWin32Window, IReadOnlyList<string>> AddToPlaylist,
     Action<IWin32Window, IReadOnlyList<string>> Enqueue,
-    Func<string, bool>? LoadSubtitles = null);
+    Func<string, bool>? LoadSubtitles = null,
+    Action? TogglePause = null);

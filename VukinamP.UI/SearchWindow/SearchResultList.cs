@@ -210,6 +210,28 @@ internal sealed class SearchResultList : ListView
         SendMessageW(Handle, LvmSetItemState, AllItems, ref item);
     }
 
+    /// <summary>Bira samo zadate opsege redova (ostali gube izbor); red sa fokusom ostaje isti.</summary>
+    public void SelectOnly(IReadOnlyList<(int First, int Last)> ranges)
+    {
+        ArgumentNullException.ThrowIfNull(ranges);
+        if (!IsHandleCreated || VirtualListSize == 0)
+        {
+            return;
+        }
+
+        var none = new ListItem { State = 0, StateMask = LvisSelected };
+        SendMessageW(Handle, LvmSetItemState, AllItems, ref none);
+
+        foreach (var (first, last) in ranges)
+        {
+            for (var index = Math.Max(first, 0); index <= Math.Min(last, VirtualListSize - 1); index++)
+            {
+                var selected = new ListItem { State = LvisSelected, StateMask = LvisSelected };
+                SendMessageW(Handle, LvmSetItemState, index, ref selected);
+            }
+        }
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);

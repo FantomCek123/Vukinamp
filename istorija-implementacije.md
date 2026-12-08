@@ -497,6 +497,13 @@ Detalji kako je urađen svaki korak (klase, odluke, merenja, testovi). Čita se 
 - `VideoPresenter.TurnOnSubtitles`: kad se učita titl koji je korisnik izabrao (`LoadSubtitlesAsync`: skinut sa interneta, "Load subtitles…", prevučen na sliku, `.srt` iz pretrage) i kad se skine titl za video koji trenutno ne svira, "Show subtitles" se uključuje (podešavanje, ostaje uključeno). Titl pronađen sam pored videa ne menja podešavanje (korisnik koji je isključio titlove ih ne dobija nazad pri svakoj epizodi).
 - Testovi: `ChosenFile_TurnsShowSubtitlesOn_ButFileNextToVideoKeepsItOff`, `DownloadedSubtitles_AreSavedNextToTheVideo_AndShown` (sada kreće sa isključenim prikazom).
 
+**Ctrl+A u otvorenom folderu pretrage i Space za pauzu (korisnik: "kada su tu vise foldera i ja otvorim jedan, da kada kliknem ctrl A da selektuje samo one fajlove i foldere u tom folderu u kome je fokus, i da se pauzira na space po defaultu"):**
+- `SearchRowMap.GetFolderScope(red)`: fokus na otvorenom folderu (osnovni rezultat ili podfolder) daje njegov sadržaj; fokus na stavci iz otvorenog foldera daje sve stavke istog foldera. Biraju se samo fajlovi i folderi direktno u tom folderu, bez sadržaja otvorenih podfoldera (odluka: "u tom folderu"), kao opsezi redova liste. Van otvorenih foldera null, pa Ctrl+A bira sve kao ranije. Prazan otvoren folder: izbor se ne menja.
+- Odluka: fokus na samom otvorenom folderu (posle dvoklika fokus ostaje na njemu) bira njegov sadržaj, jer je to najčešći put "otvorim folder, pa Ctrl+A".
+- `SearchResultList.SelectOnly(opsezi)` briše izbor i bira opsege (`LVM_SETITEMSTATE` po redu); fokus ostaje.
+- Space: nova stavka u `ShortcutCatalog` (Everywhere, `ShortcutAction.Pause`, uz P; meniji i dalje prikazuju P jer `GetKeyText` uzima prvu). U polju filtera plejliste Space je kucanje (postojeće pravilo za tastere bez Ctrl/Alt). U prozoru "Search" Space u listi pauzira/nastavlja (`SearchActions.TogglePause` → `PlayerShortcuts.TogglePause`); u polju pretrage je kucanje.
+- Testovi: `SearchRowMapTests` (van foldera, otvoren folder, stavka sa otvorenim podfolderom, prazan folder), `ShortcutCatalogTests` (Space u sva tri prozora).
+
 ## 7. Implementacija YouTube-a (yt-dlp)
 
 - **Implementacija** (korak 22; `VukinamP.Sources.Processes`, `Tools`, `YtDlp`):

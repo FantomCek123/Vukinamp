@@ -618,8 +618,10 @@ public sealed class SearchForm : Form
                 CopySelectedFiles();
                 return true;
             case Keys.Control | Keys.A when inList:
-                _list.SelectAllItems();
-                OnSelectionChanged();
+                SelectAllInFocusedFolder();
+                return true;
+            case Keys.Space when inList && _actions.TogglePause is { } togglePause:
+                togglePause();
                 return true;
             default:
                 return base.ProcessCmdKey(ref msg, keyData);
@@ -939,6 +941,23 @@ public sealed class SearchForm : Form
 
         _provider.InvalidateResults();
         RunQuery(force: true, scrollToTop: false);
+    }
+
+    // Ctrl+A: kad je fokus u otvorenom folderu (ili na njemu), bira se samo sadržaj tog foldera; inače sve.
+    private void SelectAllInFocusedFolder()
+    {
+        var focusedIndex = _list.FocusedItem?.Index ?? -1;
+        var scope = focusedIndex >= 0 ? _rows.GetFolderScope(focusedIndex) : null;
+        if (scope is null)
+        {
+            _list.SelectAllItems();
+        }
+        else if (scope.Count > 0)
+        {
+            _list.SelectOnly(scope);
+        }
+
+        OnSelectionChanged();
     }
 
     private void OnSelectionChanged()
