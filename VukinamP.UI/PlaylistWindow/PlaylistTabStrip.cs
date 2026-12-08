@@ -48,7 +48,7 @@ public sealed class PlaylistTabStrip : Control
 
         _skin = skin;
         _measureGraphics = Graphics.FromImage(_measureBitmap);
-        _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         _toolTip = new HoverToolTip(this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         TabStop = false;
@@ -163,7 +163,7 @@ public sealed class PlaylistTabStrip : Control
         var graphics = e.Graphics;
         graphics.PixelOffsetMode = PixelOffsetMode.Half;
         graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-        graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         graphics.ScaleTransform(_zoom, _zoom);
 
         var size = SkinSize;

@@ -73,8 +73,8 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color WindowLight = Color.FromArgb(0x44, 0x47, 0x58);
     private static readonly Color WindowDark = Color.FromArgb(0x0E, 0x0E, 0x14);
     private static readonly Color Lcd = Color.FromArgb(0x02, 0x04, 0x03);
-    private static readonly Color LcdText = Color.FromArgb(0x34, 0xFF, 0x74);
-    private static readonly Color LcdDim = Color.FromArgb(0x14, 0x9C, 0x46);
+    private static readonly Color LcdText = Color.FromArgb(0x70, 0xFF, 0x50);
+    private static readonly Color LcdDim = Color.FromArgb(0x34, 0xB8, 0x34);
     private static readonly Color LcdGhost = Color.FromArgb(0x07, 0x17, 0x0D);
     private static readonly Color LcdPressed = Color.FromArgb(0x0A, 0x22, 0x14);
     private static readonly Color TitleActiveTop = Color.FromArgb(0x3A, 0x48, 0x82);
@@ -98,7 +98,7 @@ public sealed class DefaultSkin : ISkin
     private static readonly Color Thumb = Color.FromArgb(0xA8, 0xB0, 0xC4);
     private static readonly Color ThumbPressed = Color.FromArgb(0xDC, 0xE2, 0xF0);
     private static readonly Color ListBackground = Color.FromArgb(0x0B, 0x0C, 0x12);
-    private static readonly Color ListText = Color.FromArgb(0x24, 0xF0, 0x68);
+    private static readonly Color ListText = Color.FromArgb(0x60, 0xFF, 0x48);
     private static readonly Color ListCurrentText = Color.FromArgb(0xFF, 0xFF, 0xFF);
     private static readonly Color ListSelected = Color.FromArgb(0x1E, 0x3A, 0x78);
     private static readonly Color ListHint = Color.FromArgb(0x4E, 0x80, 0x62);

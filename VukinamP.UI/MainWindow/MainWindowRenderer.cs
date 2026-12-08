@@ -16,7 +16,7 @@ public static class MainWindowRenderer
         ArgumentNullException.ThrowIfNull(skin);
         ArgumentNullException.ThrowIfNull(state);
 
-        graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
         skin.DrawBackground(graphics, new Rectangle(Point.Empty, MainWindowLayout.Size));
         skin.DrawTitleBar(graphics, MainWindowLayout.TitleBar, state.IsActive);

@@ -382,7 +382,7 @@ internal sealed class PlaylistForm : Form
         var graphics = e.Graphics;
         graphics.PixelOffsetMode = PixelOffsetMode.Half;
         graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-        graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         graphics.ScaleTransform(_zoom, _zoom);
 
         var areas = Areas;

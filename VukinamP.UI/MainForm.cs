@@ -235,7 +235,7 @@ internal sealed class MainForm : Form
             MainWindowLayout.Visualization.Width,
             MainWindowLayout.Visualization.Height);
         _measureGraphics = Graphics.FromImage(_measureBitmap);
-        _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        _measureGraphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
         Text = ProductTitle;
         _icon = AppIcon.Load();
