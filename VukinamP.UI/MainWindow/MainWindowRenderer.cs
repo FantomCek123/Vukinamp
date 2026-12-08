@@ -27,7 +27,7 @@ public static class MainWindowRenderer
         skin.DrawStatus(graphics, state.Status, MainWindowLayout.StatusIndicator);
         DrawTime(graphics, skin, state.Time);
         skin.DrawVisualization(graphics, MainWindowLayout.Visualization, state.Visualization);
-        DrawTitle(graphics, skin, state.Title, state.TitleOffset);
+        DrawTitle(graphics, skin, state.Title, state.TitleOffset, state.TitleScale);
         skin.DrawTransitionDisplay(
             graphics,
             MainWindowLayout.Transition,
@@ -106,8 +106,9 @@ public static class MainWindowRenderer
         skin.DrawTimeGlyph(graphics, ':', MainWindowLayout.TimeColon);
     }
 
-    // Pokretni natpis: tekst klizi ulevo, a ponovljeni tekst ide za njim, pa nema praznog prostora.
-    private static void DrawTitle(Graphics graphics, ISkin skin, string title, int offset)
+    // Pokretni natpis: tekst klizi ulevo, a ponovljeni tekst ide za njim, pa nema praznog prostora. Uvećan natpis se
+    // crta uvećanjem platna oko sredine polja, pa su pomak i širina i dalje u pikselima skina.
+    private static void DrawTitle(Graphics graphics, ISkin skin, string title, int offset, float scale)
     {
         if (title.Length == 0)
         {
@@ -119,14 +120,18 @@ public static class MainWindowRenderer
         try
         {
             graphics.SetClip(bounds);
+            graphics.TranslateTransform(bounds.X - offset, bounds.Y + (bounds.Height / 2f));
+            graphics.ScaleTransform(scale, scale);
 
-            var x = bounds.X - offset;
-            skin.DrawTitleText(graphics, title, bounds, x);
+            // Red teksta centriran oko nule; visina je visina polja u uvećanim jedinicama.
+            var halfHeight = (int)Math.Ceiling(bounds.Height / scale / 2);
+            var line = new Rectangle(0, -halfHeight, bounds.Width, 2 * halfHeight);
+            skin.DrawTitleText(graphics, title, line, 0);
 
-            var width = skin.MeasureTitle(graphics, title);
+            var width = skin.MeasureTitle(graphics, title) * scale;
             if (width > bounds.Width)
             {
-                skin.DrawTitleText(graphics, title, bounds, x + Marquee.GetRepeatOffset(width));
+                skin.DrawTitleText(graphics, title, line, Marquee.GetRepeatOffset(width) / scale);
             }
         }
         finally

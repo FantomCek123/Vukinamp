@@ -20,6 +20,12 @@ public sealed record MainWindowState
     /// <summary>Pomak pokretnog natpisa ulevo, u pikselima skina.</summary>
     public int TitleOffset { get; init; }
 
+    /// <summary>
+    /// Uvećanje slova natpisa u odnosu na font skina: u normalnoj veličini veće od 1, da slova ne budu mnogo sitnija
+    /// nego na Double size.
+    /// </summary>
+    public float TitleScale { get; init; } = 1f;
+
     /// <summary>Displej tranzicije, levo: plejliste koje se čuju i njihov udeo ("Rock 60% / Jazz 40%").</summary>
     public string TransitionWeights { get; init; } = string.Empty;
 

@@ -6,6 +6,10 @@ namespace VukinamP.UI.PlaylistWindow;
 /// Raspored prozora plejliste u pikselima skina, u funkciji veličine prozora: naslovna traka, kartice plejlisti,
 /// polje filtera (korak 31b), lista pesama (rastegljiva), queue (samo kad je uključen, stalne visine) i mala dugmad sa simbolima i vremenom
 /// plejliste pri dnu. Prozor se crta uvećan celim brojem, kao glavni, pa je raspored isti pri svakom uvećanju.
+/// <para>
+/// <c>textScale</c>: koliko su kartice, filter, lista i queue uvećani u odnosu na ostatak prozora. Bez Double size je 2,
+/// pa su slova ista kao na Double size (zahtev korisnika), a ti delovi dvostruko viši; dugmad i naslovna traka ostaju.
+/// </para>
 /// </summary>
 public static class PlaylistWindowLayout
 {
@@ -39,24 +43,35 @@ public static class PlaylistWindowLayout
     public const int FilterHeight = RowHeight + (2 * FrameThickness);
 
     private const int QueueHeight = (QueueRows * RowHeight) + (2 * FrameThickness);
-    private const int QueueBlockHeight = QueueHeaderHeight + QueueHeight + Gap;
-    private const int FilterTop = TabsTop + TabHeight + TabsToListGap;
-    private const int ListTop = FilterTop + FilterHeight + TabsToListGap;
 
     public static Size DefaultSize => new(DefaultWidth, DefaultHeight);
 
     /// <summary>Najmanja visina: kartice, tri reda liste, (queue) i dugmad.</summary>
-    public static int GetMinimumHeight(bool showQueue) =>
-        ListTop + (MinimumListRows * RowHeight) + (2 * FrameThickness) + Gap + (showQueue ? QueueBlockHeight : 0) + ButtonHeight + BottomMargin;
+    public static int GetMinimumHeight(bool showQueue, int textScale = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(textScale, 1);
 
-    public static Size GetMinimumSize(bool showQueue) => new(MinimumWidth, GetMinimumHeight(showQueue));
+        var queueBlock = showQueue ? ((QueueHeaderHeight + QueueHeight) * textScale) + Gap : 0;
+        return GetListTop(textScale) + (((MinimumListRows * RowHeight) + (2 * FrameThickness)) * textScale) + Gap + queueBlock
+            + ButtonHeight + BottomMargin;
+    }
+
+    public static Size GetMinimumSize(bool showQueue, int textScale = 1) => new(MinimumWidth, GetMinimumHeight(showQueue, textScale));
 
     /// <summary>Raspored za prozor zadate veličine (manja od najmanje se podiže na nju). Bez queue-a lista ide do dugmadi.</summary>
-    public static PlaylistWindowAreas Compute(Size size, bool showQueue)
+    public static PlaylistWindowAreas Compute(Size size, bool showQueue, int textScale = 1)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(textScale, 1);
+
         var width = Math.Max(size.Width, MinimumWidth);
-        var height = Math.Max(size.Height, GetMinimumHeight(showQueue));
+        var height = Math.Max(size.Height, GetMinimumHeight(showQueue, textScale));
         var inner = width - (2 * Margin);
+        var tabHeight = TabHeight * textScale;
+        var filterTop = TabsTop + tabHeight + TabsToListGap;
+        var filterHeight = FilterHeight * textScale;
+        var listTop = GetListTop(textScale);
+        var queueHeight = QueueHeight * textScale;
+        var queueHeaderHeight = QueueHeaderHeight * textScale;
 
         var buttonsTop = height - BottomMargin - ButtonHeight;
         var queue = Rectangle.Empty;
@@ -65,9 +80,9 @@ public static class PlaylistWindowLayout
         var listBottom = buttonsTop - Gap;
         if (showQueue)
         {
-            queue = new Rectangle(Margin, buttonsTop - Gap - QueueHeight, inner, QueueHeight);
-            queueHeader = new Rectangle(Margin, queue.Top - QueueHeaderHeight, inner, QueueHeaderHeight);
-            clearQueue = new Rectangle(queueHeader.Right - HideQueueButtonWidth, queueHeader.Top, HideQueueButtonWidth, QueueHeaderHeight);
+            queue = new Rectangle(Margin, buttonsTop - Gap - queueHeight, inner, queueHeight);
+            queueHeader = new Rectangle(Margin, queue.Top - queueHeaderHeight, inner, queueHeaderHeight);
+            clearQueue = new Rectangle(queueHeader.Right - HideQueueButtonWidth, queueHeader.Top, HideQueueButtonWidth, queueHeaderHeight);
             listBottom = queueHeader.Top - Gap;
         }
 
@@ -81,10 +96,10 @@ public static class PlaylistWindowLayout
         {
             TitleBar = new Rectangle(0, 0, width, TitleBarHeight),
             CloseButton = new Rectangle(width - CloseButtonRightMargin - CloseButtonSize, CloseButtonTop, CloseButtonSize, CloseButtonSize),
-            Tabs = new Rectangle(Margin, TabsTop, inner, TabHeight),
-            Filter = new Rectangle(Margin, FilterTop, inner - ButtonWidth - ButtonGap, FilterHeight),
-            SortButton = new Rectangle(Margin + inner - ButtonWidth, FilterTop, ButtonWidth, FilterHeight),
-            List = new Rectangle(Margin, ListTop, inner, listBottom - ListTop),
+            Tabs = new Rectangle(Margin, TabsTop, inner, tabHeight),
+            Filter = new Rectangle(Margin, filterTop, inner - ButtonWidth - ButtonGap, filterHeight),
+            SortButton = new Rectangle(Margin + inner - ButtonWidth, filterTop, ButtonWidth, filterHeight),
+            List = new Rectangle(Margin, listTop, inner, listBottom - listTop),
             QueueHeader = queueHeader,
             HideQueueButton = clearQueue,
             Queue = queue,
@@ -95,6 +110,9 @@ public static class PlaylistWindowLayout
             Summary = new Rectangle(summaryLeft, buttonsTop, Math.Max(0, width - Margin - summaryLeft), ButtonHeight),
         };
     }
+
+    private static int GetListTop(int textScale) =>
+        TabsTop + (TabHeight * textScale) + TabsToListGap + (FilterHeight * textScale) + TabsToListGap;
 
     /// <summary>Deo prozora na tački (u pikselima skina); lista i kartice su kontrole i ovde se ne računaju.</summary>
     public static PlaylistWindowPart HitTest(PlaylistWindowAreas areas, Point point)

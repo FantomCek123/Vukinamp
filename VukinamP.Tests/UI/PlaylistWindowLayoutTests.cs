@@ -98,6 +98,37 @@ public sealed class PlaylistWindowLayoutTests
     }
 
     [Fact]
+    public void TextScale_DoublesTabsFilterListAndQueue_ButNotButtons()
+    {
+        var size = new Size(275, 400);
+        var normal = PlaylistWindowLayout.Compute(size, showQueue: true);
+        var large = PlaylistWindowLayout.Compute(size, showQueue: true, textScale: 2);
+
+        Assert.Equal(2 * normal.Tabs.Height, large.Tabs.Height);
+        Assert.Equal(2 * normal.Filter.Height, large.Filter.Height);
+        Assert.Equal(2 * normal.Queue.Height, large.Queue.Height);
+        Assert.Equal(2 * normal.QueueHeader.Height, large.QueueHeader.Height);
+        Assert.Equal(normal.AddButton, large.AddButton);
+        Assert.Equal(normal.TitleBar, large.TitleBar);
+        Assert.Equal(large.Tabs.Bottom + 2, large.Filter.Top);
+        Assert.Equal(large.Filter.Bottom + 2, large.List.Top);
+        Assert.Equal(PlaylistWindowLayout.QueueRows, (large.Queue.Height - 4) / (2 * PlaylistWindowLayout.RowHeight));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TextScale_MinimumSize_KeepsThreeLargeRows(bool showQueue)
+    {
+        var minimum = PlaylistWindowLayout.GetMinimumSize(showQueue, textScale: 2);
+        var areas = PlaylistWindowLayout.Compute(minimum, showQueue, textScale: 2);
+
+        Assert.True(minimum.Height > PlaylistWindowLayout.GetMinimumHeight(showQueue));
+        Assert.True(areas.List.Height >= 2 * ((3 * PlaylistWindowLayout.RowHeight) + 2));
+        Assert.True(areas.List.Bottom < areas.AddButton.Top);
+    }
+
+    [Fact]
     public void Compute_BelowMinimum_UsesMinimum() =>
         Assert.Equal(
             PlaylistWindowLayout.Compute(PlaylistWindowLayout.GetMinimumSize(showQueue: true), showQueue: true),

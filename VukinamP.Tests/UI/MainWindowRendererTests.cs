@@ -67,6 +67,20 @@ public sealed class MainWindowRendererTests : IDisposable
     }
 
     [Fact]
+    public void Draw_ScaledTitle_IsTallerAndStaysInsideTheDisplay()
+    {
+        var title = new MainWindowState { Title = "Hgjpqy ŠĐČ" };
+        using var normal = Render(title, zoom: 1);
+        using var large = Render(title with { TitleScale = 1.4f }, zoom: 1);
+
+        var normalRows = GetLitTitleRows(normal);
+        var largeRows = GetLitTitleRows(large);
+
+        Assert.True(largeRows.Bottom - largeRows.Top > normalRows.Bottom - normalRows.Top, "Uvećan natpis je viši.");
+        Assert.True(largeRows.Top >= MainWindowLayout.TitleText.Top && largeRows.Bottom <= MainWindowLayout.TitleText.Bottom);
+    }
+
+    [Fact]
     public void Draw_NegativeTime_ShowsMinus()
     {
         var minus = new Point(MainWindowLayout.TimeMinus.X + 3, MainWindowLayout.TimeMinus.Y + 5);
@@ -159,5 +173,27 @@ public sealed class MainWindowRendererTests : IDisposable
         graphics.ScaleTransform(zoom, zoom);
         MainWindowRenderer.Draw(graphics, _skin, state);
         return image;
+    }
+
+    // Prvi i poslednji red (bez kraja) polja natpisa u kome ima zelenih slova.
+    private static (int Top, int Bottom) GetLitTitleRows(Bitmap image)
+    {
+        var display = MainWindowLayout.TitleDisplay;
+        int top = -1, bottom = -1;
+        for (var y = display.Top; y < display.Bottom; y++)
+        {
+            for (var x = display.Left + 2; x < display.Right - 2; x++)
+            {
+                var pixel = image.GetPixel(x, y);
+                if (pixel.G > 120 && pixel.G > pixel.B + 40)
+                {
+                    top = top < 0 ? y : top;
+                    bottom = y + 1;
+                    break;
+                }
+            }
+        }
+
+        return (top, bottom);
     }
 }

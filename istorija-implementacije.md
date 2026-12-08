@@ -504,6 +504,13 @@ Detalji kako je urađen svaki korak (klase, odluke, merenja, testovi). Čita se 
 - Space: nova stavka u `ShortcutCatalog` (Everywhere, `ShortcutAction.Pause`, uz P; meniji i dalje prikazuju P jer `GetKeyText` uzima prvu). U polju filtera plejliste Space je kucanje (postojeće pravilo za tastere bez Ctrl/Alt). U prozoru "Search" Space u listi pauzira/nastavlja (`SearchActions.TogglePause` → `PlayerShortcuts.TogglePause`); u polju pretrage je kucanje.
 - Testovi: `SearchRowMapTests` (van foldera, otvoren folder, stavka sa otvorenim podfolderom, prazan folder), `ShortcutCatalogTests` (Space u sva tri prozora).
 
+**Svetlija zelena i slova bez Double size (korisnik: "zelena slova budu svetlija, kao kod winampu … i kada se iskljuci double size da se velicina fonta ne smanjuje, nego da bude ista kao i na double size"):**
+- Boje (`DefaultSkin`): `LcdText` #00E65C → #34FF74, `LcdDim` #007A32 → #149C46, `ListText` #00C850 → #24F068.
+- Pitanje korisniku: u glavnom prozoru (polje natpisa 12 piksela skina) slova iz Double size ne mogu da stanu. Izbor: "Plejlista + veći naslov".
+- Plejlista: `PlaylistForm` dobija i `textZoom` (glavni prozor daje `_baseZoom * 2`, uvećanje iz Double size; `SetZoom(zoom, textZoom)` umesto settera `Zoom`). `TextScale = textZoom / zoom` (bez Double size 2, sa njim 1). Kartice, lista i queue (kontrole koje same crtaju) dobijaju uvećanje `zoom * TextScale`, pa su i okvir i traka za pomeranje uvećani kao na Double size; font polja filtera je `CreateListFont(zoom * TextScale)`. `PlaylistWindowLayout.Compute/GetMinimumHeight/GetMinimumSize` primaju `textScale`: visine kartica, filtera, queue-a, natpisa queue-a i najmanje liste se množe, dugmad i naslovna traka ne. Natpis "QUEUE (n)" se crta uvećanjem platna (`DrawScaledListText`). Zbir vremena pri dnu ostaje mali (red dugmadi je 14 piksela). Najmanja visina sa queue-om bez Double size je 282 (podrazumevana 232 se podiže).
+- Glavni prozor: `MainWindowState.TitleScale` (bez Double size 1,4, `MainForm.NormalSizeTitleScale`); `MainWindowRenderer.DrawTitle` crta natpis uvećanjem platna oko sredine polja, pa su pomak i širina pokretnog natpisa i dalje u pikselima skina (`MainForm` množi izmerenu širinu sa `TitleScale`). `TitleDisplay` (109, 19, 158, 17) i `TitleText` (111, 20, 154, 15) su viši od klasičnih 12 piksela (prostor između naslovne trake i displeja tranzicije), da stane font od ~12 piksela.
+- Proba: slika glavnog prozora u obe veličine (natpis staje u polje). Testovi: `PlaylistWindowLayoutTests` (uvećani delovi, dugmad ista, najmanja veličina), `MainWindowRendererTests.Draw_ScaledTitle_IsTallerAndStaysInsideTheDisplay`.
+
 ## 7. Implementacija YouTube-a (yt-dlp)
 
 - **Implementacija** (korak 22; `VukinamP.Sources.Processes`, `Tools`, `YtDlp`):

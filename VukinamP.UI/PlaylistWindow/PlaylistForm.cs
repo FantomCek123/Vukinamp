@@ -89,6 +89,7 @@ internal sealed class PlaylistForm : Form
     private int _drawnDownloadVersion;
 
     private int _zoom;
+    private int _textZoom;
     private bool _isPlaced;
     private bool _isActive = true;
     private bool _showQueue;
@@ -122,6 +123,7 @@ internal sealed class PlaylistForm : Form
         ISkin skin,
         TrackAdder adder,
         int zoom,
+        int textZoom,
         Action<string> notify,
         Action<ShortcutAction> forward,
         IMediaDownloadStatus downloadStatus)
@@ -134,6 +136,7 @@ internal sealed class PlaylistForm : Form
         ArgumentNullException.ThrowIfNull(forward);
         ArgumentNullException.ThrowIfNull(downloadStatus);
         ArgumentOutOfRangeException.ThrowIfLessThan(zoom, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(textZoom, 1);
 
         _player = player;
         _settings = settings;
@@ -142,6 +145,7 @@ internal sealed class PlaylistForm : Form
         _notify = notify;
         _forward = forward;
         _zoom = zoom;
+        _textZoom = textZoom;
         _showQueue = settings.GetValue(ShowQueueSetting.Instance);
 
         Text = Caption;
@@ -151,13 +155,13 @@ internal sealed class PlaylistForm : Form
         AllowDrop = true;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
-        _tabs = new PlaylistTabStrip(skin) { Zoom = zoom };
+        _tabs = new PlaylistTabStrip(skin) { Zoom = ContentZoom };
         _downloadStatus = downloadStatus;
-        _list = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyListText, DownloadStatus = downloadStatus };
-        _queue = new TrackListView(skin) { Zoom = zoom, EmptyText = EmptyQueueText, Visible = _showQueue, DownloadStatus = downloadStatus };
+        _list = new TrackListView(skin) { Zoom = ContentZoom, EmptyText = EmptyListText, DownloadStatus = downloadStatus };
+        _queue = new TrackListView(skin) { Zoom = ContentZoom, EmptyText = EmptyQueueText, Visible = _showQueue, DownloadStatus = downloadStatus };
 
         // Polje filtera je prava Windows kontrola (izbor, kopiranje, IME), u bojama i fontu liste.
-        _filterFont = skin.CreateListFont(zoom);
+        _filterFont = skin.CreateListFont(ContentZoom);
         _filterBox = new TextBox
         {
             BorderStyle = BorderStyle.None,
@@ -230,26 +234,31 @@ internal sealed class PlaylistForm : Form
     public PlaylistId? TargetPlaylistId => _tabs.SelectedId;
 
     /// <summary>Uvećanje kao u glavnom prozoru; veličina prozora u pikselima skina ostaje ista.</summary>
-    [Browsable(false)]
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int Zoom
-    {
-        get => _zoom;
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+    public int Zoom => _zoom;
 
-            if (value != _zoom)
-            {
-                var skinSize = SkinClientSize;
-                _zoom = value;
-                _tabs.Zoom = value;
-                _list.Zoom = value;
-                _queue.Zoom = value;
-                ReplaceFilterFont();
-                ApplySizes(skinSize);
-            }
+    /// <summary>
+    /// Novo uvećanje prozora (<paramref name="zoom"/>) i slova liste, kartica, filtera i queue-a
+    /// (<paramref name="textZoom"/>, ne manje od uvećanja prozora; glavni prozor daje uvećanje iz Double size, pa
+    /// se slova ne smanjuju kad se Double size isključi).
+    /// </summary>
+    public void SetZoom(int zoom, int textZoom)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(zoom, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(textZoom, 1);
+
+        if (zoom == _zoom && textZoom == _textZoom)
+        {
+            return;
         }
+
+        var skinSize = SkinClientSize;
+        _zoom = zoom;
+        _textZoom = textZoom;
+        _tabs.Zoom = ContentZoom;
+        _list.Zoom = ContentZoom;
+        _queue.Zoom = ContentZoom;
+        ReplaceFilterFont();
+        ApplySizes(skinSize);
     }
 
     /// <summary>Tekst filtera plejliste (prazan: prikazuju se sve pesme).</summary>
@@ -387,7 +396,7 @@ internal sealed class PlaylistForm : Form
 
         if (_showQueue)
         {
-            _skin.DrawListText(graphics, _queueHeader, areas.QueueHeader, style.Text, ListTextAlignment.Left);
+            DrawScaledListText(graphics, _queueHeader, areas.QueueHeader, style.Text, ListTextAlignment.Left);
             _skin.DrawGlyphButton(graphics, areas.HideQueueButton, SkinGlyph.Clear, IsPressed(PlaylistWindowPart.HideQueueButton));
         }
 
@@ -631,7 +640,13 @@ internal sealed class PlaylistForm : Form
 
     private Size SkinClientSize => new(Math.Max(1, ClientSize.Width / _zoom), Math.Max(1, ClientSize.Height / _zoom));
 
-    private PlaylistWindowAreas Areas => PlaylistWindowLayout.Compute(SkinClientSize, _showQueue);
+    private PlaylistWindowAreas Areas => PlaylistWindowLayout.Compute(SkinClientSize, _showQueue, TextScale);
+
+    // Koliko su kartice, filter, lista i queue uvećani u odnosu na ostatak prozora (bez Double size 2, sa njim 1).
+    private int TextScale => Math.Max(1, _textZoom / _zoom);
+
+    // Uvećanje kartica, liste i queue-a (kontrole koje same crtaju): piksel ekrana po pikselu njihovog skina.
+    private int ContentZoom => _zoom * TextScale;
 
     private int SelectedIndex => _tabs.SelectedId is { } id ? _playlists.IndexOf(id) : PlaylistSet.NotFoundIndex;
 
@@ -669,7 +684,7 @@ internal sealed class PlaylistForm : Form
 
     private void ApplySizes(Size skinSize)
     {
-        var minimum = PlaylistWindowLayout.GetMinimumSize(_showQueue);
+        var minimum = PlaylistWindowLayout.GetMinimumSize(_showQueue, TextScale);
         MinimumSize = new Size(minimum.Width * _zoom, minimum.Height * _zoom);
         ClientSize = new Size(Math.Max(skinSize.Width, minimum.Width) * _zoom, Math.Max(skinSize.Height, minimum.Height) * _zoom);
         ApplyLayout();
@@ -683,11 +698,35 @@ internal sealed class PlaylistForm : Form
         _list.Bounds = Scale(areas.List);
 
         // Polje filtera unutar okvira, vertikalno na sredini (visinu određuje font).
-        var filter = Scale(Rectangle.Inflate(areas.Filter, -(PlaylistWindowLayout.FrameThickness + FilterTextInset), -PlaylistWindowLayout.FrameThickness));
+        var filterInset = (PlaylistWindowLayout.FrameThickness + FilterTextInset) * TextScale;
+        var filter = Scale(Rectangle.Inflate(areas.Filter, -filterInset, -PlaylistWindowLayout.FrameThickness));
         var height = Math.Min(_filterBox.PreferredHeight, filter.Height);
         _filterBox.Bounds = new Rectangle(filter.X, filter.Y + ((filter.Height - height) / 2), filter.Width, height);
         _queue.Bounds = Scale(areas.Queue);
         _queue.Visible = _showQueue;
+    }
+
+    // Tekst liste uvećan kao lista (natpis queue-a), u delu prozora zadatom u pikselima skina prozora.
+    private void DrawScaledListText(Graphics graphics, string text, Rectangle bounds, Color color, ListTextAlignment alignment)
+    {
+        var scale = TextScale;
+        if (scale == 1)
+        {
+            _skin.DrawListText(graphics, text, bounds, color, alignment);
+            return;
+        }
+
+        var state = graphics.Save();
+        try
+        {
+            graphics.TranslateTransform(bounds.X, bounds.Y);
+            graphics.ScaleTransform(scale, scale);
+            _skin.DrawListText(graphics, text, new Rectangle(0, 0, bounds.Width / scale, bounds.Height / scale), color, alignment);
+        }
+        finally
+        {
+            graphics.Restore(state);
+        }
     }
 
     private Rectangle Scale(Rectangle skinBounds) =>
@@ -916,7 +955,7 @@ internal sealed class PlaylistForm : Form
     private void ReplaceFilterFont()
     {
         var oldFont = _filterFont;
-        _filterFont = _skin.CreateListFont(_zoom);
+        _filterFont = _skin.CreateListFont(ContentZoom);
         _filterBox.Font = _filterFont;
         oldFont.Dispose();
     }

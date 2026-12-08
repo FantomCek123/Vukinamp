@@ -71,6 +71,8 @@ internal sealed class MainForm : Form
 
     // Uvećanje: ceo broj piksela ekrana po pikselu skina, po 96 DPI.
     private const int DpiPerZoomStep = 96;
+    private const float NormalSizeTitleScale = 1.4f;
+    private const int DoubleSizeFactor = 2;
 
     private const float VolumeStep = 0.05f;
     private const int Percent = 100;
@@ -247,10 +249,10 @@ internal sealed class MainForm : Form
         _toolTip = new HoverToolTip(this);
         _baseZoom = Math.Max(1, DeviceDpi / DpiPerZoomStep);
         _isDoubleSize = windows.DoubleSize;
-        _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
+        _zoom = _baseZoom * (_isDoubleSize ? DoubleSizeFactor : 1);
 
         _adder = new TrackAdder(player, importer, metadata, () => _playlistForm?.TargetPlaylistId, SetBusyNotice, ShowNotice, prefetcher);
-        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, ShowNotice, action => ExecuteShortcut(action), downloadStatus);
+        _playlistForm = new PlaylistForm(player, settings, skin, _adder, _zoom, TextZoom, ShowNotice, action => ExecuteShortcut(action), downloadStatus);
         _playlistForm.VisibleChanged += (_, _) => OnPlaylistVisibleChanged();
         _preferencesForm = new PreferencesForm(settings, logActions is null ? null : owner => logActions.SaveLog(owner, ShowNotice));
         _transitionForm = new TransitionForm(player, settings);
@@ -959,9 +961,9 @@ internal sealed class MainForm : Form
         var oldMain = Bounds;
         var oldPlaylist = _playlistForm.Bounds;
 
-        _zoom = _baseZoom * (_isDoubleSize ? 2 : 1);
+        _zoom = _baseZoom * (_isDoubleSize ? DoubleSizeFactor : 1);
         ClientSize = new Size(MainWindowLayout.Size.Width * _zoom, MainWindowLayout.Size.Height * _zoom);
-        _playlistForm.Zoom = _zoom;
+        _playlistForm.SetZoom(_zoom, TextZoom);
         if (_videoForm is not null)
         {
             _videoForm.Zoom = _zoom;
@@ -1455,6 +1457,13 @@ internal sealed class MainForm : Form
         return true;
     }
 
+    // Natpis je u normalnoj veličini krupniji (zahtev korisnika: slova da se ne smanjuju bez Double size), koliko
+    // dozvoljava polje natpisa; na Double size je font skina.
+    private float TitleScale => _isDoubleSize ? 1f : NormalSizeTitleScale;
+
+    // Slova plejliste su uvek veličine kao na Double size (zahtev korisnika).
+    private int TextZoom => _baseZoom * DoubleSizeFactor;
+
     // Natpis se meri ponovo (širina za pokretni natpis zavisi od fonta).
     private void OnSkinFontChanged(object? sender, EventArgs e)
     {
@@ -1641,7 +1650,7 @@ internal sealed class MainForm : Form
 
         // Vrednost slajdera koji se vuče i obaveštenje stoje mirno, ne klize.
         var titleOffset = _dragging == MainWindowPart.None && _notice is null && _busyNotice is null
-            ? Marquee.GetOffset(_titleWidth, MainWindowLayout.TitleText.Width, now - _titleShownAt)
+            ? Marquee.GetOffset(_titleWidth * TitleScale, MainWindowLayout.TitleText.Width, now - _titleShownAt)
             : 0;
 
         return new MainWindowState
@@ -1650,6 +1659,7 @@ internal sealed class MainForm : Form
             Time = GetTime(snapshot, now),
             Title = title,
             TitleOffset = titleOffset,
+            TitleScale = TitleScale,
             VolumeFraction = _dragging == MainWindowPart.Volume ? _dragFraction : snapshot.Volume,
             BalanceFraction = _dragging == MainWindowPart.Balance ? _dragFraction : SliderGeometry.FractionFromBalance(snapshot.Balance),
             PositionFraction = _dragging == MainWindowPart.PositionBar

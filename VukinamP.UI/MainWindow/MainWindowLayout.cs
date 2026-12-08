@@ -50,10 +50,11 @@ public static class MainWindowLayout
     public static Rectangle TimeColon { get; } = new(69, 26, 9, 13);
 
     /// <summary>Okvir naziva pesme.</summary>
-    public static Rectangle TitleDisplay { get; } = new(109, 23, 158, 12);
+    /// <remarks>Viši od klasičnog (12), da u normalnoj veličini stane krupniji natpis.</remarks>
+    public static Rectangle TitleDisplay { get; } = new(109, 19, 158, 17);
 
     /// <summary>Tekst naziva pesme (pokretni natpis) unutar okvira.</summary>
-    public static Rectangle TitleText { get; } = new(111, 24, 154, 10);
+    public static Rectangle TitleText { get; } = new(111, 20, 154, 15);
 
     /// <summary>
     /// Displej tranzicije ispod naziva pesme (u Winampu mesto za kbps, kHz i mono/stereo): težine plejlisti i sat
